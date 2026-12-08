@@ -44,53 +44,71 @@ export function setupModalClickOutside(modalId, closeFunction) {
 
 /**
  * Setup focus trap for a modal
- * Keeps focus within the modal when Tab/Shift+Tab is pressed
- * @param {string} modalId - The ID of the modal element
+ * Keeps focus within the modal when Tab/Shift+Tab is pressed, and pulls focus
+ * back into the modal when it is on an element behind it. For windows that
+ * do not use the Modal class (which has its own trap).
+ *
+ * The trap moves focus itself on every Tab / Shift+Tab instead of leaving
+ * the middle steps to the browser: WebKitGTK does not always move focus
+ * between buttons, so a window with only buttons did not react to Tab.
+ *
+ * The stops are looked up on every key press, so fields that appear, hide or
+ * get disabled while the window is open are handled. Hidden inputs, disabled
+ * controls and anything inside a hidden part (`hidden` attribute, `.hidden`
+ * class or `display: none`) are not stops. Stops are taken in document order.
+ *
+ * @param {string|HTMLElement} modalOrId - The modal element or its ID
+ * @returns {() => void} detach — removes the trap
  */
-export function setupFocusTrap(modalId) {
-    const modal = document.getElementById(modalId);
-    if (!modal) return;
+export function setupFocusTrap(modalOrId) {
+    const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
+    if (!modal) return () => {};
+
+    const isShown = (el) => {
+        for (let node = el; node && node !== modal.parentNode; node = node.parentElement) {
+            if (node.hidden || node.classList?.contains('hidden') || node.style?.display === 'none') {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    const focusableElements = () => Array.from(modal.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => !el.disabled && el.type !== 'hidden' && isShown(el));
 
     const handleFocusTrap = function(e) {
         // Handle Tab key (with or without Shift modifier)
         // Also handle "Unidentified" key when Shift is pressed (Tauri-specific issue)
         const isTab = e.key === 'Tab' || (e.shiftKey && (e.key === 'Unidentified' || e.code === 'Tab'));
-        
+
         if (!isTab) return;
-        
+        // Keys that belong to an IME composition are not Tab presses.
+        if (e.isComposing) return;
+
         // Only trap focus when this modal is visible
-        if (modal.classList.contains('hidden')) return;
+        if (!modal.isConnected || modal.classList.contains('hidden')) return;
 
-        // Get all focusable elements within the modal
-        const focusableElements = modal.querySelectorAll(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        
-        if (focusableElements.length === 0) return;
+        const stops = focusableElements();
+        if (stops.length === 0) return;
 
-        const firstElement = focusableElements[0];
-        const lastElement = focusableElements[focusableElements.length - 1];
-        
-        if (e.shiftKey) {
-            // Shift + Tab: moving backwards
-            // If at first element or focus is outside modal, wrap to last element
-            if (document.activeElement === firstElement || !modal.contains(document.activeElement)) {
-                e.preventDefault();
-                lastElement.focus();
-            }
+        e.preventDefault();
+        const current = stops.indexOf(document.activeElement);
+        let next;
+        if (current === -1) {
+            // Focus is behind the window (or on a non-stop inside it):
+            // enter at the end matching the direction.
+            next = e.shiftKey ? stops.length - 1 : 0;
         } else {
-            // Tab: moving forwards
-            // If at last element or focus is outside modal, wrap to first element
-            if (document.activeElement === lastElement || !modal.contains(document.activeElement)) {
-                e.preventDefault();
-                firstElement.focus();
-            }
+            next = (current + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
         }
+        stops[next].focus();
     };
 
     // Use capture phase to intercept Tab events before they reach elements
     // This is crucial for catching SHIFT+TAB on the first element
     document.addEventListener('keydown', handleFocusTrap, true);
+    return () => document.removeEventListener('keydown', handleFocusTrap, true);
 }
 
 /**

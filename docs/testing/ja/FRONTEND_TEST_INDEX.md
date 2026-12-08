@@ -2,8 +2,8 @@
 
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-10-11 JST  
-**総テスト数**: 700件 (jest suite 101 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-09 JST  
+**総テスト数**: 720件 (jest suite 105 ファイル、`npm test` 実測)
 
 ---
 
@@ -24,6 +24,10 @@
   - [pages/manufacturer-management-product-draft.test.js](#pagesmanufacturer-management-product-drafttestjs)
   - [modal-double-submit.test.js](#modal-double-submittestjs)
   - [modal-stale-save-close.test.js](#modal-stale-save-closetestjs)
+  - [modal-utils-focus-trap.test.js](#modal-utils-focus-traptestjs)
+  - [header-recalc-focus-trap.test.js](#header-recalc-focus-traptestjs)
+  - [pages/recurring-rule-delete-focus-trap.test.js](#pagesrecurring-rule-delete-focus-traptestjs)
+  - [pages/transaction-detail-focus-trap.test.js](#pagestransaction-detail-focus-traptestjs)
   - [master-crud.test.js](#master-crudtestjs)
   - [attach-char-counter-ime.test.js](#attach-char-counter-imetestjs)
   - [aggregation-error-translate.test.js](#aggregation-error-translatetestjs)
@@ -367,6 +371,78 @@
 | `should let a re-opened modal save when an earlier save is still pending (L22)` | 先の保存が未完了でも、開き直したモーダルから保存でき、完了時に閉じる |
 
 **ファイル**: tests/frontend/modal-stale-save-close.test.js
+
+---
+
+### modal-utils-focus-trap.test.js
+
+Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res/js/modal-utils.js`)。WebKitGTK はボタン間で Tab のフォーカス移動をしないことがあるため、Tab / Shift+Tab のたびにトラップ側でフォーカスを動かす。
+
+**テスト数**: 8件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should wrap to the first element when Tab is pressed on the last usable one` | 最後の操作可能な要素で Tab | 最初の要素へ戻る |
+| `should wrap to the last usable element when Shift+Tab is pressed on the first one (not a disabled button)` | 最初の要素で Shift+Tab | 無効なボタンを飛ばして最後の操作可能な要素へ |
+| `should move focus into the window when Tab is pressed while focus is behind it` | 背後の要素にフォーカスがある状態で Tab | ウィンドウ内の最初の要素へ |
+| `should move to the next usable element when Tab is pressed in the middle` | 途中の要素で Tab | 次の操作可能な要素へ (トラップ側で移動) |
+| `should move to the previous usable element when Shift+Tab is pressed in the middle (skipping a hidden part)` | 途中の要素で Shift+Tab | 非表示部分を飛ばして前の要素へ |
+| `should treat an Unidentified key with Shift as Shift+Tab when WebKitGTK reports it so` | Shift + `Unidentified` キー | Shift+Tab として扱う |
+| `should not trap focus when the window is closed` | ウィンドウが閉じている状態で Tab | 何もしない |
+| `should stop trapping when the returned function is called` | 戻り値の関数を呼んだ後に Tab | トラップしない |
+
+**ファイル**: tests/frontend/modal-utils-focus-trap.test.js
+
+---
+
+### header-recalc-focus-trap.test.js
+
+ヘッダー合計の再計算確認 (`res/js/header-recalc.js`)。Modal クラスを使わず、Tab が背後のボタンへ抜けていた。トラップ追加後も WebKitGTK では Tab / Shift+Tab が効かなかった。
+
+**テスト数**: 3件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should wrap to the first button when Tab is pressed on the last one` | 最後のボタンで Tab | 最初のボタンへ戻る |
+| `should move to the other button when Shift+Tab is pressed on the last one` | 最後のボタンで Shift+Tab | もう一方のボタンへ |
+| `should bring focus back inside when Tab is pressed while focus is behind the prompt` | 背後にフォーカスがある状態で Tab | 確認ウィンドウ内へ戻る |
+
+**ファイル**: tests/frontend/header-recalc-focus-trap.test.js
+
+---
+
+### pages/recurring-rule-delete-focus-trap.test.js
+
+実際の繰り返し予定画面を起動し、ルール削除ウィンドウのキー操作を確かめる。Tab が背後へ抜け、Esc でも閉じなかった。
+
+**テスト数**: 4件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should wrap to the first button when Tab is pressed on the last one` | 最後のボタンで Tab | 閉じるボタンへ戻る |
+| `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後のフォームにフォーカスがある状態で Tab | ウィンドウ内へ戻る |
+| `should move to the previous button when Shift+Tab is pressed on the last one` | 最後のボタンで Shift+Tab | 前のボタンへ |
+| `should close the window without deleting when Esc is pressed` | Esc を押す | キャンセルと同じく閉じ、削除コマンドは呼ばない |
+
+**ファイル**: tests/frontend/pages/recurring-rule-delete-focus-trap.test.js
+
+---
+
+### pages/transaction-detail-focus-trap.test.js
+
+実際の明細画面を起動し、明細の追加/編集ウィンドウと削除ウィンドウのフォーカストラップを確かめる。Tab が背後のボタンへ抜けていた。
+
+**テスト数**: 5件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should wrap to the close button when Tab is pressed on Save` | 追加/編集ウィンドウの保存で Tab | 閉じるボタンへ戻る |
+| `should wrap to Save when Shift+Tab is pressed on the close button (hidden inputs are not stops)` | 閉じるボタンで Shift+Tab | 隠し入力を飛ばして保存へ |
+| `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (追加/編集) | ウィンドウ内へ戻る |
+| `should wrap to the close button when Tab is pressed on Delete` | 削除ウィンドウの削除で Tab | 閉じるボタンへ戻る |
+| `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (削除) | ウィンドウ内へ戻る |
+
+**ファイル**: tests/frontend/pages/transaction-detail-focus-trap.test.js
 
 ---
 
@@ -1861,7 +1937,7 @@
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **505件** |
+| **機能別テスト** | **525件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -1872,6 +1948,10 @@
 | pages/manufacturer-management-product-draft.test.js | 6 |
 | modal-double-submit.test.js | 6 |
 | modal-stale-save-close.test.js | 2 |
+| modal-utils-focus-trap.test.js | 8 |
+| header-recalc-focus-trap.test.js | 3 |
+| pages/recurring-rule-delete-focus-trap.test.js | 4 |
+| pages/transaction-detail-focus-trap.test.js | 5 |
 | master-crud.test.js | 30 |
 | attach-char-counter-ime.test.js | 8 |
 | aggregation-error-translate.test.js | 13 |
@@ -1961,7 +2041,7 @@
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **700件** |
+| **総計 (jest)** | **720件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

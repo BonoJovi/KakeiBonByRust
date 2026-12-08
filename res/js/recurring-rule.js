@@ -18,6 +18,7 @@ import { singleFlight } from './single-flight.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { formatLocalDate } from './format-local-date.js';
 import { calculateRecommendedTotal } from './tax-calc.js';
+import { setupFocusTrap, setupEscapeKeyHandler } from './modal-utils.js';
 
 console.log('=== RECURRING-RULE.JS LOADED ===');
 
@@ -807,6 +808,10 @@ function setupDeleteModal() {
     document.getElementById('delete-modal-close').addEventListener('click', closeDeleteModal);
     document.getElementById('delete-detach-btn').addEventListener('click', () => deleteRule(false));
     document.getElementById('delete-cascade-btn').addEventListener('click', () => deleteRule(true));
+    // Keep Tab inside the window while it is open (it does not use the Modal class).
+    setupFocusTrap('delete-rule-modal');
+    // Esc closes it like Cancel (nothing is deleted).
+    setupEscapeKeyHandler({ 'delete-rule-modal': closeDeleteModal });
 }
 
 function openDeleteModal(rule) {
