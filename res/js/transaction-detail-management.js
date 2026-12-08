@@ -16,6 +16,7 @@ import { showToast } from './toast.js';
 import { formatApiError, API_ERROR_CODES } from './master-crud.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
+import { setupFocusTrap } from './modal-utils.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -340,6 +341,12 @@ function setupEventListeners() {
         });
     }
     
+    // Keep Tab inside the detail and delete windows while they are open:
+    // they do not use the Modal class, and the buttons behind them must not
+    // be reachable.
+    setupFocusTrap('detail-modal');
+    setupFocusTrap('delete-modal');
+
     // Global ESC key handler for modals
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
