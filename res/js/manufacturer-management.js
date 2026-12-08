@@ -87,9 +87,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const backBtn = document.getElementById('back-to-product-btn');
             if (backBtn) {
                 backBtn.style.display = '';
-                backBtn.addEventListener('click', () => {
-                    window.location.href = HTML_FILES.PRODUCT_MANAGEMENT + '?restore_product=1';
-                });
+                backBtn.addEventListener('click', goBackToProduct);
             }
             // Auto-open the add modal so the user can immediately register a
             // manufacturer (matches the product-side prefill UX).
@@ -147,9 +145,23 @@ function initManufacturerModal() {
             await saveManufacturer();
         },
         onClose: () => {
+            const wasAdd = editingManufacturerId === null;
             editingManufacturerId = null;
+            // On the side trip from the product modal, closing the Add
+            // window goes straight back to the product modal: after Save
+            // (the new manufacturer is already linked into the draft by
+            // saveManufacturer) and after Cancel (the draft is unchanged).
+            if (returnToProduct && wasAdd) {
+                goBackToProduct();
+            }
         }
     });
+}
+
+// Return from the side trip to the product modal, which is restored from the
+// draft in sessionStorage.
+function goBackToProduct() {
+    window.location.href = HTML_FILES.PRODUCT_MANAGEMENT + '?restore_product=1';
 }
 
 function initDeleteModal() {

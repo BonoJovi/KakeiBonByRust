@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 729件 (jest suite 106 ファイル、`npm test` 実測)
+**総テスト数**: 736件 (jest suite 108 ファイル、`npm test` 実測)
 
 ---
 
@@ -29,6 +29,8 @@
   - [pages/recurring-rule-delete-focus-trap.test.js](#pagesrecurring-rule-delete-focus-traptestjs)
   - [pages/transaction-detail-focus-trap.test.js](#pagestransaction-detail-focus-traptestjs)
   - [indicators-wrap.test.js](#indicators-wraptestjs)
+  - [pages/product-management-side-trip-return.test.js](#pagesproduct-management-side-trip-returntestjs)
+  - [pages/manufacturer-management-side-trip-return.test.js](#pagesmanufacturer-management-side-trip-returntestjs)
   - [master-crud.test.js](#master-crudtestjs)
   - [attach-char-counter-ime.test.js](#attach-char-counter-imetestjs)
   - [aggregation-error-translate.test.js](#aggregation-error-translatetestjs)
@@ -466,6 +468,39 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should still wrap a bare field when it is directly in a form group` | `.form-group` 直下の入力欄 | 従来どおり 1 つの `.input-wrapper` で包む |
 
 **ファイル**: tests/frontend/indicators-wrap.test.js
+
+---
+
+### pages/product-management-side-trip-return.test.js
+
+実際の商品マスタ画面を、明細ウィンドウからの寄り道 (`?return_to=`) で起動する。以前は品目名が入力済みのときだけ追加ウィンドウが自動で開き、キャンセルや保存で閉じても商品一覧に留まっていた (明細へ戻るには画面上部の「明細入力に戻る」ボタンが必要だった)。
+
+**テスト数**: 4件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should go back to the detail window and keep the draft when Cancel is pressed on the side-trip Add window` | 寄り道の追加ウィンドウでキャンセル | 明細ウィンドウ (`?restore=1`) へすぐ戻り、下書きは変わらない |
+| `should link the new product and go back when Save succeeds on the side-trip Add window` | 寄り道の追加ウィンドウで保存に成功 | 新しい商品を下書きに紐付けてから戻る |
+| `should open the Add window by itself when the side trip has no item name` | 品目名なしで寄り道 | 追加ウィンドウが自動で開く |
+| `should stay on the page when the Add window is closed without a side trip` | メニューから開いた画面で追加ウィンドウを閉じる | 画面に留まる |
+
+**ファイル**: tests/frontend/pages/product-management-side-trip-return.test.js
+
+---
+
+### pages/manufacturer-management-side-trip-return.test.js
+
+実際のメーカーマスタ画面を、商品ウィンドウからの寄り道 (`?return_to_product=1`) で起動する。以前はキャンセルや保存で追加ウィンドウを閉じてもメーカー一覧に留まっていた。
+
+**テスト数**: 3件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should go back to the product window and keep the draft when Cancel is pressed on the side-trip Add window` | 寄り道の追加ウィンドウでキャンセル | 商品ウィンドウ (`?restore_product=1`) へすぐ戻り、下書きは変わらない |
+| `should link the new manufacturer and go back when Save succeeds on the side-trip Add window` | 寄り道の追加ウィンドウで保存に成功 | 新しいメーカーを下書きに紐付けてから戻る |
+| `should stay on the page when the Add window is closed without a side trip` | メニューから開いた画面で追加ウィンドウを閉じる | 画面に留まる |
+
+**ファイル**: tests/frontend/pages/manufacturer-management-side-trip-return.test.js
 
 ---
 
@@ -1960,7 +1995,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **534件** |
+| **機能別テスト** | **541件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -1976,6 +2011,8 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 6 |
 | indicators-wrap.test.js | 4 |
+| pages/product-management-side-trip-return.test.js | 4 |
+| pages/manufacturer-management-side-trip-return.test.js | 3 |
 | master-crud.test.js | 30 |
 | attach-char-counter-ime.test.js | 8 |
 | aggregation-error-translate.test.js | 13 |
@@ -2065,7 +2102,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **729件** |
+| **総計 (jest)** | **736件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

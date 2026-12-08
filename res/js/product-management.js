@@ -116,17 +116,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const backBtn = document.getElementById('back-to-detail-btn');
             if (backBtn) {
                 backBtn.style.display = '';
-                backBtn.addEventListener('click', () => {
-                    const params = new URLSearchParams();
-                    params.set('transaction_id', returnToTransactionId);
-                    params.set('restore', '1');
-                    window.location.href = HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT + '?' + params.toString();
-                });
+                backBtn.addEventListener('click', goBackToDetail);
             }
         }
 
+        // On the side trip from the detail modal the Add window opens by
+        // itself, with the typed item name when there is one.
         const prefillName = urlParams.get('prefill_name') || '';
-        if (prefillName && !shouldRestoreProduct) {
+        if ((prefillName || returnToTransactionId) && !shouldRestoreProduct) {
             openModal('add');
             const productNameInput = document.getElementById('product-name');
             if (productNameInput) {
@@ -199,9 +196,26 @@ function initProductModal() {
             await saveProduct();
         },
         onClose: () => {
+            const wasAdd = editingProductId === null;
             editingProductId = null;
+            // On the side trip from the detail modal, closing the Add window
+            // goes straight back to the detail modal: after Save (the new
+            // product is already linked into the draft by saveProduct) and
+            // after Cancel (the draft is unchanged).
+            if (returnToTransactionId && wasAdd) {
+                goBackToDetail();
+            }
         }
     });
+}
+
+// Return from the side trip to the detail modal, which is restored from the
+// draft in sessionStorage.
+function goBackToDetail() {
+    const params = new URLSearchParams();
+    params.set('transaction_id', returnToTransactionId);
+    params.set('restore', '1');
+    window.location.href = HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT + '?' + params.toString();
 }
 
 function initDeleteModal() {
