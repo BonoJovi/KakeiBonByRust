@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 723件 (jest suite 105 ファイル、`npm test` 実測)
+**総テスト数**: 725件 (jest suite 105 ファイル、`npm test` 実測)
 
 ---
 
@@ -402,12 +402,13 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ヘッダー合計の再計算確認 (`res/js/header-recalc.js`)。Modal クラスを使わず、Tab が背後のボタンへ抜けていた。トラップ追加後も WebKitGTK では Tab / Shift+Tab が効かなかった。
 
-**テスト数**: 3件
+**テスト数**: 4件
 
 | テスト名 | 説明 | 期待結果 |
 |---------|------|---------|
 | `should wrap to the first button when Tab is pressed on the last one` | 最後のボタンで Tab | 最初のボタンへ戻る |
 | `should move to the other button when Shift+Tab is pressed on the last one` | 最後のボタンで Shift+Tab | もう一方のボタンへ |
+| `should wrap to the last button when Shift+Tab is pressed on the first one` | 最初のボタンで Shift+Tab | 最後のボタンへ循環する |
 | `should bring focus back inside when Tab is pressed while focus is behind the prompt` | 背後にフォーカスがある状態で Tab | 確認ウィンドウ内へ戻る |
 
 **ファイル**: tests/frontend/header-recalc-focus-trap.test.js
@@ -435,7 +436,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 実際の明細画面を起動し、明細の追加/編集ウィンドウと削除ウィンドウのフォーカストラップを確かめる。Tab が背後のボタンへ抜けていた。
 
-**テスト数**: 5件
+**テスト数**: 6件
 
 | テスト名 | 説明 | 期待結果 |
 |---------|------|---------|
@@ -443,6 +444,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should wrap to Save when Shift+Tab is pressed on the close button (hidden inputs are not stops)` | 閉じるボタンで Shift+Tab | 隠し入力を飛ばして保存へ |
 | `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (追加/編集) | ウィンドウ内へ戻る |
 | `should wrap to the close button when Tab is pressed on Delete` | 削除ウィンドウの削除で Tab | 閉じるボタンへ戻る |
+| `should wrap to Delete when Shift+Tab is pressed on the close button` | 削除ウィンドウの閉じるボタンで Shift+Tab | 削除ボタンへ循環する |
 | `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (削除) | ウィンドウ内へ戻る |
 
 **ファイル**: tests/frontend/pages/transaction-detail-focus-trap.test.js
@@ -1940,7 +1942,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **528件** |
+| **機能別テスト** | **530件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -1952,9 +1954,9 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | modal-double-submit.test.js | 6 |
 | modal-stale-save-close.test.js | 2 |
 | modal-utils-focus-trap.test.js | 11 |
-| header-recalc-focus-trap.test.js | 3 |
+| header-recalc-focus-trap.test.js | 4 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
-| pages/transaction-detail-focus-trap.test.js | 5 |
+| pages/transaction-detail-focus-trap.test.js | 6 |
 | master-crud.test.js | 30 |
 | attach-char-counter-ime.test.js | 8 |
 | aggregation-error-translate.test.js | 13 |
@@ -2044,7 +2046,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **723件** |
+| **総計 (jest)** | **725件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

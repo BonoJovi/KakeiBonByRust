@@ -133,6 +133,13 @@ describe('detail delete window focus trap', () => {
         expect(document.activeElement.id).toBe('close-delete-modal');
     });
 
+    test('should wrap to Delete when Shift+Tab is pressed on the close button', () => {
+        byId('close-delete-modal').focus();
+        const event = tab(true);
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.activeElement.id).toBe('confirm-delete-btn');
+    });
+
     test('should bring focus back inside when Tab is pressed while focus is behind the window', () => {
         byId('back-btn').focus();
         tab();

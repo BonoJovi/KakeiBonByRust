@@ -57,6 +57,13 @@ describe('header recalculation prompt focus trap', () => {
         expect(document.activeElement.id).toBe('header-recalc-apply');
     });
 
+    test('should wrap to the last button when Shift+Tab is pressed on the first one', () => {
+        document.getElementById('header-recalc-apply').focus();
+        const event = tab(true);
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.activeElement.id).toBe('header-recalc-keep');
+    });
+
     test('should bring focus back inside when Tab is pressed while focus is behind the prompt', () => {
         document.getElementById('behind').focus();
         tab();
