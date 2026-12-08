@@ -1,6 +1,7 @@
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use sqlx::Acquire; // for `PoolConnection::begin`
 use sqlx::Executor;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
 use crate::sql_queries;
@@ -881,7 +882,7 @@ pub fn get_db_path() -> PathBuf {
 /// One row of `PRAGMA foreign_key_check`: the child table, the child
 /// row's rowid (NULL for WITHOUT ROWID tables), the parent table and
 /// the index of the FK within the child table.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct FkViolation {
     table: String,
     rowid: Option<i64>,
@@ -909,18 +910,23 @@ async fn fetch_fk_violations(
         .collect()
 }
 
-/// Violations in `after` that were not already in `before`. Each row
-/// in `before` cancels at most one equal row in `after`.
+/// Violations in `after` that were not already in `before`, in the
+/// order of `after`. Each row in `before` cancels at most one equal row
+/// in `after`. A count map keeps this linear, since an old DB can hold
+/// many violations and this runs while the write transaction is open.
 fn new_fk_violations(before: &[FkViolation], after: &[FkViolation]) -> Vec<FkViolation> {
-    let mut remaining: Vec<&FkViolation> = before.iter().collect();
+    let mut remaining: HashMap<&FkViolation, usize> = HashMap::new();
+    for v in before {
+        *remaining.entry(v).or_insert(0) += 1;
+    }
     after
         .iter()
-        .filter(|v| match remaining.iter().position(|b| *b == *v) {
-            Some(i) => {
-                remaining.swap_remove(i);
+        .filter(|v| match remaining.get_mut(v) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
                 false
             }
-            None => true,
+            _ => true,
         })
         .cloned()
         .collect()
@@ -2079,6 +2085,16 @@ mod tests {
 
         assert_eq!(new_fk_violations(&before, &after), vec![v("TRANSACTIONS_HEADER", 5, "SHOPS")]);
         assert!(new_fk_violations(&before, &before).is_empty());
+
+        // One old row cancels only one of two equal rows after.
+        let twice = vec![
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+        ];
+        assert_eq!(
+            new_fk_violations(&before, &twice),
+            vec![v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER")]
+        );
     }
 }
 
