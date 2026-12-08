@@ -27,5 +27,11 @@ sha256sum res/vendor/chart.umd.min.js
 ```
 
 Then update the version and checksums above, and check the dashboard charts
-in a release build (`cargo tauri build`), because `cargo tauri dev` does not
-apply the CSP.
+in a release build (`cargo tauri build`).
+
+Why a release build: in Tauri's config the `csp` setting also covers dev when
+`devCsp` is not set, but Tauri adds it only to the embedded assets it serves
+over `tauri://`. This project sets no `build.devUrl`, so `cargo tauri dev`
+loads `res/` from the Tauri CLI's built-in dev server (`localhost:1430`)
+instead, and the CSP was not enforced there: before this change, esm.sh
+modules loaded in dev but were refused in release builds.
