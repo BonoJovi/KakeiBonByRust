@@ -3,7 +3,7 @@
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
 **Last Updated**: 2026-12-09 JST  
-**Total Tests**: 725 (jest suites; 105 test files, per `npm test`)
+**Total Tests**: 729 (jest suites; 106 test files, per `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the password fields and only renames; editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (30)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (530 tests)
+### Feature-Specific Tests (534 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -32,6 +32,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **header-recalc-focus-trap.test.js** - The header total recalculation prompt (`header-recalc.js`): Tab and Shift+Tab move between its two buttons and wrap, and Tab from behind the prompt brings focus back inside (4)
 - **pages/recurring-rule-delete-focus-trap.test.js** - Boots the real recurring rule page: in the rule delete window Tab wraps from the last button to the first, Shift+Tab moves to the previous button, Tab from behind the window brings focus back inside, and Esc closes the window like Cancel without calling a delete command (4)
 - **pages/transaction-detail-focus-trap.test.js** - Boots the real detail page: in the detail add/edit window and the detail delete window Tab wraps from the last button to the first and Shift+Tab from the first to the last (the hidden inputs are not stops), and Tab from behind a window brings focus back inside (6)
+- **indicators-wrap.test.js** - `wrapInputFields` on the real page markup: a field in a row next to a button (the product window's manufacturer select, the detail window's item name) gets one `.input-wrapper` and so one active-field dot; no page ends up with nested wrappers; a bare field in a form group is still wrapped (4)
 - **master-crud.test.js** - Shared `saveMasterEntry` + `mapMasterErrorCode` + `formatApiError` (Fable-5 #D3/#D4/#23) tests (30)
 - **attach-char-counter-ime.test.js** - `attachCharCounter` baseline + IME composition guard (Fable-5 #D1) tests (8)
 - **aggregation-error-translate.test.js** - `translateAggregationError` shape-guard tests (Fable-5 #9): coerces `Err(String)` / `ApiError { code, message }` / `Error` to a substring-matchable string before routing to i18n keys, and swaps unusable coerced values (`"[object Object]"`, `"null"`, `"undefined"`, `""`) for the localised generic banner, so the aggregation banner never renders those literals (13)
@@ -138,7 +139,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **530** |
+| **Feature-Specific Tests** | **534** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -153,6 +154,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | header-recalc-focus-trap.test.js | 4 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 6 |
+| indicators-wrap.test.js | 4 |
 | master-crud.test.js | 30 |
 | attach-char-counter-ime.test.js | 8 |
 | aggregation-error-translate.test.js | 13 |
@@ -242,7 +244,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **725** |
+| **Total (jest)** | **729** |
 
 Grand total is Screen + Feature + Aggregation.
 
