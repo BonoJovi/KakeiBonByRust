@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 725件 (jest suite 105 ファイル、`npm test` 実測)
+**総テスト数**: 729件 (jest suite 106 ファイル、`npm test` 実測)
 
 ---
 
@@ -28,6 +28,7 @@
   - [header-recalc-focus-trap.test.js](#header-recalc-focus-traptestjs)
   - [pages/recurring-rule-delete-focus-trap.test.js](#pagesrecurring-rule-delete-focus-traptestjs)
   - [pages/transaction-detail-focus-trap.test.js](#pagestransaction-detail-focus-traptestjs)
+  - [indicators-wrap.test.js](#indicators-wraptestjs)
   - [master-crud.test.js](#master-crudtestjs)
   - [attach-char-counter-ime.test.js](#attach-char-counter-imetestjs)
   - [aggregation-error-translate.test.js](#aggregation-error-translatetestjs)
@@ -448,6 +449,23 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (削除) | ウィンドウ内へ戻る |
 
 **ファイル**: tests/frontend/pages/transaction-detail-focus-trap.test.js
+
+---
+
+### indicators-wrap.test.js
+
+入力中を示す緑のドット (`.form-group.active .input-wrapper::before`) が 1 つだけ出ることを、実際の画面の HTML で確かめる。`wrapInputFields()` は入力欄の直接の親だけを見て包み済みか判断していたため、ボタンと横並びの行要素に入った入力欄 (商品ウィンドウのメーカー、明細ウィンドウの品目名) が二重に包まれ、ドットが 2 つ出ていた。
+
+**テスト数**: 4件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should wrap the product modal manufacturer select once when it sits in a row with a button` | 商品管理画面で `wrapInputFields()` を実行 | メーカー選択の `.input-wrapper` は 1 つ |
+| `should wrap the detail modal item name field once when it sits in a row with a button` | 明細管理画面で `wrapInputFields()` を実行 | 品目名の `.input-wrapper` は 1 つ |
+| `should leave no nested wrappers when any page is wrapped` | `res/` の全 HTML で実行 | 入れ子の `.input-wrapper` が 0 件 |
+| `should still wrap a bare field when it is directly in a form group` | `.form-group` 直下の入力欄 | 従来どおり 1 つの `.input-wrapper` で包む |
+
+**ファイル**: tests/frontend/indicators-wrap.test.js
 
 ---
 
@@ -1942,7 +1960,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **530件** |
+| **機能別テスト** | **534件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -1957,6 +1975,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | header-recalc-focus-trap.test.js | 4 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 6 |
+| indicators-wrap.test.js | 4 |
 | master-crud.test.js | 30 |
 | attach-char-counter-ime.test.js | 8 |
 | aggregation-error-translate.test.js | 13 |
@@ -2046,7 +2065,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **725件** |
+| **総計 (jest)** | **729件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 
