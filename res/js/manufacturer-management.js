@@ -32,6 +32,9 @@ let showDisabledItems = false;
 // can write the new manufacturer id back into the persisted product draft,
 // and the "Back to product entry" button can be wired up.
 let returnToProduct = false;
+// Side-trip return while a save is running (see the modal's onSave / onClose).
+let saveInFlight = false;
+let returnAfterSave = false;
 const PRODUCT_DRAFT_KEY = 'kakeibon.product_draft.v1';
 
 // Initialize
@@ -142,7 +145,19 @@ function initManufacturerModal() {
             manufacturerMemoInput?.dispatchEvent(new Event('input'));
         },
         onSave: async (formData) => {
-            await saveManufacturer();
+            saveInFlight = true;
+            try {
+                await saveManufacturer();
+            } catch (error) {
+                // Closed while this save was running and the save failed:
+                // the Modal stays as it is, so go back from here.
+                if (returnAfterSave) goBackToProduct();
+                throw error;
+            } finally {
+                saveInFlight = false;
+            }
+            // On success the Modal closes the window again, and onClose
+            // goes back.
         },
         onClose: () => {
             const wasAdd = editingManufacturerId === null;
@@ -151,8 +166,15 @@ function initManufacturerModal() {
             // window goes straight back to the product modal: after Save
             // (the new manufacturer is already linked into the draft by
             // saveManufacturer) and after Cancel (the draft is unchanged).
+            // Closed while a save is running: wait for it, so the new entry
+            // is linked into the draft before the page is left.
             if (returnToProduct && wasAdd) {
-                goBackToProduct();
+                if (saveInFlight) {
+                    returnAfterSave = true;
+                } else {
+                    returnAfterSave = false;
+                    goBackToProduct();
+                }
             }
         }
     });
@@ -364,6 +386,8 @@ async function saveManufacturer() {
     const manufacturerNameInput = document.getElementById('manufacturer-name');
     const manufacturerMemoInput = document.getElementById('manufacturer-memo');
     const isDisabled = document.getElementById('manufacturer-is-disabled').checked ? 1 : 0;
+    // Read before the save: closing the window while it runs resets the form.
+    const savedName = manufacturerNameInput.value.trim();
 
     const result = await saveMasterEntry({
         nameInput: manufacturerNameInput,
@@ -405,7 +429,6 @@ async function saveManufacturer() {
     // id into the persisted product draft so the user resumes with it
     // already selected after "Back to product entry".
     if (result.mode === 'add' && returnToProduct) {
-        const savedName = manufacturerNameInput.value.trim();
         linkNewManufacturerToProductDraft(savedName);
     }
 }

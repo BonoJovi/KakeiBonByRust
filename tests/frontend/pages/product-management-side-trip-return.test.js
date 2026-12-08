@@ -29,6 +29,14 @@ import {
 const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
 const NEW_PRODUCT = { product_id: 100, product_name: 'Oat milk' };
 
+// While set, add_product waits until the test calls release().
+let heldAdd = null;
+const holdAdd = () => {
+    let release;
+    heldAdd = new Promise((resolve) => { release = resolve; });
+    return () => { heldAdd = null; release(); };
+};
+
 const { invoke } = mockPageModules(jest, {
     user: { user_id: 2, name: 'alice', role: 1 },
     invoke: (cmd) => {
@@ -38,7 +46,7 @@ const { invoke } = mockPageModules(jest, {
             case 'get_products':
                 return [];
             case 'add_product':
-                return NEW_PRODUCT.product_id;
+                return heldAdd ? heldAdd.then(() => NEW_PRODUCT.product_id) : NEW_PRODUCT.product_id;
             case 'search_products_by_name':
                 return [NEW_PRODUCT];
             default:
@@ -51,8 +59,9 @@ window.confirm = () => true;
 window.alert = () => {};
 
 const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-const navigated = () => consoleError.mock.calls.some((args) =>
-    args.some((a) => String(a?.message ?? a).includes('navigation')));
+const isNavigation = (args) => args.some((a) => String(a?.message ?? a).includes('navigation'));
+const navigated = () => consoleError.mock.calls.some(isNavigation);
+const navigations = () => consoleError.mock.calls.filter(isNavigation).length;
 
 const draft = () => JSON.parse(sessionStorage.getItem(DETAIL_DRAFT_KEY));
 const modal = () => document.getElementById('product-modal');
@@ -100,6 +109,29 @@ describe('product side trip from the detail modal', () => {
         expect(callsOf(invoke, 'add_product')).toHaveLength(1);
         expect(draft().selected_product_id).toBe(NEW_PRODUCT.product_id);
         expect(navigated()).toBe(true);
+    });
+
+    test('should go back only after the save has linked the product when Cancel is pressed during the save', async () => {
+        sessionStorage.setItem(DETAIL_DRAFT_KEY, JSON.stringify({
+            item_name: 'Oat milk', selected_product_id: null, amount: '300',
+        }));
+        document.getElementById('add-product-btn').click();
+        await flush(5);
+        document.getElementById('product-name').value = 'Oat milk';
+        const release = holdAdd();
+        document.getElementById('product-form').dispatchEvent(
+            new Event('submit', { cancelable: true, bubbles: true })
+        );
+        await flush(5);
+
+        document.getElementById('cancel-btn').click();
+        await flush(5);
+        expect(navigated()).toBe(false);
+
+        release();
+        await flush(10);
+        expect(draft().selected_product_id).toBe(NEW_PRODUCT.product_id);
+        expect(navigations()).toBe(1);
     });
 
     test('should open the Add window by itself when the side trip has no item name', async () => {

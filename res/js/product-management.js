@@ -34,6 +34,9 @@ let showDisabledItems = false;
 // module-level variable so saveProduct() can update the persisted detail
 // draft with the newly created product id.
 let returnToTransactionId = null;
+// Side-trip return while a save is running (see the modal's onSave / onClose).
+let saveInFlight = false;
+let returnAfterSave = false;
 const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
 
 // Holds the in-flight product-modal state while the user side-jumps to
@@ -193,7 +196,19 @@ function initProductModal() {
             productMemoInput?.dispatchEvent(new Event('input'));
         },
         onSave: async (formData) => {
-            await saveProduct();
+            saveInFlight = true;
+            try {
+                await saveProduct();
+            } catch (error) {
+                // Closed while this save was running and the save failed:
+                // the Modal stays as it is, so go back from here.
+                if (returnAfterSave) goBackToDetail();
+                throw error;
+            } finally {
+                saveInFlight = false;
+            }
+            // On success the Modal closes the window again, and onClose
+            // goes back.
         },
         onClose: () => {
             const wasAdd = editingProductId === null;
@@ -202,8 +217,15 @@ function initProductModal() {
             // goes straight back to the detail modal: after Save (the new
             // product is already linked into the draft by saveProduct) and
             // after Cancel (the draft is unchanged).
+            // Closed while a save is running: wait for it, so the new entry
+            // is linked into the draft before the page is left.
             if (returnToTransactionId && wasAdd) {
-                goBackToDetail();
+                if (saveInFlight) {
+                    returnAfterSave = true;
+                } else {
+                    returnAfterSave = false;
+                    goBackToDetail();
+                }
             }
         }
     });
@@ -461,6 +483,8 @@ async function saveProduct() {
     const manufacturerIdValue = document.getElementById('product-manufacturer').value;
     const manufacturerId = manufacturerIdValue ? parseInt(manufacturerIdValue) : null;
     const isDisabled = document.getElementById('product-is-disabled').checked ? 1 : 0;
+    // Read before the save: closing the window while it runs resets the form.
+    const savedName = productNameInput.value.trim();
 
     const result = await saveMasterEntry({
         nameInput: productNameInput,
@@ -503,7 +527,6 @@ async function saveProduct() {
     // array reassignment) are independent and each self-handles its
     // errors — running them concurrently halves the wait before the
     // Modal auto-close without any behavioural change.
-    const savedName = productNameInput.value.trim();
     const tasks = [loadProducts()];
     if (result.mode === 'add' && returnToTransactionId) {
         // If this add was triggered by the detail-jump flow, look up the

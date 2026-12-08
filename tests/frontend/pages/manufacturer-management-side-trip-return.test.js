@@ -27,7 +27,17 @@ const PRODUCT_DRAFT_KEY = 'kakeibon.product_draft.v1';
 const DAIRY = { manufacturer_id: 1, manufacturer_name: 'DairyCo', memo: null, display_order: 1, is_disabled: 0 };
 const NEWCO = { manufacturer_id: 7, manufacturer_name: 'NewCo', memo: null, display_order: 2, is_disabled: 0 };
 
+const OTHERCO = { manufacturer_id: 8, manufacturer_name: 'OtherCo', memo: null, display_order: 3, is_disabled: 0 };
+
 let manufacturers = [DAIRY];
+
+// While set, add_manufacturer waits until the test calls release().
+let heldAdd = null;
+const holdAdd = () => {
+    let release;
+    heldAdd = new Promise((resolve) => { release = resolve; });
+    return () => { heldAdd = null; release(); };
+};
 
 const { invoke } = mockPageModules(jest, {
     user: { user_id: 2, name: 'alice', role: 1 },
@@ -36,6 +46,12 @@ const { invoke } = mockPageModules(jest, {
             case 'get_manufacturers':
                 return manufacturers;
             case 'add_manufacturer':
+                if (heldAdd) {
+                    return heldAdd.then(() => {
+                        manufacturers = [...manufacturers, OTHERCO];
+                        return OTHERCO.manufacturer_id;
+                    });
+                }
                 manufacturers = [DAIRY, NEWCO];
                 return NEWCO.manufacturer_id;
             default:
@@ -48,8 +64,9 @@ window.confirm = () => true;
 window.alert = () => {};
 
 const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-const navigated = () => consoleError.mock.calls.some((args) =>
-    args.some((a) => String(a?.message ?? a).includes('navigation')));
+const isNavigation = (args) => args.some((a) => String(a?.message ?? a).includes('navigation'));
+const navigated = () => consoleError.mock.calls.some(isNavigation);
+const navigations = () => consoleError.mock.calls.filter(isNavigation).length;
 
 const draft = () => JSON.parse(sessionStorage.getItem(PRODUCT_DRAFT_KEY));
 const modal = () => document.getElementById('manufacturer-modal');
@@ -99,6 +116,27 @@ describe('manufacturer side trip from the product modal', () => {
         expect(callsOf(invoke, 'add_manufacturer')).toHaveLength(1);
         expect(draft().manufacturer_id).toBe(String(NEWCO.manufacturer_id));
         expect(navigated()).toBe(true);
+    });
+
+    test('should go back only after the save has linked the manufacturer when Cancel is pressed during the save', async () => {
+        sessionStorage.setItem(PRODUCT_DRAFT_KEY, JSON.stringify({ ...draft(), manufacturer_id: '' }));
+        document.getElementById('add-manufacturer-btn').click();
+        await flush(5);
+        document.getElementById('manufacturer-name').value = 'OtherCo';
+        const release = holdAdd();
+        document.getElementById('manufacturer-form').dispatchEvent(
+            new Event('submit', { cancelable: true, bubbles: true })
+        );
+        await flush(5);
+
+        document.getElementById('cancel-btn').click();
+        await flush(5);
+        expect(navigated()).toBe(false);
+
+        release();
+        await flush(10);
+        expect(draft().manufacturer_id).toBe(String(OTHERCO.manufacturer_id));
+        expect(navigations()).toBe(1);
     });
 
     test('should stay on the page when the Add window is closed without a side trip', async () => {
