@@ -1346,9 +1346,11 @@ pub const MIGRATE_SHOPS_CASCADE_RENAME_TABLE: &str = "ALTER TABLE SHOPS_NEW RENA
 pub const PRAGMA_FOREIGN_KEYS_OFF: &str = "PRAGMA foreign_keys = OFF";
 pub const PRAGMA_FOREIGN_KEYS_ON: &str = "PRAGMA foreign_keys = ON";
 
-/// Reports one row per FK violation. The SHOPS cascade migration runs
-/// this after the recreate as a belt-and-braces guard so a botched
-/// copy is caught immediately rather than at the next query.
+/// Reports one row per FK violation across the whole DB. The SHOPS
+/// cascade migration runs it before the recreate and again inside the
+/// transaction before COMMIT, and fails only on violations the recreate
+/// added, so a botched copy is rolled back while older, unrelated
+/// violations do not block startup.
 pub const PRAGMA_FOREIGN_KEY_CHECK: &str = "PRAGMA foreign_key_check";
 
 /// Recreate the non-unique index dropped along with the old table.

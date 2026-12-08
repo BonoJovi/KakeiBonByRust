@@ -668,14 +668,18 @@ impl Database {
     /// FK enforcement is disabled for the duration of the recreate
     /// because DROP TABLE on a table that other tables reference
     /// (`TRANSACTIONS_HEADER.SHOP_ID`, `RECURRING_RULES.SHOP_ID`)
-    /// would otherwise trigger the parent-check. We flip it back on
-    /// and run `PRAGMA foreign_key_check` before returning so a
-    /// dangling reference from a botched copy is caught here rather
-    /// than at the next query. The connection is acquired once and
-    /// used for every step so the `PRAGMA foreign_keys` toggle stays
-    /// within scope (it is per-connection).
+    /// would otherwise trigger the parent-check. `PRAGMA
+    /// foreign_key_check` runs once before the recreate and once
+    /// inside the transaction before COMMIT; only violations that the
+    /// recreate added fail the migration, and they roll it back.
+    /// Violations that were already in the DB (for example detail rows
+    /// whose header was deleted long ago) are not this migration's to
+    /// fix, so they no longer stop the app from starting. The
+    /// connection is acquired once and used for every step so the
+    /// `PRAGMA foreign_keys` toggle stays within scope (it is
+    /// per-connection).
     pub async fn migrate_shops_user_id_cascade(&self) -> Result<(), sqlx::Error> {
-        use sqlx::{Acquire, Executor, Row};
+        use sqlx::{Acquire, Executor};
 
         let has_cascade: i64 = sqlx::query_scalar(sql_queries::SHOPS_HAS_USER_CASCADE_FK)
             .fetch_one(&self.pool)
@@ -685,6 +689,10 @@ impl Database {
         }
 
         let mut conn = self.pool.acquire().await?;
+
+        // Baseline taken before anything changes, so the check below
+        // can tell violations the recreate added from ones already here.
+        let before = fetch_fk_violations(&mut conn).await?;
 
         // Turn FKs off on THIS connection so the recreate doesn't trip
         // the parent-check when we DROP the old SHOPS table.
@@ -711,6 +719,23 @@ impl Database {
             // already gave us the constraint via an auto-index; this
             // is a friendlier alias.
             tx.execute(sql_queries::MIGRATE_SHOPS_UNIQUE_CREATE_INDEX).await?;
+
+            // Checked before COMMIT so a botched copy is rolled back
+            // (dropping `tx` without committing) instead of being
+            // reported after it is already saved.
+            let after = fetch_fk_violations(&mut tx).await?;
+            let added = new_fk_violations(&before, &after);
+            if let Some(first) = added.first() {
+                return Err(sqlx::Error::Protocol(format!(
+                    "SHOPS CASCADE migration would add {} foreign-key violations \
+                     (first: {} row {} -> {}); rolled back",
+                    added.len(),
+                    first.table,
+                    first.rowid.map_or_else(|| "?".to_string(), |id| id.to_string()),
+                    first.parent,
+                )));
+            }
+
             tx.commit().await?;
             Ok::<(), sqlx::Error>(())
         }
@@ -728,26 +753,6 @@ impl Database {
         // one the caller needs to reason about first.
         migration?;
         restore?;
-
-        // Belt and braces — if the copy dropped a reference on the
-        // floor, catch it here (returned as one row per violation).
-        // Only runs when both the migration and the FK-restore
-        // succeeded, so a false positive from the FK-off window can't
-        // shadow a real integrity problem.
-        let violations = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEY_CHECK)
-            .fetch_all(&mut *conn)
-            .await?;
-        if !violations.is_empty() {
-            let sample: String = violations
-                .first()
-                .and_then(|row| row.try_get::<String, _>(0).ok())
-                .unwrap_or_else(|| "unknown table".to_string());
-            return Err(sqlx::Error::Protocol(format!(
-                "SHOPS CASCADE migration left {} foreign-key violations (first: {})",
-                violations.len(),
-                sample,
-            )));
-        }
 
         Ok(())
     }
@@ -871,6 +876,54 @@ pub fn get_db_path() -> PathBuf {
     PathBuf::from(home)
         .join(DB_DIR_NAME)
         .join(DB_FILE_NAME)
+}
+
+/// One row of `PRAGMA foreign_key_check`: the child table, the child
+/// row's rowid (NULL for WITHOUT ROWID tables), the parent table and
+/// the index of the FK within the child table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FkViolation {
+    table: String,
+    rowid: Option<i64>,
+    parent: String,
+    fkid: i64,
+}
+
+async fn fetch_fk_violations(
+    conn: &mut sqlx::SqliteConnection,
+) -> Result<Vec<FkViolation>, sqlx::Error> {
+    use sqlx::Row;
+
+    let rows = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEY_CHECK)
+        .fetch_all(conn)
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(FkViolation {
+                table: row.try_get(0)?,
+                rowid: row.try_get(1)?,
+                parent: row.try_get(2)?,
+                fkid: row.try_get(3)?,
+            })
+        })
+        .collect()
+}
+
+/// Violations in `after` that were not already in `before`. Each row
+/// in `before` cancels at most one equal row in `after`.
+fn new_fk_violations(before: &[FkViolation], after: &[FkViolation]) -> Vec<FkViolation> {
+    let mut remaining: Vec<&FkViolation> = before.iter().collect();
+    after
+        .iter()
+        .filter(|v| match remaining.iter().position(|b| *b == *v) {
+            Some(i) => {
+                remaining.swap_remove(i);
+                false
+            }
+            None => true,
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -1971,6 +2024,61 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(remaining, 0, "SHOPS rows must cascade with their owner");
+    }
+
+    /// Adds a parent/child pair unrelated to SHOPS and leaves one child
+    /// row pointing at a parent that does not exist, the same shape as
+    /// detail rows whose transaction header was deleted long ago.
+    async fn seed_unrelated_fk_violation(db: &Database) {
+        sqlx::query("CREATE TABLE PARENTS (PARENT_ID INTEGER PRIMARY KEY)")
+            .execute(db.pool()).await.unwrap();
+        sqlx::query(
+            "CREATE TABLE CHILDREN (CHILD_ID INTEGER PRIMARY KEY, PARENT_ID INTEGER NOT NULL, \
+             FOREIGN KEY (PARENT_ID) REFERENCES PARENTS(PARENT_ID))",
+        )
+        .execute(db.pool()).await.unwrap();
+        // FK enforcement is per-connection, so the toggle and the
+        // INSERT must share one connection.
+        let mut conn = db.pool().acquire().await.unwrap();
+        sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_OFF)
+            .execute(&mut *conn).await.unwrap();
+        sqlx::query("INSERT INTO CHILDREN (CHILD_ID, PARENT_ID) VALUES (1, 999)")
+            .execute(&mut *conn).await.unwrap();
+        sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_ON)
+            .execute(&mut *conn).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference() {
+        let db = setup_pre_cascade_shops_db().await;
+        sqlx::query("INSERT INTO USERS (USER_ID, NAME) VALUES (1, 'alice')")
+            .execute(db.pool()).await.unwrap();
+        sqlx::query("INSERT INTO SHOPS (SHOP_ID, USER_ID, SHOP_NAME) VALUES (1, 1, 'AEON')")
+            .execute(db.pool()).await.unwrap();
+        seed_unrelated_fk_violation(&db).await;
+
+        db.migrate_shops_user_id_cascade()
+            .await
+            .expect("a dangling reference elsewhere must not fail the SHOPS migration");
+        assert_eq!(shops_user_fk_cascade_count(&db).await, 1);
+    }
+
+    #[test]
+    fn should_report_only_new_violations_when_some_were_already_there() {
+        let v = |table: &str, rowid: i64, parent: &str| FkViolation {
+            table: table.to_string(),
+            rowid: Some(rowid),
+            parent: parent.to_string(),
+            fkid: 0,
+        };
+        let before = vec![v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER")];
+        let after = vec![
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+            v("TRANSACTIONS_HEADER", 5, "SHOPS"),
+        ];
+
+        assert_eq!(new_fk_violations(&before, &after), vec![v("TRANSACTIONS_HEADER", 5, "SHOPS")]);
+        assert!(new_fk_violations(&before, &before).is_empty());
     }
 }
 
