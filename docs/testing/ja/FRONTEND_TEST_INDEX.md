@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 720件 (jest suite 105 ファイル、`npm test` 実測)
+**総テスト数**: 723件 (jest suite 105 ファイル、`npm test` 実測)
 
 ---
 
@@ -376,9 +376,9 @@
 
 ### modal-utils-focus-trap.test.js
 
-Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res/js/modal-utils.js`)。WebKitGTK はボタン間で Tab のフォーカス移動をしないことがあるため、Tab / Shift+Tab のたびにトラップ側でフォーカスを動かす。
+Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res/js/modal-utils.js`)。WebKitGTK はボタン間で Tab のフォーカス移動をしないことがあるため、Tab / Shift+Tab のたびにトラップ側でフォーカスを動かす。トラップ付きウィンドウが重なって開いているときは、一番上 (文書順で後ろ) のウィンドウのトラップだけが動く。
 
-**テスト数**: 8件
+**テスト数**: 11件
 
 | テスト名 | 説明 | 期待結果 |
 |---------|------|---------|
@@ -390,6 +390,9 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should treat an Unidentified key with Shift as Shift+Tab when WebKitGTK reports it so` | Shift + `Unidentified` キー | Shift+Tab として扱う |
 | `should not trap focus when the window is closed` | ウィンドウが閉じている状態で Tab | 何もしない |
 | `should stop trapping when the returned function is called` | 戻り値の関数を呼んだ後に Tab | トラップしない |
+| `should cycle forward through the upper window when Tab is pressed repeatedly` | トラップ付きウィンドウが 2 つ重なって開いた状態で Tab を繰り返す | 上のウィンドウ内を順に循環する (下のトラップは動かない) |
+| `should cycle backward through the upper window when Shift+Tab is pressed repeatedly` | 同じ状態で Shift+Tab を繰り返す | 上のウィンドウ内を逆順に循環する |
+| `should trap focus in the lower window again when the upper one is closed` | 上のウィンドウを閉じた後に Tab | 下のウィンドウのトラップが再び動く |
 
 **ファイル**: tests/frontend/modal-utils-focus-trap.test.js
 
@@ -1937,7 +1940,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **525件** |
+| **機能別テスト** | **528件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -1948,7 +1951,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/manufacturer-management-product-draft.test.js | 6 |
 | modal-double-submit.test.js | 6 |
 | modal-stale-save-close.test.js | 2 |
-| modal-utils-focus-trap.test.js | 8 |
+| modal-utils-focus-trap.test.js | 11 |
 | header-recalc-focus-trap.test.js | 3 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 5 |
@@ -2041,7 +2044,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **720件** |
+| **総計 (jest)** | **723件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

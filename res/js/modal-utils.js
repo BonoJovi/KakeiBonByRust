@@ -57,9 +57,19 @@ export function setupModalClickOutside(modalId, closeFunction) {
  * controls and anything inside a hidden part (`hidden` attribute, `.hidden`
  * class or `display: none`) are not stops. Stops are taken in document order.
  *
+ * When several trapped windows are open at once (the recalculation prompt over
+ * the detail window), only the topmost one — the last in document order —
+ * handles the key; otherwise each trap would pull focus back into its own
+ * window and Tab would never cycle.
+ *
  * @param {string|HTMLElement} modalOrId - The modal element or its ID
  * @returns {() => void} detach — removes the trap
  */
+/** Windows that currently have a trap installed (see setupFocusTrap). */
+const trappedModals = new Set();
+
+const isOpenModal = (modal) => modal.isConnected && !modal.classList.contains('hidden');
+
 export function setupFocusTrap(modalOrId) {
     const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
     if (!modal) return () => {};
@@ -87,7 +97,15 @@ export function setupFocusTrap(modalOrId) {
         if (e.isComposing) return;
 
         // Only trap focus when this modal is visible
-        if (!modal.isConnected || modal.classList.contains('hidden')) return;
+        if (!isOpenModal(modal)) return;
+
+        // Leave the key to a trapped window open above this one.
+        for (const other of trappedModals) {
+            if (other !== modal && isOpenModal(other) && !modal.contains(other)
+                && (modal.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+                return;
+            }
+        }
 
         const stops = focusableElements();
         if (stops.length === 0) return;
@@ -108,7 +126,11 @@ export function setupFocusTrap(modalOrId) {
     // Use capture phase to intercept Tab events before they reach elements
     // This is crucial for catching SHIFT+TAB on the first element
     document.addEventListener('keydown', handleFocusTrap, true);
-    return () => document.removeEventListener('keydown', handleFocusTrap, true);
+    trappedModals.add(modal);
+    return () => {
+        document.removeEventListener('keydown', handleFocusTrap, true);
+        trappedModals.delete(modal);
+    };
 }
 
 /**

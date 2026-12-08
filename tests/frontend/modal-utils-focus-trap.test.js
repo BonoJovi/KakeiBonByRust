@@ -111,3 +111,58 @@ describe('setupFocusTrap', () => {
         expect(event.defaultPrevented).toBe(false);
     });
 });
+
+describe('setupFocusTrap with two open windows', () => {
+    let detachLower;
+    let detachUpper;
+
+    beforeEach(() => {
+        document.body.innerHTML = `
+            <div id="lower" class="modal">
+                <button id="lower-first">a</button>
+                <button id="lower-last">b</button>
+            </div>
+            <div id="upper" class="modal">
+                <button id="upper-first">x</button>
+                <button id="upper-middle">y</button>
+                <button id="upper-last">z</button>
+            </div>
+        `;
+        // The lower window's trap is installed first, as on the detail page
+        // where the recalculation prompt opens over the detail window.
+        detachLower = setupFocusTrap('lower');
+        detachUpper = setupFocusTrap('upper');
+    });
+
+    afterEach(() => {
+        detachLower();
+        detachUpper();
+    });
+
+    test('should cycle forward through the upper window when Tab is pressed repeatedly', () => {
+        document.getElementById('upper-first').focus();
+        const seen = [];
+        for (let i = 0; i < 4; i += 1) {
+            tab();
+            seen.push(document.activeElement.id);
+        }
+        expect(seen).toEqual(['upper-middle', 'upper-last', 'upper-first', 'upper-middle']);
+    });
+
+    test('should cycle backward through the upper window when Shift+Tab is pressed repeatedly', () => {
+        document.getElementById('upper-last').focus();
+        const seen = [];
+        for (let i = 0; i < 4; i += 1) {
+            tab(true);
+            seen.push(document.activeElement.id);
+        }
+        expect(seen).toEqual(['upper-middle', 'upper-first', 'upper-last', 'upper-middle']);
+    });
+
+    test('should trap focus in the lower window again when the upper one is closed', () => {
+        document.getElementById('upper').classList.add('hidden');
+        document.getElementById('lower-last').focus();
+        tab();
+        expect(document.activeElement.id).toBe('lower-first');
+    });
+});
