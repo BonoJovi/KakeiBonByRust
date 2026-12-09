@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 486件 (差分反映後。`cargo test --lib` の権威的総数は 754 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 488件 (差分反映後。`cargo test --lib` の権威的総数は 756 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -770,8 +770,10 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `normalize_font_size_rejects_out_of_range_and_garbage` | 範囲外の割合と不正文字列を拒否 | src/lib.rs | 2636 |
 | `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 で `services::period::end_of_month` に到達する前に early-Err を返し、バックエンドスレッド crash を防ぐ (PR6, Fable-5 #22) | src/lib.rs | 2650 |
 | `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 の境界は引き続き受理されることを確認 (PR6, Fable-5 #22) | src/lib.rs | 2677 |
+| `should_not_allow_every_inline_script_when_the_csp_is_read` | tauri.conf.json の CSP `script-src` は `'self'` を残し、`'unsafe-inline'` を含まない。インラインの `<script>` (importmap) は Tauri がページ埋め込み時にハッシュを追加する (潜在監査 L32) | src/lib.rs | 2720 |
+| `should_have_no_inline_event_handler_when_the_pages_are_read` | res/*.html のどのページにもインラインのイベントハンドラ属性 (`onclick=` など) がない。`'unsafe-inline'` を外した CSP ではブロックされるため (潜在監査 L32) | src/lib.rs | 2732 |
 
-**合計**: 10件
+**合計**: 12件
 
 ---
 
@@ -782,7 +784,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **463件** |
+| **インラインテスト** | **465件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -806,8 +808,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 10 |
-| **総計** | **486件** |
+| lib.rs | 12 |
+| **総計** | **488件** |
 
 ---
 
