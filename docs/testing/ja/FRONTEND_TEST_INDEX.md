@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 738件 (jest suite 108 ファイル、`npm test` 実測)
+**総テスト数**: 740件 (jest suite 109 ファイル、`npm test` 実測)
 
 ---
 
@@ -59,6 +59,7 @@
   - [pages/product-management-edit-manufacturer-roundtrip.test.js](#pagesproduct-management-edit-manufacturer-roundtriptestjs)
   - [pages/recurring-rule-derived-total.test.js](#pagesrecurring-rule-derived-totaltestjs)
   - [pages/recurring-rule-cycle-options.test.js](#pagesrecurring-rule-cycle-optionstestjs)
+  - [pages/recurring-rule-cycle-label-i18n.test.js](#pagesrecurring-rule-cycle-label-i18ntestjs)
   - [pages/recurring-rule-date-order.test.js](#pagesrecurring-rule-date-ordertestjs)
   - [pages/recurring-rule-reset.test.js](#pagesrecurring-rule-resettestjs)
   - [pages/recurring-rule-rounding-recalc.test.js](#pagesrecurring-rule-rounding-recalctestjs)
@@ -961,6 +962,21 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should reset and disable the holiday shift when the rule is daily (L13)` | 「毎日」を選ぶと祝日シフトを「なし」に戻して無効化し、他の周期では再び選べる |
 
 **ファイル**: tests/frontend/pages/recurring-rule-cycle-options.test.js
+
+---
+
+### pages/recurring-rule-cycle-label-i18n.test.js
+
+繰り返し予定一覧の周期ラベルの回帰テスト (潜在監査 L16)。日次・月次は i18n を通していたが、週次・年次は英語の "Weekly" / "Yearly" を直書きしていた。今の画面では週次・年次のルールは作れないが、バックエンドは受け付ける。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should show every cycle label through i18n when the rules list has DAY / WEEK / MONTH / YEAR rules` | 4 種類のルールの周期欄がすべて i18n キーから表示され、英語の直書きが出ない |
+| `should seed every cycle label key for ja and en when the i18n SQL is read` | 4 つの周期キーが dbaccess.sql に日英とも登録されている |
+
+**ファイル**: tests/frontend/pages/recurring-rule-cycle-label-i18n.test.js
 
 ---
 
@@ -1997,7 +2013,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **543件** |
+| **機能別テスト** | **545件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -2043,6 +2059,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/product-management-edit-manufacturer-roundtrip.test.js | 1 |
 | pages/recurring-rule-derived-total.test.js | 2 |
 | pages/recurring-rule-cycle-options.test.js | 3 |
+| pages/recurring-rule-cycle-label-i18n.test.js | 2 |
 | pages/recurring-rule-date-order.test.js | 5 |
 | pages/recurring-rule-reset.test.js | 1 |
 | pages/recurring-rule-rounding-recalc.test.js | 2 |
@@ -2104,7 +2121,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **738件** |
+| **総計 (jest)** | **740件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 
