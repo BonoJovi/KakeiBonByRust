@@ -3,7 +3,7 @@
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
 **Last Updated**: 2026-12-10 JST  
-**Total Tests**: 759 (jest suites; 114 test files, per `npm test`)
+**Total Tests**: 761 (jest suites; 115 test files, per `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the password fields and only renames; editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (30)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (564 tests)
+### Feature-Specific Tests (566 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -63,6 +63,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/product-management-edit-manufacturer-roundtrip.test.js** - Boots the real product page: editing a product, jumping to the manufacturer master and coming back reopens the same product in edit mode, and saving calls `update_product` for it, never `add_product` (latent-audit scan2-M2) (1)
 - **pages/recurring-rule-derived-total.test.js** - Boots the real recurring rule page: the total field is read-only and follows the detail and the header's rounding / tax-included settings, and `create_recurring_rule` receives no typed total (latent-audit M17) (2)
 - **pages/recurring-rule-cycle-options.test.js** - Boots the real recurring rule page: the day-of-month mode sends `DAY_OR_END` and the new end-of-month mode sends `END` (latent-audit M14); choosing "daily" resets the holiday shift to "no shift" and disables it (latent-audit L13) (3)
+- **pages/recurring-rule-cycle-label-i18n.test.js** - Boots the real recurring rule page with DAY / WEEK / MONTH / YEAR rules: every cycle label in the list comes from i18n (weekly and yearly were fixed English text), and the four cycle keys are seeded for ja and en (latent-audit L16) (2)
 - **pages/recurring-rule-date-order.test.js** - Boots the real recurring rule page: an empty start / end date, a start date after the end date and a daily anchor after the end date are each stopped by the form with a localized message instead of the backend's English text, and `create_recurring_rule` is not called; dates in order still create the rule (latent-audit scan2-R8) (5)
 - **pages/recurring-rule-reset.test.js** - Boots the real recurring rule page: after choosing Monthly and pressing Reset, the cycle fields match the checked Daily radio again (anchor shown, Monthly fields hidden, holiday shift "no shift" and disabled) and the default dates (today / one year later) are re-applied (latent-audit scan2-R4) (1)
 - **pages/recurring-rule-rounding-recalc.test.js** - Boots the real recurring rule page: changing the tax rounding after the amount recomputes the detail's tax fields (tax excluded: 105 at 10 % becomes 11 / 116 under ceil; tax included: the typed 116 stays and the tax-excluded amount becomes 105), and the request sent to `create_recurring_rule` carries them (latent-audit scan2-R5) (2)
@@ -148,7 +149,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **564** |
+| **Feature-Specific Tests** | **566** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -194,6 +195,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/product-management-edit-manufacturer-roundtrip.test.js | 1 |
 | pages/recurring-rule-derived-total.test.js | 2 |
 | pages/recurring-rule-cycle-options.test.js | 3 |
+| pages/recurring-rule-cycle-label-i18n.test.js | 2 |
 | pages/recurring-rule-date-order.test.js | 5 |
 | pages/recurring-rule-reset.test.js | 1 |
 | pages/recurring-rule-rounding-recalc.test.js | 2 |
@@ -261,7 +263,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **759** |
+| **Total (jest)** | **761** |
 
 Grand total is Screen + Feature + Aggregation.
 
