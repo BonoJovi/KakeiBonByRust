@@ -2,8 +2,8 @@
 
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-09 JST  
-**総テスト数**: 738件 (jest suite 108 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-10 JST  
+**総テスト数**: 750件 (jest suite 111 ファイル、`npm test` 実測)
 
 ---
 
@@ -99,6 +99,9 @@
   - [pages/aggregation-period-stale.test.js](#pagesaggregation-period-staletestjs)
   - [pages/aggregation-yearly-stale.test.js](#pagesaggregation-yearly-staletestjs)
   - [pages/dashboard-bar-top10.test.js](#pagesdashboard-bar-top10testjs)
+  - [pages/dashboard-recalc-confirm.test.js](#pagesdashboard-recalc-confirmtestjs)
+  - [confirm-dialog.test.js](#confirm-dialogtestjs)
+  - [no-native-confirm.test.js](#no-native-confirmtestjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
   - [pages/category-management-move-buttons.test.js](#pagescategory-management-move-buttonstestjs)
@@ -1570,6 +1573,54 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/dashboard-recalc-confirm.test.js
+
+実際のダッシュボードを起動する回帰テスト。「ヘッダ合計を一括再計算」の確認がブラウザ標準の `confirm()` で、他のウィンドウとデザインが違っていた。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should not recalculate when the app confirmation window is cancelled` | アプリの確認ウィンドウが開き、キャンセルすると再計算しない |
+| `should recalculate when the confirm button of the app window is pressed` | 確認ボタン (`maintenance.recalc_button`) を押すと再計算する |
+
+**ファイル**: tests/frontend/pages/dashboard-recalc-confirm.test.js
+
+---
+
+### confirm-dialog.test.js
+
+`confirm-dialog.js` (ブラウザ標準の `confirm()` に代わるアプリの確認ウィンドウ) のテスト。ダッシュボードの再計算・元に戻す、口座の削除、費目の非表示、予定入出金の確定、入出金の削除の 6 か所で使う。
+
+**テスト数**: 9件
+
+| テスト | 説明 |
+|--------|------|
+| `should open an app window with the message, title and button labels when called` | `.modal` のウィンドウに本文 (改行を保つ)・見出し (`common.confirm`)・ボタン名を出す |
+| `should resolve true and close when the confirm button is pressed` | 確認ボタンで true を返して閉じる |
+| `should resolve false and close when it is closed with %s` (4 ケース) | キャンセル・×・Esc・ウィンドウの外のクリックでは false を返して閉じる |
+| `should move Tab and Shift+Tab between its buttons and put the focus on Cancel when it opens` | 開いたときはキャンセルにフォーカスし、Tab / Shift+Tab でボタン間を移る |
+| `should use the danger color when the action deletes` | 削除では確認ボタンが赤 (`btn-danger`)、それ以外は `btn-primary` |
+| `should answer an earlier, still open question with false when a new one is asked` | 開いたままの前の確認は、新しい確認が来たら false で終わる |
+
+**ファイル**: tests/frontend/confirm-dialog.test.js
+
+---
+
+### no-native-confirm.test.js
+
+`res/js` のどのスクリプトもブラウザ標準の `confirm()` を呼ばないことを確かめる (コメントは除く)。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should not call the native confirm() when the screen scripts are read` | `confirm(` / `window.confirm(` の呼び出しが無い |
+
+**ファイル**: tests/frontend/no-native-confirm.test.js
+
+---
+
 ### pages/index-setup-page.test.js
 
 初回セットアップ画面 (`index.html` 上の menu.js) の回帰テスト (潜在監査 L25)。
@@ -1997,7 +2048,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **543件** |
+| **機能別テスト** | **555件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -2083,6 +2134,9 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/aggregation-period-stale.test.js | 4 |
 | pages/aggregation-yearly-stale.test.js | 4 |
 | pages/dashboard-bar-top10.test.js | 1 |
+| pages/dashboard-recalc-confirm.test.js | 2 |
+| confirm-dialog.test.js | 9 |
+| no-native-confirm.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |
@@ -2104,7 +2158,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **738件** |
+| **総計 (jest)** | **750件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

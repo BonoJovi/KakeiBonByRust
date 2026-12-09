@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
@@ -621,7 +622,11 @@ async function editTransaction(transactionId) {
 
 async function confirmScheduledTransaction(transactionId) {
     const confirmMessage = i18n.t('transaction_mgmt.confirm_scheduled') || 'Mark this scheduled transaction as actual?';
-    if (!confirm(confirmMessage)) return;
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('transaction_mgmt.confirm_btn'),
+    });
+    if (!confirmed) return;
     try {
         await invoke('confirm_scheduled_transaction', { transactionId });
         await loadTransactions();
@@ -640,7 +645,11 @@ async function deleteTransaction(transactionId) {
     const confirmMessage = i18n.t('transaction_mgmt.delete_confirm') || 
         'Are you sure you want to delete this transaction?';
     
-    const confirmed = confirm(confirmMessage);
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('common.delete'),
+        danger: true,
+    });
     if (!confirmed) {
         return;
     }

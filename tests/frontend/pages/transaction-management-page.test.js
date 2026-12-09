@@ -213,6 +213,8 @@ describe('transaction management screen — regression (latent audit 2026-09)', 
         const deleteBtns = rowButtons('common.delete');
         expect(deleteBtns).toHaveLength(1);
         deleteBtns[0].click();
+        await flush(2);
+        document.getElementById('confirm-dialog-ok').click(); // the app confirmation window
         await flush(15);
 
         const current = parseInt(text('current-page'), 10);

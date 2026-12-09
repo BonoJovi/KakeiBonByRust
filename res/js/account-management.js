@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { HTML_FILES } from './html-files.js';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
@@ -445,9 +446,11 @@ async function saveAccount() {
 async function deleteAccount(accountCode, accountName) {
     const confirmMessage = i18n.t('account_mgmt.delete_confirm') || 
         'Are you sure you want to delete this account?';
-    const confirmed = confirm(
-        `${confirmMessage}\n\n${accountName} (${accountCode})`
-    );
+    const confirmed = await confirmDialog({
+        message: `${confirmMessage}\n\n${accountName} (${accountCode})`,
+        confirmLabel: i18n.t('common.delete'),
+        danger: true,
+    });
 
     if (!confirmed) return;
 
