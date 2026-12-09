@@ -19,4 +19,7 @@
 
 .confirm-dialog-actions button {
     min-width: 6em;
+    /* menu.css makes .btn-primary / .btn-secondary bold but not .btn-danger,
+       so the red Delete button would be the only plain one. */
+    font-weight: bold;
 }
