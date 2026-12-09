@@ -253,6 +253,30 @@ impl EncryptionService {
         Ok(())
     }
 
+    /// Whether the user has a non-NULL value in any active encrypted field
+    /// (latent-audit L23). Such values can be decrypted only with the
+    /// user's current password, so a password reset by an administrator
+    /// must not happen while one exists.
+    pub async fn user_has_encrypted_values(&self, user_id: i64) -> Result<bool, EncryptionError> {
+        for field in self.get_encrypted_fields().await? {
+            // Identifiers cannot be bound, so validate them before interpolating.
+            validate_sql_identifier(&field.table_name)?;
+            validate_sql_identifier(&field.column_name)?;
+            let query = format!(
+                "SELECT EXISTS (SELECT 1 FROM {} WHERE USER_ID = ? AND {} IS NOT NULL)",
+                field.table_name, field.column_name
+            );
+            let exists: i64 = sqlx::query_scalar(&query)
+                .bind(user_id)
+                .fetch_one(&self.pool)
+                .await?;
+            if exists != 0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Re-encrypt all encrypted fields for a user, committing its own
     /// transaction. Kept for tests and any caller that doesn't need to
     /// share a transaction with a subsequent password-hash update; the

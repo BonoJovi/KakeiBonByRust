@@ -83,6 +83,7 @@ impl ApiError {
     // scan2-C5 — delete refused because the user is the only general user
     // left (the admin would otherwise be sent to user setup on every login).
     pub const CODE_LAST_GENERAL_USER: &'static str = "last_general_user";
+    pub const CODE_PASSWORD_RESET_ENCRYPTED_DATA: &'static str = "password_reset_encrypted_data";
 
     // ---- Constructors --------------------------------------------------
 
@@ -265,6 +266,16 @@ impl ApiError {
         Self {
             code: Self::CODE_LAST_GENERAL_USER.to_string(),
             message: "The last general user cannot be deleted".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Password reset refused because the user has encrypted values that
+    /// only their old password can decrypt (latent-audit L23).
+    pub fn password_reset_encrypted_data() -> Self {
+        Self {
+            code: Self::CODE_PASSWORD_RESET_ENCRYPTED_DATA.to_string(),
+            message: "The password cannot be reset because the user has encrypted data".to_string(),
             entity: None,
         }
     }

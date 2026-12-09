@@ -356,12 +356,25 @@ Analyze income and expenses by period.
 
 ### Password Change
 
-1. Navigate to settings screen
-2. Select "Change Password"
-3. Enter current password
-4. Enter new password (minimum 16 characters)
-5. Confirm new password
-6. Click **"更新"/"Update"** button
+To change your own password:
+
+1. In the user list, click **Edit** on your own row
+2. Enter your current password
+3. Enter the new password (minimum 16 characters) and the same password in the confirmation field
+4. Click **Save**
+
+### Setting a New Password for a User Who Forgot Theirs (Administrator)
+
+When a regular user forgets their password, the administrator can set a new one. The user's current password is not needed.
+
+1. Log in as the administrator and click **Edit** on that user's row in the user list
+2. Enter the new password (minimum 16 characters) and the same password in the confirmation field
+3. Click **Save**
+4. Tell the user the new password and ask them to change it themselves after they log in
+
+If the password fields are left blank, the password does not change (only a new user name is saved).
+
+**Note**: A new password cannot be set this way for a user who has encrypted data. Encrypted data can only be read with the old password, so it would become unreadable.
 
 ---
 
@@ -374,7 +387,22 @@ Analyze income and expenses by period.
 **Solution**:
 - Verify username and password are correct
 - Check for typos
-- Contact administrator if you forgot your password
+- If you forgot your password, see [Forgot Your Password](#forgot-your-password)
+
+### Forgot Your Password
+
+**Regular user**: Ask the administrator to set a new password for you (see [Setting a New Password for a User Who Forgot Theirs](#setting-a-new-password-for-a-user-who-forgot-theirs-administrator)).
+
+**Administrator**: The application has no way to reset the administrator's password. The database has to be created again, and **all data of every user (transactions, categories, accounts and so on) can no longer be used**.
+
+1. Quit the application
+2. Open this folder:
+   - Linux / macOS: `.kakeibon` in your home folder (for example `~/.kakeibon`)
+   - Windows: `.kakeibon` in your user folder (for example `C:\Users\<user name>\.kakeibon`)
+3. Rename `KakeiBonDB.sqlite3` (for example to `KakeiBonDB.sqlite3.old`). If `KakeiBonDB.sqlite3-wal` or `KakeiBonDB.sqlite3-shm` is in the same folder, rename them the same way
+4. Start the application. The administrator setup screen appears; create the administrator again
+
+Rename the files instead of deleting them: if you remember the password later, renaming them back restores the old data.
 
 ### Data Not Saving
 

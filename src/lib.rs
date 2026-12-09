@@ -415,6 +415,35 @@ async fn update_general_user_info(
     Ok(())
 }
 
+/// An administrator sets a new password for a general user who forgot
+/// theirs (latent-audit L23). The target's current password is not needed,
+/// so this is limited to an administrator acting on someone else, exactly
+/// like the rename-only path; changing one's own password still needs the
+/// current one. `username` renames the user in the same transaction.
+#[tauri::command]
+async fn reset_general_user_password(
+    user_id: i64,
+    username: Option<String>,
+    new_password: String,
+    state: tauri::State<'_, AppState>
+) -> Result<(), api_error::ApiError> {
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
+    validate_password(&new_password).map_err(api_error::ApiError::validation)?;
+
+    let user_mgmt = state.user_mgmt.lock().await;
+    user_mgmt.reset_general_user_password(
+        user_id,
+        &new_password,
+        username.as_deref(),
+    ).await?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn update_general_user_with_reencryption(
     old_password: String,
@@ -2404,6 +2433,7 @@ pub fn run() {
             create_general_user,
             update_general_user_info,
             update_general_user_with_reencryption,
+            reset_general_user_password,
             update_admin_user_info,
             update_admin_user_with_reencryption,
             delete_general_user_info,

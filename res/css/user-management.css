@@ -476,3 +476,10 @@ body {
     margin: 0;
     cursor: pointer;
 }
+
+/* Note above the password fields when the administrator edits another user (latent-audit L23). */
+.form-hint {
+    margin: 0 0 12px;
+    font-size: 0.9em;
+    color: #555;
+}

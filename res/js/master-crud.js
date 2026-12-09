@@ -59,6 +59,9 @@ export const API_ERROR_CODES = Object.freeze({
     CATEGORY1_HAS_DETAILS: 'category1_has_details',
     // scan2-C5 — user delete rejected because it is the only general user.
     LAST_GENERAL_USER: 'last_general_user',
+    // Latent-audit L23 — the administrator's password reset was refused
+    // because the user has encrypted data.
+    PASSWORD_RESET_ENCRYPTED_DATA: 'password_reset_encrypted_data',
 });
 
 /**
