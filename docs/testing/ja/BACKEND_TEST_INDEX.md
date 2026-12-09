@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 489件 (差分反映後。`cargo test --lib` の権威的総数は 757 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 493件 (差分反映後。`cargo test --lib` の権威的総数は 761 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -180,27 +180,31 @@ AES-256-GCM暗号化・復号化のテスト。
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_wal_mode_enabled` | WALモード有効化の確認 | src/db.rs | 941 |
-| `test_transactions_detail_migration` | transactions_detailテーブルのマイグレーション | src/db.rs | 971 |
-| `test_migrate_survives_orphaned_memo_reference` | 旧DBの孤児MEMO_ID参照でも migration が成功 (Fable-5 #11) | src/db.rs | 1434 |
-| `test_migrate_leaves_foreign_keys_on` | migration 後に PRAGMA foreign_keys が ON に復元されている (Fable-5 #11) | src/db.rs | 1539 |
-| `migrate_shops_unique_dedupes_and_repoints_references` | SHOPS の重複行を smallest SHOP_ID に集約、TRANSACTIONS_HEADER + RECURRING_RULES の参照も repoint、unique index 作成、追加 INSERT が拒否されることを end-to-end で確認 (PR15, Fable-5 #20) | src/db.rs | 1666 |
-| `migrate_shops_unique_is_idempotent` | 一度成功した migration の 2 回目実行が no-op で行数を変えない (PR15, Fable-5 #20) | src/db.rs | 1717 |
-| `migrate_shops_unique_scopes_per_user` | user A と user B が同じ SHOP_NAME を持つケースは重複扱いしない (constraint は per-user scope) (PR15, Fable-5 #20) | src/db.rs | 1730 |
-| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | 論理削除された古い店舗 (小さい SHOP_ID) と再作成された有効な同名店舗 (大きい SHOP_ID) が並存するとき、有効な行が survivor に選ばれ、旧 transaction 参照も active row に repoint される (PR15, Devin #118 review) | src/db.rs | 1752 |
-| `pool_connections_all_enforce_foreign_keys` | プールが返すすべての接続で `PRAGMA foreign_keys = ON` が有効。修正前は起動時に 1 回だけ実行された接続のみ FK が有効で、それ以外の借り手が取った接続では SHOPS user-cascade マイグレーションが無効化されていた (#128 CodeRabbit 外側指摘) | src/db.rs | 1806 |
-| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | テーブルを再作成して SHOPS.USER_ID FK に `ON DELETE CASCADE` を追加、SHOP_ID と各列の値はそのまま保持されること (Fable-5 #11) | src/db.rs | 1887 |
-| `migrate_shops_user_id_cascade_is_idempotent` | SHOPS CASCADE マイグレーションの 2 回目は既に CASCADE FK があるため早期に戻る。マイグレーション済み DB では DROP/RENAME は走らない (Fable-5 #11) | src/db.rs | 1975 |
-| `user_delete_cascades_to_shops_after_migration` | CASCADE マイグレーション後、SHOPS 行を持つユーザーの削除が成功し、SHOPS 行も同時に削除される。修正前は `FOREIGN KEY constraint failed` でロールバックしていた (Fable-5 #11) | src/db.rs | 1999 |
-| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | 別のテーブルに以前からある外部キー違反 (ヘッダーが消えた明細など) では SHOPS CASCADE マイグレーションが失敗せず、アプリの起動も止まらない。失敗するのは再作成で増えた違反だけ | src/db.rs | 2058 |
-| `should_report_only_new_violations_when_some_were_already_there` | `PRAGMA foreign_key_check` の前後比較は、再作成の後に増えた違反だけを返し、前後が同じなら何も返さない。同じ違反が後で 2 件になれば、前からあった 1 件分だけを打ち消す | src/db.rs | 2073 |
+| `test_wal_mode_enabled` | WALモード有効化の確認 | src/db.rs | 960 |
+| `test_transactions_detail_migration` | transactions_detailテーブルのマイグレーション | src/db.rs | 990 |
+| `test_migrate_survives_orphaned_memo_reference` | 旧DBの孤児MEMO_ID参照でも migration が成功 (Fable-5 #11) | src/db.rs | 1599 |
+| `test_migrate_leaves_foreign_keys_on` | migration 後に PRAGMA foreign_keys が ON に復元されている (Fable-5 #11) | src/db.rs | 1704 |
+| `migrate_shops_unique_dedupes_and_repoints_references` | SHOPS の重複行を smallest SHOP_ID に集約、TRANSACTIONS_HEADER + RECURRING_RULES の参照も repoint、unique index 作成、追加 INSERT が拒否されることを end-to-end で確認 (PR15, Fable-5 #20) | src/db.rs | 1831 |
+| `migrate_shops_unique_is_idempotent` | 一度成功した migration の 2 回目実行が no-op で行数を変えない (PR15, Fable-5 #20) | src/db.rs | 1882 |
+| `migrate_shops_unique_scopes_per_user` | user A と user B が同じ SHOP_NAME を持つケースは重複扱いしない (constraint は per-user scope) (PR15, Fable-5 #20) | src/db.rs | 1895 |
+| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | 論理削除された古い店舗 (小さい SHOP_ID) と再作成された有効な同名店舗 (大きい SHOP_ID) が並存するとき、有効な行が survivor に選ばれ、旧 transaction 参照も active row に repoint される (PR15, Devin #118 review) | src/db.rs | 1917 |
+| `pool_connections_all_enforce_foreign_keys` | プールが返すすべての接続で `PRAGMA foreign_keys = ON` が有効。修正前は起動時に 1 回だけ実行された接続のみ FK が有効で、それ以外の借り手が取った接続では SHOPS user-cascade マイグレーションが無効化されていた (#128 CodeRabbit 外側指摘) | src/db.rs | 1971 |
+| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | テーブルを再作成して SHOPS.USER_ID FK に `ON DELETE CASCADE` を追加、SHOP_ID と各列の値はそのまま保持されること (Fable-5 #11) | src/db.rs | 2052 |
+| `migrate_shops_user_id_cascade_is_idempotent` | SHOPS CASCADE マイグレーションの 2 回目は既に CASCADE FK があるため早期に戻る。マイグレーション済み DB では DROP/RENAME は走らない (Fable-5 #11) | src/db.rs | 2140 |
+| `user_delete_cascades_to_shops_after_migration` | CASCADE マイグレーション後、SHOPS 行を持つユーザーの削除が成功し、SHOPS 行も同時に削除される。修正前は `FOREIGN KEY constraint failed` でロールバックしていた (Fable-5 #11) | src/db.rs | 2164 |
+| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | 別のテーブルに以前からある外部キー違反 (ヘッダーが消えた明細など) では SHOPS CASCADE マイグレーションが失敗せず、アプリの起動も止まらない。失敗するのは再作成で増えた違反だけ | src/db.rs | 2223 |
+| `should_report_only_new_violations_when_some_were_already_there` | `PRAGMA foreign_key_check` の前後比較は、再作成の後に増えた違反だけを返し、前後が同じなら何も返さない。同じ違反が後で 2 件になれば、前からあった 1 件分だけを打ち消す | src/db.rs | 2238 |
+| `should_update_the_wording_when_the_database_has_an_older_seeded_text` | dbaccess.sql で直した i18n の文言が、古い文言のままの既存 DB にも起動時に反映され、UPDATE_DT も記録される。以前は INSERT OR IGNORE のため古い文言が残っていた (潜在監査 L33) | src/db.rs | 1299 |
+| `should_update_the_wording_when_the_key_is_stored_under_another_resource_id` | 既存の行が同じキー・言語で別の RESOURCE_ID を持っていても、文言は最新になる (潜在監査 L33) | src/db.rs | 1332 |
+| `should_keep_the_other_row_when_only_the_resource_id_is_taken` | 投入する RESOURCE_ID が別のキーの行で使われていても起動は失敗せず、その行はそのまま残る (潜在監査 L33) | src/db.rs | 1356 |
+| `should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read` | dbaccess.sql の RESOURCE_ID と RESOURCE_KEY + LANG_CODE はどれも 1 回だけ投入される。2 行目が黙って捨てられることも、1 行目を上書きすることもない (潜在監査 L33) | src/db.rs | 1416 |
 | `latent_h5_migration_backfills_null_amount_including_tax` | 起動時マイグレーションが NULL の AMOUNT_INCLUDING_TAX を AMOUNT + TAX_AMOUNT で補完 (潜在監査 H5) | src/latent_audit/db.rs | 34 |
 | `latent_m3_startup_removes_orphan_user_categories` | 起動時の掃除で削除済みユーザーの費目を消し、存在するユーザーの費目は残す (潜在監査 M3) | src/latent_audit/db.rs | 106 |
 | `latent_m2_startup_repairs_header_category1_mismatch` | 明細と大分類が食い違うヘッダーを起動時に明細側の大分類へ戻し、口座も対応する側へ移す。明細が混在するヘッダーと整合しているヘッダーは変えない (潜在監査 M2) | src/latent_audit/db.rs | 143 |
 | `latent_m2_accounts_follow_category1_side` | 口座は新しい大分類が使う側へ移る (支出: FROM、収入: TO) (潜在監査 M2) | src/latent_audit/db.rs | 238 |
 | `latent_scan2_r3_2021_holidays_are_correct_and_repaired` | 新しい DB に 2021 年の正しい祝日 (07-22、07-23、08-08、08-09。07-19・08-11・10-11 ではない) が入り、古い版が誤った行を入れた DB も起動時の登録で直る (潜在スキャン scan2-R3) | src/latent_audit/db.rs | 272 |
 
-**合計**: 19件
+**合計**: 23件
 
 ### settings.rs
 
@@ -255,9 +259,9 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2873 |
-| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2882 |
-| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2891 |
+| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2896 |
+| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2905 |
+| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2914 |
 
 **合計**: 3件
 
@@ -785,11 +789,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **466件** |
+| **インラインテスト** | **470件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
-| db.rs | 19 |
+| db.rs | 23 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
 | sql_queries.rs | 3 |
@@ -810,7 +814,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **総計** | **489件** |
+| **総計** | **493件** |
 
 ---
 

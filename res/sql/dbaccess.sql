@@ -927,138 +927,12 @@ CREATE INDEX IF NOT EXISTS idx_holidays_user_custom_user_date ON HOLIDAYS_USER_C
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
 VALUES
 -- Account Management Screen
-(727, 'account_mgmt.title', 'en', 'Account Management', 'account_mgmt', 'Account management page title', datetime('now')),
-(728, 'account_mgmt.title', 'ja', '口座管理', 'account_mgmt', '口座管理ページタイトル', datetime('now')),
-(729, 'account_mgmt.account_list', 'en', 'Account List', 'account_mgmt', 'Account list section title', datetime('now')),
-(730, 'account_mgmt.account_list', 'ja', '口座一覧', 'account_mgmt', '口座一覧セクションタイトル', datetime('now')),
-(731, 'account_mgmt.add_account', 'en', 'Add Account', 'account_mgmt', 'Add account button', datetime('now')),
-(732, 'account_mgmt.add_account', 'ja', '口座追加', 'account_mgmt', '口座追加ボタン', datetime('now')),
-(733, 'account_mgmt.edit_account', 'en', 'Edit Account', 'account_mgmt', 'Edit account modal title', datetime('now')),
-(734, 'account_mgmt.edit_account', 'ja', '口座編集', 'account_mgmt', '口座編集モーダルタイトル', datetime('now')),
-(735, 'account_mgmt.account_code', 'en', 'Account Code', 'account_mgmt', 'Account code label', datetime('now')),
-(736, 'account_mgmt.account_code', 'ja', '口座コード', 'account_mgmt', '口座コードラベル', datetime('now')),
-(737, 'account_mgmt.account_name', 'en', 'Account Name', 'account_mgmt', 'Account name label', datetime('now')),
-(738, 'account_mgmt.account_name', 'ja', '口座名', 'account_mgmt', '口座名ラベル', datetime('now')),
-(739, 'account_mgmt.template', 'en', 'Template', 'account_mgmt', 'Template label', datetime('now')),
-(740, 'account_mgmt.template', 'ja', 'テンプレート', 'account_mgmt', 'テンプレートラベル', datetime('now')),
-(741, 'account_mgmt.initial_balance', 'en', 'Initial Balance', 'account_mgmt', 'Initial balance label', datetime('now')),
-(742, 'account_mgmt.initial_balance', 'ja', '初期残高', 'account_mgmt', '初期残高ラベル', datetime('now')),
-(743, 'account_mgmt.display_order', 'en', 'Display Order', 'account_mgmt', 'Display order label', datetime('now')),
-(744, 'account_mgmt.display_order', 'ja', '表示順', 'account_mgmt', '表示順ラベル', datetime('now')),
-(745, 'account_mgmt.no_accounts', 'en', 'No accounts found', 'account_mgmt', 'No accounts message', datetime('now')),
-(746, 'account_mgmt.no_accounts', 'ja', '口座が見つかりません', 'account_mgmt', '口座なしメッセージ', datetime('now')),
 
 -- ============================================================================
 -- Transaction Management (transaction_mgmt.*)
 -- ============================================================================
 
 -- Transaction Management Screen
-(747, 'transaction_mgmt.title', 'en', 'Transaction Management', 'transaction_mgmt', 'Transaction management page title', datetime('now')),
-(748, 'transaction_mgmt.title', 'ja', '入出金管理', 'transaction_mgmt', '入出金管理ページタイトル', datetime('now')),
-(749, 'transaction_mgmt.transaction_list', 'en', 'Transaction List', 'transaction_mgmt', 'Transaction list section title', datetime('now')),
-(750, 'transaction_mgmt.transaction_list', 'ja', '入出金一覧', 'transaction_mgmt', '入出金一覧セクションタイトル', datetime('now')),
-(751, 'transaction_mgmt.add_transaction', 'en', 'Add Transaction', 'transaction_mgmt', 'Add transaction button', datetime('now')),
-(752, 'transaction_mgmt.add_transaction', 'ja', '入出金追加', 'transaction_mgmt', '入出金追加ボタン', datetime('now')),
-(753, 'transaction_mgmt.edit_transaction', 'en', 'Edit Transaction', 'transaction_mgmt', 'Edit transaction modal title', datetime('now')),
-(754, 'transaction_mgmt.edit_transaction', 'ja', '入出金編集', 'transaction_mgmt', '入出金編集モーダルタイトル', datetime('now')),
-(755, 'transaction_mgmt.transaction_date', 'en', 'Transaction Date', 'transaction_mgmt', 'Transaction date label', datetime('now')),
-(756, 'transaction_mgmt.transaction_date', 'ja', '取引日時', 'transaction_mgmt', '取引日時ラベル', datetime('now')),
-(757, 'transaction_mgmt.category1', 'en', 'Category (Major)', 'transaction_mgmt', 'Major category label', datetime('now')),
-(758, 'transaction_mgmt.category1', 'ja', '費目（大分類）', 'transaction_mgmt', '大分類ラベル', datetime('now')),
-(759, 'transaction_mgmt.from_account', 'en', 'From Account', 'transaction_mgmt', 'From account label', datetime('now')),
-(760, 'transaction_mgmt.from_account', 'ja', '出金口座', 'transaction_mgmt', '出金口座ラベル', datetime('now')),
-(761, 'transaction_mgmt.to_account', 'en', 'To Account', 'transaction_mgmt', 'To account label', datetime('now')),
-(762, 'transaction_mgmt.to_account', 'ja', '入金口座', 'transaction_mgmt', '入金口座ラベル', datetime('now')),
-(763, 'transaction_mgmt.amount', 'en', 'Amount', 'transaction_mgmt', 'Amount label', datetime('now')),
-(764, 'transaction_mgmt.amount', 'ja', '金額', 'transaction_mgmt', '金額ラベル', datetime('now')),
-(765, 'transaction_mgmt.memo', 'en', 'Memo', 'transaction_mgmt', 'Memo label', datetime('now')),
-(766, 'transaction_mgmt.memo', 'ja', 'メモ', 'transaction_mgmt', 'メモラベル', datetime('now')),
-(767, 'transaction_mgmt.no_transactions', 'en', 'No transactions found', 'transaction_mgmt', 'No transactions message', datetime('now')),
-(768, 'transaction_mgmt.no_transactions', 'ja', '入出金が見つかりません', 'transaction_mgmt', '入出金なしメッセージ', datetime('now')),
-(769, 'transaction_mgmt.income', 'en', 'Income', 'transaction_mgmt', 'Income type', datetime('now')),
-(770, 'transaction_mgmt.income', 'ja', '収入', 'transaction_mgmt', '収入タイプ', datetime('now')),
-(771, 'transaction_mgmt.expense', 'en', 'Expense', 'transaction_mgmt', 'Expense type', datetime('now')),
-(772, 'transaction_mgmt.expense', 'ja', '支出', 'transaction_mgmt', '支出タイプ', datetime('now')),
-(773, 'transaction_mgmt.transfer', 'en', 'Transfer', 'transaction_mgmt', 'Transfer type', datetime('now')),
-(774, 'transaction_mgmt.transfer', 'ja', '振替', 'transaction_mgmt', '振替タイプ', datetime('now')),
-(775, 'transaction_mgmt.no_account', 'en', 'No Account', 'transaction_mgmt', 'No account selected label', datetime('now')),
-(776, 'transaction_mgmt.no_account', 'ja', '口座なし', 'transaction_mgmt', '口座未選択ラベル', datetime('now')),
-(777, 'transaction_mgmt.add_new', 'en', 'Add Transaction', 'transaction_mgmt', 'Add transaction button text', datetime('now')),
-(778, 'transaction_mgmt.add_new', 'ja', '入出金追加', 'transaction_mgmt', '入出金追加ボタンテキスト', datetime('now')),
-(779, 'transaction_mgmt.selected_account', 'en', 'Selected Account', 'transaction_mgmt', 'Selected account filter label', datetime('now')),
-(780, 'transaction_mgmt.selected_account', 'ja', '選択口座', 'transaction_mgmt', '選択口座フィルタラベル', datetime('now')),
-(781, 'transaction_mgmt.transaction_type', 'en', 'Transaction Type', 'transaction_mgmt', 'Transaction type filter label', datetime('now')),
-(782, 'transaction_mgmt.transaction_type', 'ja', '取引種別', 'transaction_mgmt', '取引種別フィルタラベル', datetime('now')),
-(783, 'transaction_mgmt.date_range', 'en', 'Date Range', 'transaction_mgmt', 'Date range filter label', datetime('now')),
-(784, 'transaction_mgmt.date_range', 'ja', '日付範囲', 'transaction_mgmt', '日付範囲フィルタラベル', datetime('now')),
-(785, 'transaction_mgmt.start_date', 'en', 'Start Date', 'transaction_mgmt', 'Start date label', datetime('now')),
-(786, 'transaction_mgmt.start_date', 'ja', '開始日', 'transaction_mgmt', '開始日ラベル', datetime('now')),
-(787, 'transaction_mgmt.end_date', 'en', 'End Date', 'transaction_mgmt', 'End date label', datetime('now')),
-(788, 'transaction_mgmt.end_date', 'ja', '終了日', 'transaction_mgmt', '終了日ラベル', datetime('now')),
-(789, 'transaction_mgmt.amount_range', 'en', 'Amount Range', 'transaction_mgmt', 'Amount range filter label', datetime('now')),
-(790, 'transaction_mgmt.amount_range', 'ja', '金額範囲', 'transaction_mgmt', '金額範囲フィルタラベル', datetime('now')),
-(791, 'transaction_mgmt.keyword', 'en', 'Keyword', 'transaction_mgmt', 'Keyword search label', datetime('now')),
-(792, 'transaction_mgmt.keyword', 'ja', 'キーワード', 'transaction_mgmt', 'キーワード検索ラベル', datetime('now')),
-(793, 'transaction_mgmt.showing_items', 'en', 'Showing {start} to {end} of {total} items', 'transaction_mgmt', 'Pagination info', datetime('now')),
-(794, 'transaction_mgmt.showing_items', 'ja', '{total}件中 {start}〜{end}件を表示', 'transaction_mgmt', 'ページネーション情報', datetime('now')),
-(795, 'transaction_mgmt.previous', 'en', 'Previous', 'transaction_mgmt', 'Previous page button', datetime('now')),
-(796, 'transaction_mgmt.previous', 'ja', '前へ', 'transaction_mgmt', '前ページボタン', datetime('now')),
-(797, 'transaction_mgmt.next', 'en', 'Next', 'transaction_mgmt', 'Next page button', datetime('now')),
-(798, 'transaction_mgmt.next', 'ja', '次へ', 'transaction_mgmt', '次ページボタン', datetime('now')),
-(799, 'transaction_mgmt.delete_confirmation', 'en', 'Delete Confirmation', 'transaction_mgmt', 'Delete confirmation title', datetime('now')),
-(800, 'transaction_mgmt.delete_confirmation', 'ja', '削除確認', 'transaction_mgmt', '削除確認タイトル', datetime('now')),
-(801, 'transaction_mgmt.delete_message', 'en', 'Are you sure you want to delete this transaction?', 'transaction_mgmt', 'Delete confirmation message', datetime('now')),
-(802, 'transaction_mgmt.delete_message', 'ja', 'この入出金を削除してもよろしいですか？', 'transaction_mgmt', '削除確認メッセージ', datetime('now')),
-(803, 'common.delete', 'en', 'Delete', 'common', 'Delete button', datetime('now')),
-(804, 'common.delete', 'ja', '削除', 'common', '削除ボタン', datetime('now')),
-(805, 'transaction_mgmt.edit', 'en', 'Edit', 'transaction_mgmt', 'Edit button', datetime('now')),
-(806, 'transaction_mgmt.edit', 'ja', '編集', 'transaction_mgmt', '編集ボタン', datetime('now')),
-(807, 'account_mgmt.add_new', 'en', 'Add New Account', 'account_mgmt', 'Add new account button', datetime('now')),
-(808, 'account_mgmt.add_new', 'ja', '新規口座追加', 'account_mgmt', '新規口座追加ボタン', datetime('now')),
-(809, 'common.actions', 'en', 'Actions', 'common', 'Actions column header', datetime('now')),
-(810, 'common.actions', 'ja', '操作', 'common', '操作カラムヘッダー', datetime('now')),
-(811, 'account_mgmt.modal_title_add', 'en', 'Add Account', 'account_mgmt', 'Add account modal title', datetime('now')),
-(812, 'account_mgmt.modal_title_add', 'ja', '口座追加', 'account_mgmt', '口座追加モーダルタイトル', datetime('now')),
-(813, 'account_mgmt.modal_title_edit', 'en', 'Edit Account', 'account_mgmt', 'Edit account modal title', datetime('now')),
-(814, 'account_mgmt.modal_title_edit', 'ja', '口座編集', 'account_mgmt', '口座編集モーダルタイトル', datetime('now')),
-(815, 'transaction_mgmt.no_category', 'en', 'No Category', 'transaction_mgmt', 'No category selected', datetime('now')),
-(816, 'transaction_mgmt.no_category', 'ja', '費目なし', 'transaction_mgmt', '費目未選択', datetime('now')),
-(817, 'transaction_mgmt.modal_title_add', 'en', 'Add Transaction', 'transaction_mgmt', 'Add transaction modal title', datetime('now')),
-(818, 'transaction_mgmt.modal_title_add', 'ja', '入出金追加', 'transaction_mgmt', '入出金追加モーダルタイトル', datetime('now')),
-(819, 'transaction_mgmt.modal_title_edit', 'en', 'Edit Transaction', 'transaction_mgmt', 'Edit transaction modal title', datetime('now')),
-(820, 'transaction_mgmt.modal_title_edit', 'ja', '入出金編集', 'transaction_mgmt', '入出金編集モーダルタイトル', datetime('now')),
-(821, 'transaction_mgmt.main_category', 'en', 'Main Category', 'transaction_mgmt', 'Main category dropdown', datetime('now')),
-(822, 'transaction_mgmt.main_category', 'ja', '大分類', 'transaction_mgmt', '大分類ドロップダウン', datetime('now')),
-(823, 'transaction_mgmt.middle_category', 'en', 'Middle Category', 'transaction_mgmt', 'Middle category dropdown', datetime('now')),
-(824, 'transaction_mgmt.middle_category', 'ja', '中分類', 'transaction_mgmt', '中分類ドロップダウン', datetime('now')),
-(825, 'transaction_mgmt.sub_category', 'en', 'Sub Category', 'transaction_mgmt', 'Sub category dropdown', datetime('now')),
-(826, 'transaction_mgmt.sub_category', 'ja', '小分類', 'transaction_mgmt', '小分類ドロップダウン', datetime('now')),
-(827, 'transaction_mgmt.from', 'en', 'From', 'transaction_mgmt', 'From account label', datetime('now')),
-(828, 'transaction_mgmt.from', 'ja', '出金元', 'transaction_mgmt', '出金元ラベル', datetime('now')),
-(829, 'transaction_mgmt.to', 'en', 'To', 'transaction_mgmt', 'To account label', datetime('now')),
-(830, 'transaction_mgmt.to', 'ja', '入金先', 'transaction_mgmt', '入金先ラベル', datetime('now')),
-(831, 'transaction_mgmt.date', 'en', 'Date', 'transaction_mgmt', 'Date column header', datetime('now')),
-(832, 'transaction_mgmt.date', 'ja', '日付', 'transaction_mgmt', '日付カラムヘッダー', datetime('now')),
-(833, 'transaction_mgmt.manage_details', 'en', 'Manage Details', 'transaction_mgmt', 'Manage details button', datetime('now')),
-(834, 'transaction_mgmt.manage_details', 'ja', '明細管理', 'transaction_mgmt', '明細管理ボタン', datetime('now')),
-(835, 'transaction_mgmt.detail_items', 'en', 'items', 'transaction_mgmt', 'Detail items count label', datetime('now')),
-(836, 'transaction_mgmt.detail_items', 'ja', '件', 'transaction_mgmt', '明細件数ラベル', datetime('now')),
-(837, 'transaction_mgmt.filter_options', 'en', 'Filter Options', 'transaction_mgmt', 'Filter options title', datetime('now')),
-(838, 'transaction_mgmt.filter_options', 'ja', 'フィルタオプション', 'transaction_mgmt', 'フィルタオプションタイトル', datetime('now')),
-(839, 'transaction_mgmt.category', 'en', 'Category', 'transaction_mgmt', 'Category filter label', datetime('now')),
-(840, 'transaction_mgmt.category', 'ja', '費目', 'transaction_mgmt', '費目フィルタラベル', datetime('now')),
-(841, 'common.all', 'en', 'All', 'common', 'All option in filters', datetime('now')),
-(842, 'common.all', 'ja', 'すべて', 'common', 'フィルタのすべてオプション', datetime('now')),
-(843, 'transaction_mgmt.clear_filter', 'en', 'Clear', 'transaction_mgmt', 'Clear filter button', datetime('now')),
-(844, 'transaction_mgmt.clear_filter', 'ja', 'クリア', 'transaction_mgmt', 'フィルタクリアボタン', datetime('now')),
-(845, 'transaction_mgmt.apply_filter', 'en', 'Apply', 'transaction_mgmt', 'Apply filter button', datetime('now')),
-(846, 'transaction_mgmt.apply_filter', 'ja', '適用', 'transaction_mgmt', 'フィルタ適用ボタン', datetime('now')),
-(847, 'transaction_mgmt.min_placeholder', 'en', 'Min', 'transaction_mgmt', 'Minimum amount placeholder', datetime('now')),
-(848, 'transaction_mgmt.min_placeholder', 'ja', '最小', 'transaction_mgmt', '最小金額プレースホルダー', datetime('now')),
-(849, 'transaction_mgmt.max_placeholder', 'en', 'Max', 'transaction_mgmt', 'Maximum amount placeholder', datetime('now')),
-(850, 'transaction_mgmt.max_placeholder', 'ja', '最大', 'transaction_mgmt', '最大金額プレースホルダー', datetime('now')),
-(851, 'transaction_mgmt.search_placeholder', 'en', 'Search in memo', 'transaction_mgmt', 'Keyword search placeholder', datetime('now')),
-(852, 'transaction_mgmt.search_placeholder', 'ja', 'メモを検索', 'transaction_mgmt', 'キーワード検索プレースホルダー', datetime('now')),
 
 -- ============================================================================
 -- Shop Management (shop_mgmt.*)
@@ -1107,29 +981,15 @@ VALUES
 (909, 'common.hide_disabled', 'en', 'Hide Disabled Items', 'common', 'Hide disabled items button', datetime('now')),
 (910, 'common.hide_disabled', 'ja', '非表示項目を隠す', 'common', '非表示項目非表示ボタン', datetime('now')),
 (911, 'common.is_disabled', 'en', 'Disabled', 'common', 'Disabled checkbox label', datetime('now')),
-(912, 'common.is_disabled', 'ja', '非表示', 'common', '非表示チェックボックスラベル', datetime('now')),
-(913, 'common.loading', 'en', 'Loading...', 'common', 'Loading message', datetime('now')),
-(914, 'common.loading', 'ja', '読み込み中...', 'common', '読み込み中メッセージ', datetime('now')),
-(915, 'common.cancel', 'en', 'Cancel', 'common', 'Cancel button', datetime('now')),
-(916, 'common.cancel', 'ja', 'キャンセル', 'common', 'キャンセルボタン', datetime('now')),
-(917, 'common.save', 'en', 'Save', 'common', 'Save button', datetime('now')),
-(918, 'common.save', 'ja', '保存', 'common', '保存ボタン', datetime('now')),
-(919, 'menu.back_to_main', 'en', '← Back to Main', 'menu', 'Back to main menu button', datetime('now')),
-(920, 'menu.back_to_main', 'ja', '← メインに戻る', 'menu', 'メインメニューに戻るボタン', datetime('now'));
+(912, 'common.is_disabled', 'ja', '非表示', 'common', '非表示チェックボックスラベル', datetime('now'));
 
 -- Additional menu items for Shop, Manufacturer, and Product management (added 2025-11-11)
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (897, 'menu.shop_management', 'en', 'Shop Management', 'menu', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (898, 'menu.shop_management', 'ja', '店舗管理', 'menu', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (899, 'menu.manufacturer_management', 'en', 'Manufacturer Management', 'menu', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (900, 'menu.manufacturer_management', 'ja', 'メーカー管理', 'menu', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (901, 'menu.product_management', 'en', 'Product Management', 'menu', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, ENTRY_DT) VALUES (902, 'menu.product_management', 'ja', '商品管理', 'menu', datetime('now'));
 
 -- Error messages for Manufacturer and Product management (added 2025-11-11)
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (903, 'manufacturer_mgmt.duplicate_error', 'en', 'This manufacturer name already exists.', 'manufacturer_mgmt', 'Duplicate manufacturer name error', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (904, 'manufacturer_mgmt.duplicate_error', 'ja', 'このメーカー名は既に存在します。', 'manufacturer_mgmt', '重複メーカー名エラー', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (905, 'product_mgmt.duplicate_error', 'en', 'This product name already exists.', 'product_mgmt', 'Duplicate product name error', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (906, 'product_mgmt.duplicate_error', 'ja', 'この商品名は既に存在します。', 'product_mgmt', '重複商品名エラー', datetime('now'));
 -- Missing i18n resources - to be added to database
 -- Generated: 2024-11-21 JST
 
@@ -1395,34 +1255,6 @@ VALUES
 (2363, 'detail_mgmt.autocomplete_no_match', 'en', 'No matching product in master', 'detail_mgmt', 'Autocomplete empty-result hint when no PRODUCTS row matches the typed query', datetime('now')),
 (2364, 'detail_mgmt.autocomplete_no_match', 'ja', 'マスタに一致する商品がありません', 'detail_mgmt', '商品マスタに一致候補が無い場合の autocomplete 表示', datetime('now'));
 
--- Translation resources for language
--- Auto-generated from database
--- Category: language
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-(13, 'lang.english', 'en', 'English', 'language', 'English language option', datetime('now')),
-(14, 'lang.english', 'ja', 'English', 'language', '英語オプション', datetime('now')),
-(15, 'lang.japanese', 'en', '日本語 (Japanese)', 'language', 'Japanese language option', datetime('now')),
-(16, 'lang.japanese', 'ja', '日本語', 'language', '日本語オプション', datetime('now')),
-(17, 'lang.name.en', 'en', 'English', 'language', 'English language name', datetime('now')),
-(18, 'lang.name.en', 'ja', '英語', 'language', '英語の名称', datetime('now')),
-(19, 'lang.name.ja', 'en', 'Japanese', 'language', 'Japanese language name', datetime('now')),
-(20, 'lang.name.ja', 'ja', '日本語', 'language', '日本語の名称', datetime('now'));
--- Translation resources for message
--- Auto-generated from database
--- Category: message
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-(21, 'msg.lang_changed', 'en', 'Language changed to {0}.', 'message', 'Language change confirmation', datetime('now')),
-(22, 'msg.lang_changed', 'ja', '言語を{0}に変更しました。', 'message', '言語変更確認メッセージ', datetime('now')),
-(23, 'msg.error', 'en', 'Error', 'message', 'Error message title', datetime('now')),
-(24, 'msg.error', 'ja', 'エラー', 'message', 'エラーメッセージタイトル', datetime('now')),
-(25, 'msg.success', 'en', 'Success', 'message', 'Success message title', datetime('now')),
-(26, 'msg.success', 'ja', '成功', 'message', '成功メッセージタイトル', datetime('now')),
-(27, 'msg.info', 'en', 'Information', 'message', 'Info message title', datetime('now')),
-(28, 'msg.info', 'ja', '情報', 'message', '情報メッセージタイトル', datetime('now'));
 -- Translation resources for transaction_modal
 -- Auto-generated from database
 -- Category: transaction_modal
@@ -1473,12 +1305,6 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2068, 'transaction_mgmt.confirm_error', 'ja', '予定入出金の確定に失敗しました', 'transaction_mgmt', '確定エラーメッセージ', datetime('now'));
 
 -- Aggregation scheduled filter and error i18n resources
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2069, 'aggregation.error_invalid_year', 'en', 'Invalid year. Year must be between 1900 and 2100.', 'aggregation', 'Invalid year error message', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2070, 'aggregation.error_invalid_year', 'ja', '無効な年です。1900～2100の範囲で入力してください。', 'aggregation', '無効な年エラーメッセージ', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2071, 'aggregation.error_invalid_month', 'en', 'Invalid month. Month must be between 1 and 12.', 'aggregation', 'Invalid month error message', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2072, 'aggregation.error_invalid_month', 'ja', '無効な月です。1～12の範囲で入力してください。', 'aggregation', '無効な月エラーメッセージ', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2073, 'aggregation.error_invalid_date_range', 'en', 'Invalid date range. Start date must be before end date.', 'aggregation', 'Invalid date range error message', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2074, 'aggregation.error_invalid_date_range', 'ja', '無効な日付範囲です。開始日は終了日より前にしてください。', 'aggregation', '無効な日付範囲エラーメッセージ', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2075, 'aggregation.error_invalid_day', 'en', 'Invalid day for the specified month.', 'aggregation', 'Invalid day error message', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2076, 'aggregation.error_invalid_day', 'ja', '指定された月に対して無効な日です。', 'aggregation', '無効な日エラーメッセージ', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2077, 'aggregation.error_invalid_date_format', 'en', 'Invalid date format.', 'aggregation', 'Invalid date format error message', datetime('now'));
@@ -2007,3 +1833,9 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2502, 'transaction_mgmt.account_missing_label', 'ja', '口座未指定', 'transaction_mgmt', '一覧: 必要な口座が未指定', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2503, 'transaction_mgmt.account_missing_hint', 'en', 'Not in any account balance. Choose the account with Edit.', 'transaction_mgmt', 'List hint under a row with a needed account left Unspecified', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2504, 'transaction_mgmt.account_missing_hint', 'ja', '口座別残高に反映されていません。編集から口座を指定してください。', 'transaction_mgmt', '一覧: 必要な口座が未指定の行の補足', datetime('now'));
+
+-- Recurring rules list: cycle labels for weekly / yearly rules (latent-audit L16; the window cannot create them yet, the backend accepts them)
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2505, 'recurring_rule.cycle_weekly', 'en', 'Weekly', 'recurring_rule', 'Cycle kind: every N weeks', datetime('now'));
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2506, 'recurring_rule.cycle_weekly', 'ja', '週次', 'recurring_rule', 'サイクル種別:n週毎', datetime('now'));
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2507, 'recurring_rule.cycle_yearly', 'en', 'Yearly', 'recurring_rule', 'Cycle kind: every N years', datetime('now'));
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2508, 'recurring_rule.cycle_yearly', 'ja', '年次', 'recurring_rule', 'サイクル種別:n年毎', datetime('now'));
