@@ -12,6 +12,21 @@ use crate::sql_queries;
 // CWD is the install directory and `res/sql/dbaccess.sql` is not there.
 const INIT_SQL: &str = include_str!("../res/sql/dbaccess.sql");
 
+/// Turn an i18n seed statement of dbaccess.sql (`INSERT OR IGNORE INTO
+/// I18N_RESOURCES ...`) into an upsert that brings an existing row's wording
+/// up to date (latent-audit L33). Every other statement is returned as it is.
+fn i18n_seed_statement(statement: &str) -> std::borrow::Cow<'_, str> {
+    match statement.strip_prefix(sql_queries::I18N_SEED_INSERT_PREFIX) {
+        Some(rest) => std::borrow::Cow::Owned(format!(
+            "{}{}{}",
+            sql_queries::I18N_SEED_UPSERT_PREFIX,
+            rest,
+            sql_queries::I18N_SEED_UPSERT_SUFFIX
+        )),
+        None => std::borrow::Cow::Borrowed(statement),
+    }
+}
+
 /// Connect to a SQLite database with the given URL.
 ///
 /// `PRAGMA foreign_keys` in SQLite is per-connection, so a pool-wide
@@ -91,6 +106,9 @@ impl Database {
     /// all fine inside a tx — no PRAGMA / VACUUM / ATTACH lives there),
     /// and `INSERT OR IGNORE` keeps re-runs idempotent so a mid-tx
     /// failure on a subsequent boot still recovers cleanly.
+    ///
+    /// The i18n seed statements run as an upsert (see `i18n_seed_statement`)
+    /// so a wording fixed in dbaccess.sql also reaches an existing database.
     pub async fn initialize(&self) -> Result<(), sqlx::Error> {
         // Remove comment lines first
         let cleaned_sql: Vec<&str> = INIT_SQL
@@ -103,7 +121,8 @@ impl Database {
         for statement in sql_without_comments.split(';') {
             let trimmed = statement.trim();
             if !trimmed.is_empty() {
-                sqlx::query(trimmed).execute(&mut *tx).await?;
+                let sql = i18n_seed_statement(trimmed);
+                sqlx::query(&sql).execute(&mut *tx).await?;
             }
         }
         tx.commit().await?;
@@ -1261,6 +1280,152 @@ mod tests {
         // Re-running on an existing database must stay a no-op (every statement
         // in dbaccess.sql is IF NOT EXISTS / INSERT OR IGNORE).
         db.initialize().await.expect("initialize should be idempotent");
+    }
+
+    async fn i18n_value(db: &Database, key: &str, lang: &str) -> Option<String> {
+        sqlx::query_scalar(
+            "SELECT RESOURCE_VALUE FROM I18N_RESOURCES WHERE RESOURCE_KEY = ? AND LANG_CODE = ?",
+        )
+        .bind(key)
+        .bind(lang)
+        .fetch_optional(db.pool())
+        .await
+        .expect("Failed to read I18N_RESOURCES")
+    }
+
+    // latent-audit L33: the i18n seed used INSERT OR IGNORE, so a wording fixed
+    // in dbaccess.sql never reached a database that already had the row.
+    #[tokio::test]
+    async fn should_update_the_wording_when_the_database_has_an_older_seeded_text() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+        let seeded = i18n_value(&db, "detail_mgmt.item_name_placeholder", "ja")
+            .await
+            .expect("the key should be seeded");
+
+        sqlx::query(
+            "UPDATE I18N_RESOURCES SET RESOURCE_VALUE = 'old wording', UPDATE_DT = NULL \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .execute(db.pool())
+        .await
+        .expect("Failed to set the old wording");
+
+        db.initialize().await.expect("initialize should succeed on an existing database");
+
+        assert_eq!(
+            i18n_value(&db, "detail_mgmt.item_name_placeholder", "ja").await,
+            Some(seeded),
+            "startup should bring the wording up to date"
+        );
+        let update_dt: Option<String> = sqlx::query_scalar(
+            "SELECT UPDATE_DT FROM I18N_RESOURCES \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .expect("Failed to read UPDATE_DT");
+        assert!(update_dt.is_some(), "the updated row should record UPDATE_DT");
+    }
+
+    #[tokio::test]
+    async fn should_update_the_wording_when_the_key_is_stored_under_another_resource_id() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+        let seeded = i18n_value(&db, "detail_mgmt.item_name_placeholder", "en")
+            .await
+            .expect("the key should be seeded");
+
+        sqlx::query(
+            "UPDATE I18N_RESOURCES SET RESOURCE_ID = 999999, RESOURCE_VALUE = 'old wording' \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'en'",
+        )
+        .execute(db.pool())
+        .await
+        .expect("Failed to move the row");
+
+        db.initialize().await.expect("initialize should succeed on an existing database");
+
+        assert_eq!(
+            i18n_value(&db, "detail_mgmt.item_name_placeholder", "en").await,
+            Some(seeded)
+        );
+    }
+
+    #[tokio::test]
+    async fn should_keep_the_other_row_when_only_the_resource_id_is_taken() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+
+        // A database where the seed's RESOURCE_ID already holds a different key.
+        let id: i64 = sqlx::query_scalar(
+            "SELECT RESOURCE_ID FROM I18N_RESOURCES \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .expect("Failed to read RESOURCE_ID");
+        sqlx::query("UPDATE I18N_RESOURCES SET RESOURCE_KEY = 'custom.other_key' WHERE RESOURCE_ID = ?")
+            .bind(id)
+            .execute(db.pool())
+            .await
+            .expect("Failed to take the RESOURCE_ID");
+
+        db.initialize().await.expect("a RESOURCE_ID collision should not stop startup");
+
+        assert!(i18n_value(&db, "custom.other_key", "ja").await.is_some(), "the other row stays");
+    }
+
+    /// `(RESOURCE_ID, 'KEY', 'LANG'` triples of every i18n row in dbaccess.sql.
+    fn seeded_i18n_rows() -> Vec<(i64, String, String)> {
+        let mut rows = Vec::new();
+        let mut in_i18n = false;
+        for line in INIT_SQL.lines() {
+            let line = line.trim();
+            if line.starts_with("INSERT OR IGNORE INTO I18N_RESOURCES") {
+                in_i18n = true;
+            }
+            if !in_i18n || line.starts_with("--") {
+                continue;
+            }
+            if line.ends_with(';') {
+                in_i18n = false;
+            }
+            let values = match line.find("VALUES") {
+                Some(pos) => &line[pos + "VALUES".len()..],
+                None => line,
+            };
+            let Some(start) = values.find('(') else { continue };
+            let mut parts = values[start + 1..].splitn(4, ',');
+            let (Some(id), Some(key), Some(lang)) = (parts.next(), parts.next(), parts.next()) else {
+                continue;
+            };
+            let (key, lang) = (key.trim(), lang.trim());
+            let Ok(id) = id.trim().parse::<i64>() else { continue };
+            if key.len() < 2 || !key.starts_with('\'') || !key.ends_with('\'') || !lang.starts_with('\'') {
+                continue;
+            }
+            rows.push((id, key.trim_matches('\'').to_string(), lang.trim_matches('\'').to_string()));
+        }
+        rows
+    }
+
+    // With the seed now overwriting existing wording, a second row for the same
+    // key would silently replace the first; a reused RESOURCE_ID is still skipped.
+    #[test]
+    fn should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read() {
+        let rows = seeded_i18n_rows();
+        assert!(rows.len() > 1000, "the parser should find the i18n rows (found {})", rows.len());
+
+        let mut ids = std::collections::HashSet::new();
+        let mut keys = std::collections::HashSet::new();
+        let dup_ids: Vec<_> = rows.iter().filter(|(id, _, _)| !ids.insert(*id)).collect();
+        let dup_keys: Vec<_> = rows
+            .iter()
+            .filter(|(_, key, lang)| !keys.insert((key.clone(), lang.clone())))
+            .collect();
+        assert!(dup_ids.is_empty(), "RESOURCE_ID used twice: {:?}", dup_ids);
+        assert!(dup_keys.is_empty(), "RESOURCE_KEY + LANG_CODE seeded twice: {:?}", dup_keys);
     }
 
     #[tokio::test]

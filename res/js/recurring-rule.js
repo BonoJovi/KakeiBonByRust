@@ -789,9 +789,9 @@ function renderRules(rules) {
 function formatCycle(unit, interval, shiftType) {
     const unitLabel = {
         DAY: i18n.t('recurring_rule.cycle_daily') || 'Daily',
-        WEEK: 'Weekly',
+        WEEK: i18n.t('recurring_rule.cycle_weekly') || 'Weekly',
         MONTH: i18n.t('recurring_rule.cycle_monthly') || 'Monthly',
-        YEAR: 'Yearly',
+        YEAR: i18n.t('recurring_rule.cycle_yearly') || 'Yearly',
     }[unit] || unit;
     const shiftLabel = [
         i18n.t('recurring_rule.holiday_shift_none') || 'no shift',
