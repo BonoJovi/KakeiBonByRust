@@ -157,7 +157,12 @@ const nextAggregationRequest = AggCommon.createLatestRequestGuard();
 let lastRequest = null;
 
 async function rerunAggregationOnLanguageChange() {
-    if (lastRequest) await runAggregation(lastRequest);
+    if (!lastRequest) return;
+    try {
+        await runAggregation(lastRequest);
+    } catch (error) {
+        console.error('Failed to rerun the aggregation after the language change:', error);
+    }
 }
 
 async function executeAggregation() {

@@ -103,7 +103,7 @@
   - [pages/aggregation-weekly-language-change.test.js](#pagesaggregation-weekly-language-changetestjs)
   - [pages/aggregation-period-language-change.test.js](#pagesaggregation-period-language-changetestjs)
   - [pages/aggregation-yearly-language-change.test.js](#pagesaggregation-yearly-language-changetestjs)
-  - [pages/language-menu-late-render.test.js](#pageslanguage-menu-late-rendertestjs)
+  - [language-menu-late-render.test.js](#language-menu-late-rendertestjs)
   - [pages/dashboard-bar-top10.test.js](#pagesdashboard-bar-top10testjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
@@ -1637,7 +1637,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 **ファイル**: tests/frontend/pages/aggregation-yearly-language-change.test.js
 
-### pages/language-menu-late-render.test.js
+### language-menu-late-render.test.js
 
 `language-menu.js` の回帰テスト。言語メニューの項目は menu.js がコールバック無しで 1 回、画面がコールバック付きでもう 1 回描く。どちらも `get_language_names` を待つので、コールバック無しの描画が後に終わると、項目は画面のコールバック (集計のやり直しなど) を呼ばなかった。
 
@@ -1647,7 +1647,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 |--------|------|
 | `should run the screen callback when the callback-less render finishes last` | コールバック無しの描画が後に終わっても、項目は画面が最後に渡したコールバックを呼ぶ |
 
-**ファイル**: tests/frontend/pages/language-menu-late-render.test.js
+**ファイル**: tests/frontend/language-menu-late-render.test.js
 
 ### pages/dashboard-bar-top10.test.js
 
@@ -2180,7 +2180,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/aggregation-weekly-language-change.test.js | 4 |
 | pages/aggregation-period-language-change.test.js | 4 |
 | pages/aggregation-yearly-language-change.test.js | 4 |
-| pages/language-menu-late-render.test.js | 1 |
+| language-menu-late-render.test.js | 1 |
 | pages/dashboard-bar-top10.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |

@@ -76,6 +76,8 @@ export async function runLanguageChangeScenario(jest, cfg) {
         await flush(20);
     };
 
+    // Order matters: the page module (and its kept request) is loaded once
+    // per file, so the tests that need no earlier Execute come first.
     describe(`${cfg.screen} aggregation: a language change redraws the result`, () => {
         beforeEach(() => {
             groupName = 'Food';
@@ -86,6 +88,23 @@ export async function runLanguageChangeScenario(jest, cfg) {
             await changeLanguage();
 
             expect(aggregationCalls()).toBe(0);
+        });
+
+        test('should run it again when the language is changed while the first aggregation is running', async () => {
+            // Runs before any other Execute in this file, so no request of an
+            // earlier test is kept: the rerun must come from this request.
+            expect(aggregationCalls()).toBe(0);
+            const first = deferred();
+            held = [first];
+            await execute();
+
+            groupName = '食費';
+            await changeLanguage();
+            first.resolve([row('Food', -3000)]); // the old-language answer comes late
+            await flush(20);
+
+            expect(firstCells()).toContain('食費');
+            expect(firstCells()).not.toContain('Food');
         });
 
         test('should run the aggregation again when the language is changed after a result is shown', async () => {
@@ -111,20 +130,6 @@ export async function runLanguageChangeScenario(jest, cfg) {
 
             expect(aggregationArgs().at(-1)).toEqual(shownArgs);
             expect(firstCells()).toContain('食費');
-        });
-
-        test('should run it again when the language is changed while the first aggregation is running', async () => {
-            const first = deferred();
-            held = [first];
-            await execute();
-
-            groupName = '食費';
-            await changeLanguage();
-            first.resolve([row('Food', -3000)]); // the old-language answer comes late
-            await flush(20);
-
-            expect(firstCells()).toContain('食費');
-            expect(firstCells()).not.toContain('Food');
         });
     });
 }

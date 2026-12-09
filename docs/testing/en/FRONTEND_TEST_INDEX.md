@@ -107,7 +107,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/aggregation-weekly-language-change.test.js** - Boots the real weekly aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
 - **pages/aggregation-period-language-change.test.js** - Boots the real period aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
 - **pages/aggregation-yearly-language-change.test.js** - Boots the real yearly aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
-- **pages/language-menu-late-render.test.js** - `language-menu.js`: the items run the screen's latest callback even when the callback-less render from menu.js finishes after the screen's render (1)
+- **language-menu-late-render.test.js** - `language-menu.js`: the items run the screen's latest callback even when the callback-less render from menu.js finishes after the screen's render (1)
 - **pages/dashboard-bar-top10.test.js** - Boots the real dashboard: the category bar chart lists the largest expenses first (by magnitude, since expense totals are negative) and its top 10 keeps the largest one (latent-audit scan2-A1) (1)
 - **pages/index-setup-page.test.js** - Boots the real setup forms (menu.js on index.html): a blank username is stopped before `register_admin`, a backend "Username cannot be empty" is reported as the username error (not the password one), and `duplicate_name` shows `error.username_duplicate` (latent-audit L25) (3)
 - **pages/category-management-page.test.js** - Boots the real category management page: moving or showing a category that no longer exists shows `category_mgmt.not_found` and reloads the tree (latent-audit L19) (2)
@@ -238,7 +238,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/aggregation-weekly-language-change.test.js | 4 |
 | pages/aggregation-period-language-change.test.js | 4 |
 | pages/aggregation-yearly-language-change.test.js | 4 |
-| pages/language-menu-late-render.test.js | 1 |
+| language-menu-late-render.test.js | 1 |
 | pages/dashboard-bar-top10.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |

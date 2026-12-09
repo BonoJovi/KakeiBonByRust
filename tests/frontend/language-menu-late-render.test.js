@@ -12,7 +12,7 @@
  */
 
 import { jest } from '@jest/globals';
-import { deferred, flush } from './_page-harness.js';
+import { deferred, flush } from './pages/_page-harness.js';
 
 const pending = [];
 const invoke = jest.fn((cmd) => {
@@ -25,14 +25,14 @@ const invoke = jest.fn((cmd) => {
 });
 
 jest.unstable_mockModule('@tauri-apps/api/core', () => ({ invoke }));
-jest.unstable_mockModule('../../../res/js/i18n.js', () => ({
+jest.unstable_mockModule('../../res/js/i18n.js', () => ({
     default: { getCurrentLanguage: () => 'ja', setLanguage: jest.fn(async () => {}) },
 }));
-jest.unstable_mockModule('../../../res/js/font-size.js', () => ({
+jest.unstable_mockModule('../../res/js/font-size.js', () => ({
     setupFontSizeMenu: jest.fn(async () => {}),
 }));
 
-const { setupLanguageMenu } = await import('../../../res/js/language-menu.js');
+const { setupLanguageMenu } = await import('../../res/js/language-menu.js');
 
 test('should run the screen callback when the callback-less render finishes last', async () => {
     document.body.innerHTML = '<div id="language-dropdown"></div>';
