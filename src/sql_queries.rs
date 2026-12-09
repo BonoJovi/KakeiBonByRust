@@ -180,6 +180,27 @@ FROM I18N_RESOURCES
 WHERE LANG_CODE = ?
 "#;
 
+/// How an i18n seed statement in res/sql/dbaccess.sql starts.
+pub const I18N_SEED_INSERT_PREFIX: &str = "INSERT OR IGNORE INTO I18N_RESOURCES";
+
+/// What `Database::initialize` runs in place of `I18N_SEED_INSERT_PREFIX`.
+pub const I18N_SEED_UPSERT_PREFIX: &str = "INSERT INTO I18N_RESOURCES";
+
+/// Appended to every i18n seed statement (latent-audit L33). INSERT OR IGNORE
+/// never changed a row that was already there, so a wording fixed in
+/// dbaccess.sql did not reach an existing database. Now:
+/// - the same key and language: the wording is brought up to date (only when
+///   it differs, so a normal startup writes nothing);
+/// - only the RESOURCE_ID is taken by another key: skipped, as before, so a
+///   different key's row is never overwritten.
+pub const I18N_SEED_UPSERT_SUFFIX: &str = r#"
+ON CONFLICT(RESOURCE_KEY, LANG_CODE) DO UPDATE SET
+    RESOURCE_VALUE = excluded.RESOURCE_VALUE,
+    UPDATE_DT = datetime('now')
+WHERE RESOURCE_VALUE IS NOT excluded.RESOURCE_VALUE
+ON CONFLICT DO NOTHING
+"#;
+
 pub const I18N_GET_AVAILABLE_LANGUAGES: &str = r#"
 SELECT DISTINCT LANG_CODE 
 FROM I18N_RESOURCES 

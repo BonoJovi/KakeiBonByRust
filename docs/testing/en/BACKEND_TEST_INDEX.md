@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-09 JST  
-**Total Tests**: 493 (delta-tracked; the full authoritative count from `cargo test --lib` is 761, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 497 (delta-tracked; the full authoritative count from `cargo test --lib` is 765, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -180,27 +180,31 @@ Database initialization and migration tests.
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_wal_mode_enabled` | Verify WAL mode is enabled | src/db.rs | 941 |
-| `test_transactions_detail_migration` | Test transactions_detail table migration | src/db.rs | 971 |
-| `test_migrate_survives_orphaned_memo_reference` | Migration cope with FK-orphaned MEMO_ID from legacy DBs (Fable-5 #11) | src/db.rs | 1434 |
-| `test_migrate_leaves_foreign_keys_on` | PRAGMA foreign_keys is restored to ON on the acquired connection after migration (Fable-5 #11) | src/db.rs | 1539 |
-| `migrate_shops_unique_dedupes_and_repoints_references` | End-to-end proof that duplicate SHOPS rows collapse onto the smallest SHOP_ID, TRANSACTIONS_HEADER + RECURRING_RULES references are repointed, the unique index is created, and further duplicate inserts are rejected (PR15, Fable-5 #20) | src/db.rs | 1666 |
-| `migrate_shops_unique_is_idempotent` | A second run of a successful migration is a no-op and leaves the data untouched (PR15, Fable-5 #20) | src/db.rs | 1717 |
-| `migrate_shops_unique_scopes_per_user` | User A and User B may each own a shop with the same SHOP_NAME — the uniqueness scope is per-user (PR15, Fable-5 #20) | src/db.rs | 1730 |
-| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | When a soft-deleted old shop (smaller SHOP_ID, `IS_DISABLED=1`) coexists with a re-created active shop of the same name (larger SHOP_ID, `IS_DISABLED=0`), the migration keeps the active row as survivor and repoints legacy transaction references onto it (PR15, Devin #118 review) | src/db.rs | 1752 |
-| `pool_connections_all_enforce_foreign_keys` | Every connection the pool hands out enforces `PRAGMA foreign_keys = ON`, not just the first one. Pre-fix, only the connection that ran the one-shot `execute()` at startup had FKs enabled; the SHOPS user-cascade migration was toothless on any borrower that got a later connection (CodeRabbit outside-diff on #128) | src/db.rs | 1806 |
-| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | Table recreate swaps the SHOPS.USER_ID FK to `ON DELETE CASCADE` while keeping every SHOP_ID and column value verbatim (Fable-5 #11) | src/db.rs | 1887 |
-| `migrate_shops_user_id_cascade_is_idempotent` | Second run of the SHOPS cascade migration finds the CASCADE FK already present and returns early — no DROP/RENAME on already-migrated DBs (Fable-5 #11) | src/db.rs | 1975 |
-| `user_delete_cascades_to_shops_after_migration` | End-to-end guarantee: after the cascade migration, deleting a user with SHOPS rows succeeds and takes those rows with it — the pre-fix DELETE aborted with `FOREIGN KEY constraint failed` (Fable-5 #11) | src/db.rs | 1999 |
-| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | A foreign-key violation that was already in another table (for example a detail row whose header is gone) no longer fails the SHOPS cascade migration and stops the app from starting; only violations the recreate adds fail it | src/db.rs | 2058 |
-| `should_report_only_new_violations_when_some_were_already_there` | The before/after comparison of `PRAGMA foreign_key_check` returns only the violations that appeared after the recreate, nothing when the two lists are equal, and lets one old row cancel only one equal new row | src/db.rs | 2073 |
+| `test_wal_mode_enabled` | Verify WAL mode is enabled | src/db.rs | 960 |
+| `test_transactions_detail_migration` | Test transactions_detail table migration | src/db.rs | 990 |
+| `test_migrate_survives_orphaned_memo_reference` | Migration cope with FK-orphaned MEMO_ID from legacy DBs (Fable-5 #11) | src/db.rs | 1599 |
+| `test_migrate_leaves_foreign_keys_on` | PRAGMA foreign_keys is restored to ON on the acquired connection after migration (Fable-5 #11) | src/db.rs | 1704 |
+| `migrate_shops_unique_dedupes_and_repoints_references` | End-to-end proof that duplicate SHOPS rows collapse onto the smallest SHOP_ID, TRANSACTIONS_HEADER + RECURRING_RULES references are repointed, the unique index is created, and further duplicate inserts are rejected (PR15, Fable-5 #20) | src/db.rs | 1831 |
+| `migrate_shops_unique_is_idempotent` | A second run of a successful migration is a no-op and leaves the data untouched (PR15, Fable-5 #20) | src/db.rs | 1882 |
+| `migrate_shops_unique_scopes_per_user` | User A and User B may each own a shop with the same SHOP_NAME — the uniqueness scope is per-user (PR15, Fable-5 #20) | src/db.rs | 1895 |
+| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | When a soft-deleted old shop (smaller SHOP_ID, `IS_DISABLED=1`) coexists with a re-created active shop of the same name (larger SHOP_ID, `IS_DISABLED=0`), the migration keeps the active row as survivor and repoints legacy transaction references onto it (PR15, Devin #118 review) | src/db.rs | 1917 |
+| `pool_connections_all_enforce_foreign_keys` | Every connection the pool hands out enforces `PRAGMA foreign_keys = ON`, not just the first one. Pre-fix, only the connection that ran the one-shot `execute()` at startup had FKs enabled; the SHOPS user-cascade migration was toothless on any borrower that got a later connection (CodeRabbit outside-diff on #128) | src/db.rs | 1971 |
+| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | Table recreate swaps the SHOPS.USER_ID FK to `ON DELETE CASCADE` while keeping every SHOP_ID and column value verbatim (Fable-5 #11) | src/db.rs | 2052 |
+| `migrate_shops_user_id_cascade_is_idempotent` | Second run of the SHOPS cascade migration finds the CASCADE FK already present and returns early — no DROP/RENAME on already-migrated DBs (Fable-5 #11) | src/db.rs | 2140 |
+| `user_delete_cascades_to_shops_after_migration` | End-to-end guarantee: after the cascade migration, deleting a user with SHOPS rows succeeds and takes those rows with it — the pre-fix DELETE aborted with `FOREIGN KEY constraint failed` (Fable-5 #11) | src/db.rs | 2164 |
+| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | A foreign-key violation that was already in another table (for example a detail row whose header is gone) no longer fails the SHOPS cascade migration and stops the app from starting; only violations the recreate adds fail it | src/db.rs | 2223 |
+| `should_report_only_new_violations_when_some_were_already_there` | The before/after comparison of `PRAGMA foreign_key_check` returns only the violations that appeared after the recreate, nothing when the two lists are equal, and lets one old row cancel only one equal new row | src/db.rs | 2238 |
+| `should_update_the_wording_when_the_database_has_an_older_seeded_text` | Startup brings an i18n wording that was fixed in dbaccess.sql up to date in a database that still has the older text, and records UPDATE_DT; before, INSERT OR IGNORE left the old text (latent-audit L33) | src/db.rs | 1299 |
+| `should_update_the_wording_when_the_key_is_stored_under_another_resource_id` | The wording is brought up to date even when the existing row has the same key and language under a different RESOURCE_ID (latent-audit L33) | src/db.rs | 1332 |
+| `should_keep_the_other_row_when_only_the_resource_id_is_taken` | When the seed's RESOURCE_ID already holds a different key, startup does not fail and that row is kept as it is (latent-audit L33) | src/db.rs | 1356 |
+| `should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read` | dbaccess.sql seeds every RESOURCE_ID and every RESOURCE_KEY + LANG_CODE only once, so a second row can neither be skipped silently nor overwrite the first (latent-audit L33) | src/db.rs | 1416 |
 | `latent_h5_migration_backfills_null_amount_including_tax` | Startup migration backfills NULL AMOUNT_INCLUDING_TAX from AMOUNT + TAX_AMOUNT (latent-audit H5) | src/latent_audit/db.rs | 34 |
 | `latent_m3_startup_removes_orphan_user_categories` | Startup cleanup removes category rows of deleted users and keeps live users' (latent-audit M3) | src/latent_audit/db.rs | 106 |
 | `latent_m2_startup_repairs_header_category1_mismatch` | Startup sets a header whose category1 disagrees with its details back to the details' category1 and moves its account to that side; mixed-detail and consistent headers are left alone (latent-audit M2) | src/latent_audit/db.rs | 143 |
 | `latent_m2_accounts_follow_category1_side` | The account moves to the side the new category1 uses (expense: FROM, income: TO) (latent-audit M2) | src/latent_audit/db.rs | 238 |
 | `latent_scan2_r3_2021_holidays_are_correct_and_repaired` | A fresh DB has the real 2021 holidays (07-22, 07-23, 08-08, 08-09, not 07-19 / 08-11 / 10-11), and the startup seeding repairs a DB that an older build seeded with the wrong rows (latent-audit scan2-R3) | src/latent_audit/db.rs | 272 |
 
-**Total**: 19 tests
+**Total**: 23 tests
 
 ### settings.rs
 
@@ -255,9 +259,9 @@ SQL statement definitions. Created/updated timestamps (`ENTRY_DT` / `UPDATE_DT`)
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_sql_queries_store_timestamps_in_utc` | No statement in `sql_queries.rs` writes local time (memos, recurring-generated transactions and table defaults used to) | src/sql_queries.rs | 2883 |
-| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` defaults timestamps to UTC, not local time | src/sql_queries.rs | 2892 |
-| `test_recurring_rules_insert_sets_entry_dt_explicitly` | `RECURRING_RULES_INSERT` sets `ENTRY_DT` itself, because databases created before this change keep the local-time column default | src/sql_queries.rs | 2901 |
+| `test_sql_queries_store_timestamps_in_utc` | No statement in `sql_queries.rs` writes local time (memos, recurring-generated transactions and table defaults used to) | src/sql_queries.rs | 2904 |
+| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` defaults timestamps to UTC, not local time | src/sql_queries.rs | 2913 |
+| `test_recurring_rules_insert_sets_entry_dt_explicitly` | `RECURRING_RULES_INSERT` sets `ENTRY_DT` itself, because databases created before this change keep the local-time column default | src/sql_queries.rs | 2922 |
 
 **Total**: 3 tests
 
@@ -789,11 +793,11 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **470** |
+| **Inline Tests** | **474** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
-| db.rs | 19 |
+| db.rs | 23 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
 | sql_queries.rs | 3 |
@@ -814,7 +818,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 10 |
-| **Total** | **493** |
+| **Total** | **497** |
 
 ---
 
