@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-10 JST  
-**総テスト数**: 750件 (jest suite 111 ファイル、`npm test` 実測)
+**総テスト数**: 751件 (jest suite 111 ファイル、`npm test` 実測)
 
 ---
 
@@ -1592,11 +1592,12 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 `confirm-dialog.js` (ブラウザ標準の `confirm()` に代わるアプリの確認ウィンドウ) のテスト。ダッシュボードの再計算・元に戻す、口座の削除、費目の非表示、予定入出金の確定、入出金の削除の 6 か所で使う。
 
-**テスト数**: 9件
+**テスト数**: 10件
 
 | テスト | 説明 |
 |--------|------|
 | `should open an app window with the message, title and button labels when called` | `.modal` のウィンドウに本文 (改行を保つ)・見出し (`common.confirm`)・ボタン名を出す |
+| `should show markup in the message as plain text when a name contains it` | 本文に HTML (口座名など) が含まれても、要素にせず文字のまま出す |
 | `should resolve true and close when the confirm button is pressed` | 確認ボタンで true を返して閉じる |
 | `should resolve false and close when it is closed with %s` (4 ケース) | キャンセル・×・Esc・ウィンドウの外のクリックでは false を返して閉じる |
 | `should move Tab and Shift+Tab between its buttons and put the focus on Cancel when it opens` | 開いたときはキャンセルにフォーカスし、Tab / Shift+Tab でボタン間を移る |
@@ -2048,7 +2049,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 30 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **555件** |
+| **機能別テスト** | **556件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -2135,7 +2136,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/aggregation-yearly-stale.test.js | 4 |
 | pages/dashboard-bar-top10.test.js | 1 |
 | pages/dashboard-recalc-confirm.test.js | 2 |
-| confirm-dialog.test.js | 9 |
+| confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
@@ -2158,7 +2159,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **750件** |
+| **総計 (jest)** | **751件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

@@ -13,6 +13,9 @@ import { mockPageModules, loadPageBody, bootPage, flush } from './_page-harness.
 class FakeChart {
     destroy() {}
 }
+// chart.js is only resolvable through the page's import map. Jest 29 checks
+// ESM virtual mocks against the CJS virtual-mock table, so register both
+// (as dashboard-bar-top10.test.js does).
 jest.mock('chart.js', () => ({ Chart: FakeChart }), { virtual: true });
 jest.unstable_mockModule('chart.js', () => ({ Chart: FakeChart }), { virtual: true });
 

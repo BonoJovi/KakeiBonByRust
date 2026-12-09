@@ -40,6 +40,16 @@ describe('confirmDialog', () => {
         await answer;
     });
 
+    test('should show markup in the message as plain text when a name contains it', async () => {
+        const answer = confirmDialog({ message: 'Delete?\n\n<img src=x onerror="alert(1)">', confirmLabel: 'ok' });
+
+        expect(byId('confirm-dialog-message').querySelector('img')).toBeNull();
+        expect(byId('confirm-dialog-message').textContent).toContain('<img src=x');
+
+        byId('confirm-dialog-cancel').click();
+        await answer;
+    });
+
     test('should resolve true and close when the confirm button is pressed', async () => {
         const answer = confirmDialog({ message: 'm', confirmLabel: 'ok' });
         byId('confirm-dialog-ok').click();
