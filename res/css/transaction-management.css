@@ -145,7 +145,9 @@ body {
 }
 
 .transaction-actions-header {
-    min-width: 6em;
+    /* Same width as .transaction-actions so the header lines up. */
+    flex-shrink: 0;
+    width: calc(3 * 5em + 2 * 5px);
     text-align: center;
 }
 
@@ -283,13 +285,22 @@ body {
     font-style: italic;
 }
 
-/* Actions fixed width */
+/* Actions fixed width: room for Confirm, Edit and Delete (5em each,
+ * 5px apart), so a scheduled row's buttons stay inside the column. */
 .transaction-actions {
     display: flex;
     gap: 5px;
     justify-content: flex-end;
     flex-shrink: 0;
-    width: 7em;
+    width: calc(3 * 5em + 2 * 5px);
+}
+
+/* Confirm, Edit and Delete share one size, whatever the label length. */
+.transaction-actions .btn {
+    flex: 0 0 5em;
+    padding: 0.625em 0;
+    font-size: 1em;
+    text-align: center;
 }
 
 .empty-state,
