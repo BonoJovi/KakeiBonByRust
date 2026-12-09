@@ -2738,15 +2738,39 @@ mod csp_tests {
                 continue;
             }
             let html = std::fs::read_to_string(&path).expect("page should be readable");
-            let lower = html.to_ascii_lowercase();
-            for (pos, _) in lower.match_indices(" on") {
-                let rest = &lower[pos + 3..];
-                let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
-                if name_len > 0 && rest[name_len..].trim_start().starts_with('=') {
-                    found.push(format!("{}: {}", path.display(), &html[pos..(pos + 3 + name_len)]));
-                }
-            }
+            found.extend(
+                inline_event_handlers(&html)
+                    .into_iter()
+                    .map(|h| format!("{}: {}", path.display(), h)),
+            );
         }
         assert!(found.is_empty(), "inline event handlers: {found:?}");
+    }
+
+    /// `on<name>=` attributes in `html`. An attribute may follow any ASCII
+    /// whitespace (space, tab, newline), not only a space.
+    fn inline_event_handlers(html: &str) -> Vec<String> {
+        let lower = html.to_ascii_lowercase();
+        let bytes = lower.as_bytes();
+        let mut found = Vec::new();
+        for (pos, _) in lower.match_indices("on") {
+            if pos == 0 || !bytes[pos - 1].is_ascii_whitespace() {
+                continue;
+            }
+            let rest = &lower[pos + 2..];
+            let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
+            if name_len > 0 && rest[name_len..].trim_start().starts_with('=') {
+                found.push(lower[pos..pos + 2 + name_len].to_string());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn should_find_an_inline_event_handler_when_any_whitespace_comes_before_it() {
+        assert_eq!(inline_event_handlers(r#"<button onclick="save()">"#), ["onclick"]);
+        assert_eq!(inline_event_handlers("<button\nonclick=\"save()\">"), ["onclick"]);
+        assert_eq!(inline_event_handlers("<body\tONLOAD = \"init()\">"), ["onload"]);
+        assert!(inline_event_handlers(r#"<p class="icon">Phone on desk</p>"#).is_empty());
     }
 }

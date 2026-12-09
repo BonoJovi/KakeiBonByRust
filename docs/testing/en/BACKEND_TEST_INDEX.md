@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-09 JST  
-**Total Tests**: 488 (delta-tracked; the full authoritative count from `cargo test --lib` is 756, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 489 (delta-tracked; the full authoritative count from `cargo test --lib` is 757, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -772,8 +772,9 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 boundaries still accepted (PR6, Fable-5 #22) | src/lib.rs | 2677 |
 | `should_not_allow_every_inline_script_when_the_csp_is_read` | The CSP `script-src` in tauri.conf.json keeps `'self'` and no longer contains `'unsafe-inline'`; Tauri adds the hash of each inline `<script>` (the importmap) when it embeds the pages (latent-audit L32) | src/lib.rs | 2720 |
 | `should_have_no_inline_event_handler_when_the_pages_are_read` | No page in res/*.html has an inline event handler attribute (`onclick=` etc.), which the CSP would block now that `'unsafe-inline'` is gone (latent-audit L32) | src/lib.rs | 2732 |
+| `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | The page check finds `on<name>=` after a space, a tab or a newline (case-insensitive) and ignores ordinary text such as "Phone on desk" (latent-audit L32) | src/lib.rs | 2770 |
 
-**Total**: 12 tests
+**Total**: 13 tests
 
 ---
 
@@ -784,7 +785,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **465** |
+| **Inline Tests** | **466** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -808,8 +809,8 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 12 |
-| **Total** | **488** |
+| lib.rs | 13 |
+| **Total** | **489** |
 
 ---
 
