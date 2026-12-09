@@ -255,9 +255,9 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2873 |
-| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2882 |
-| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2891 |
+| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2883 |
+| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2892 |
+| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2901 |
 
 **合計**: 3件
 
@@ -330,32 +330,32 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_register_general_user` | 一般ユーザー登録テスト | src/services/user_management.rs | 618 |
-| `test_update_general_user` | 一般ユーザー更新テスト | src/services/user_management.rs | 635 |
-| `test_update_general_user_username_only` | ユーザー名のみ更新 | src/services/user_management.rs | 663 |
-| `test_update_general_user_password_only` | `_with_password` 経由でパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 684 |
-| `test_update_general_user_username_and_password` | `_with_password` 経由でユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 717 |
-| `test_update_admin_user` | 管理者ユーザー更新テスト | src/services/user_management.rs | 750 |
-| `test_update_admin_user_username_only` | 管理者のユーザー名のみ更新 | src/services/user_management.rs | 766 |
-| `test_update_admin_user_password_only` | `_with_password` 経由で管理者のパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 784 |
-| `test_update_admin_user_username_and_password` | 管理者のユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 814 |
-| `test_delete_general_user` | 一般ユーザー削除テスト | src/services/user_management.rs | 844 |
-| `test_cannot_delete_admin_user` | 管理者ユーザー削除の防止 | src/services/user_management.rs | 864 |
-| `test_duplicate_username` | 重複ユーザー名のエラー | src/services/user_management.rs | 875 |
-| `test_list_users` | ユーザー一覧取得テスト | src/services/user_management.rs | 889 |
-| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME 長制約は文字数 (byte 数ではない) — MAX_NAME_LEN 分の多バイト文字を受理 (issue #37) | src/services/user_management.rs | 905 |
-| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | 登録時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 916 |
-| `test_update_general_user_with_password_rejects_wrong_old_password` | 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ・ユーザー名とも未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 937 |
-| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | 改名専用分岐でも `OldPasswordIncorrect` に統一 (CodeRabbit on #123) | src/services/user_management.rs | 984 |
-| `test_update_admin_user_with_password_rejects_wrong_old_password` | 管理者版: 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 1011 |
-| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | 改名時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 1040 |
-| `should_set_the_new_password_when_an_administrator_resets_a_general_user` | 管理者が一般ユーザーの現在のパスワードなしで新しいパスワードを設定できる。古いパスワードは使えなくなり、UPDATE_DT も記録される (潜在監査 L23) | src/services/user_management.rs | 1084 |
-| `should_rename_and_set_the_password_together_when_a_new_username_is_given` | 再設定と一緒に渡した新しいユーザー名は同じトランザクションで保存される (潜在監査 L23) | src/services/user_management.rs | 1101 |
-| `should_keep_the_old_password_when_the_new_username_is_taken` | 使用中のユーザー名 → `DuplicateUsername`。パスワードも変わらない (潜在監査 L23) | src/services/user_management.rs | 1117 |
-| `should_refuse_when_the_target_is_the_administrator` | 再設定は一般ユーザーだけ。管理者 → `InvalidRole`、パスワードは変わらない (潜在監査 L23) | src/services/user_management.rs | 1133 |
-| `should_refuse_when_the_user_has_encrypted_values` | 有効な暗号化項目に値を持つユーザー → `EncryptedDataPresent`、パスワードは変わらない。その値は古いパスワードでしか復号できないため (潜在監査 L23) | src/services/user_management.rs | 1145 |
-| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | 暗号化項目にあるのが本人の NULL や他のユーザーの値だけなら、再設定は止めない (潜在監査 L23) | src/services/user_management.rs | 1164 |
-| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` は ApiError の `password_reset_encrypted_data` コードになる (潜在監査 L23) | src/services/user_management.rs | 1185 |
+| `test_register_general_user` | 一般ユーザー登録テスト | src/services/user_management.rs | 619 |
+| `test_update_general_user` | 一般ユーザー更新テスト | src/services/user_management.rs | 636 |
+| `test_update_general_user_username_only` | ユーザー名のみ更新 | src/services/user_management.rs | 664 |
+| `test_update_general_user_password_only` | `_with_password` 経由でパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 685 |
+| `test_update_general_user_username_and_password` | `_with_password` 経由でユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 718 |
+| `test_update_admin_user` | 管理者ユーザー更新テスト | src/services/user_management.rs | 751 |
+| `test_update_admin_user_username_only` | 管理者のユーザー名のみ更新 | src/services/user_management.rs | 767 |
+| `test_update_admin_user_password_only` | `_with_password` 経由で管理者のパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 785 |
+| `test_update_admin_user_username_and_password` | 管理者のユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 815 |
+| `test_delete_general_user` | 一般ユーザー削除テスト | src/services/user_management.rs | 845 |
+| `test_cannot_delete_admin_user` | 管理者ユーザー削除の防止 | src/services/user_management.rs | 865 |
+| `test_duplicate_username` | 重複ユーザー名のエラー | src/services/user_management.rs | 876 |
+| `test_list_users` | ユーザー一覧取得テスト | src/services/user_management.rs | 890 |
+| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME 長制約は文字数 (byte 数ではない) — MAX_NAME_LEN 分の多バイト文字を受理 (issue #37) | src/services/user_management.rs | 906 |
+| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | 登録時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 917 |
+| `test_update_general_user_with_password_rejects_wrong_old_password` | 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ・ユーザー名とも未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 938 |
+| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | 改名専用分岐でも `OldPasswordIncorrect` に統一 (CodeRabbit on #123) | src/services/user_management.rs | 985 |
+| `test_update_admin_user_with_password_rejects_wrong_old_password` | 管理者版: 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 1012 |
+| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | 改名時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 1041 |
+| `should_set_the_new_password_when_an_administrator_resets_a_general_user` | 管理者が一般ユーザーの現在のパスワードなしで新しいパスワードを設定できる。古いパスワードは使えなくなり、UPDATE_DT も記録される (潜在監査 L23) | src/services/user_management.rs | 1085 |
+| `should_rename_and_set_the_password_together_when_a_new_username_is_given` | 再設定と一緒に渡した新しいユーザー名は同じトランザクションで保存される (潜在監査 L23) | src/services/user_management.rs | 1102 |
+| `should_keep_the_old_password_when_the_new_username_is_taken` | 使用中のユーザー名 → `DuplicateUsername`。パスワードも変わらない (潜在監査 L23) | src/services/user_management.rs | 1118 |
+| `should_refuse_when_the_target_is_the_administrator` | 再設定は一般ユーザーだけ。管理者 → `InvalidRole`、パスワードは変わらない (潜在監査 L23) | src/services/user_management.rs | 1134 |
+| `should_refuse_when_the_user_has_encrypted_values` | 有効な暗号化項目に値を持つユーザー → `EncryptedDataPresent`、パスワードは変わらない。その値は古いパスワードでしか復号できないため (潜在監査 L23) | src/services/user_management.rs | 1146 |
+| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | 暗号化項目にあるのが本人の NULL や他のユーザーの値だけなら、再設定は止めない (潜在監査 L23) | src/services/user_management.rs | 1165 |
+| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` は ApiError の `password_reset_encrypted_data` コードになる (潜在監査 L23) | src/services/user_management.rs | 1186 |
 | `latent_m3_delete_user_removes_categories` | 一般ユーザー削除で CATEGORY1/2/3 と *_I18N も削除される (潜在監査 M3) | src/services/latent_audit/user_management.rs | 64 |
 | `latent_m3_reused_user_id_gets_default_categories` | 削除済み USER_ID を再利用した新ユーザーは既定の費目を持ち、旧ユーザーの費目を引き継がない (潜在監査 M3) | src/services/latent_audit/user_management.rs | 94 |
 | `latent_m13_create_rejects_blank_username` | 空 / 空白のみの名前でのユーザー作成を拒否 (潜在監査 M13) | src/services/latent_audit/user_management.rs | 141 |
@@ -371,15 +371,15 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_register_encrypted_field` | 暗号化フィールド登録テスト | src/services/encryption.rs | 567 |
-| `test_encrypt_decrypt_field` | フィールドの暗号化・復号化テスト | src/services/encryption.rs | 662 |
-| `test_re_encrypt_user_data` | ユーザーデータの再暗号化テスト | src/services/encryption.rs | 684 |
-| `test_decrypt_with_wrong_password_fails` | 間違ったパスワードでの復号化失敗 | src/services/encryption.rs | 846 |
-| `test_re_encrypt_user_data_preserves_per_row_plaintext` | 複数行の再暗号化で各行の平文が保持される (Fable-5 #14) | src/services/encryption.rs | 749 |
-| `test_encrypt_uses_per_user_salt_not_user_id` | 同じ password/plaintext でもユーザーごとに ciphertext が異なる (Fable-5 #15) | src/services/encryption.rs | 871 |
-| `test_encrypt_decrypt_salt_survives_service_reconstruction` | salt を DB から再取得するため、新しい service インスタンスで round-trip が成立 (Fable-5 #15) | src/services/encryption.rs | 917 |
-| `test_encrypt_errors_when_user_missing` | USERS 行が無い場合は user_id 由来 salt に fallback せずエラー (Fable-5 #15) | src/services/encryption.rs | 936 |
-| `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/encryption.rs | 613 |
+| `test_register_encrypted_field` | 暗号化フィールド登録テスト | src/services/encryption.rs | 577 |
+| `test_encrypt_decrypt_field` | フィールドの暗号化・復号化テスト | src/services/encryption.rs | 672 |
+| `test_re_encrypt_user_data` | ユーザーデータの再暗号化テスト | src/services/encryption.rs | 694 |
+| `test_decrypt_with_wrong_password_fails` | 間違ったパスワードでの復号化失敗 | src/services/encryption.rs | 856 |
+| `test_re_encrypt_user_data_preserves_per_row_plaintext` | 複数行の再暗号化で各行の平文が保持される (Fable-5 #14) | src/services/encryption.rs | 759 |
+| `test_encrypt_uses_per_user_salt_not_user_id` | 同じ password/plaintext でもユーザーごとに ciphertext が異なる (Fable-5 #15) | src/services/encryption.rs | 881 |
+| `test_encrypt_decrypt_salt_survives_service_reconstruction` | salt を DB から再取得するため、新しい service インスタンスで round-trip が成立 (Fable-5 #15) | src/services/encryption.rs | 927 |
+| `test_encrypt_errors_when_user_missing` | USERS 行が無い場合は user_id 由来 salt に fallback せずエラー (Fable-5 #15) | src/services/encryption.rs | 946 |
+| `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/encryption.rs | 623 |
 | `latent_l27_password_change_survives_plaintext_column_registration` | USERS.NAME の登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 47 |
 | `latent_l27_password_change_survives_non_text_column_registration` | INTEGER カラムの登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 68 |
 

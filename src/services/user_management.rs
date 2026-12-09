@@ -454,19 +454,20 @@ impl UserManagementService {
             validate_username(name)?;
         }
 
+        // Hash outside the tx (Argon2 is CPU-heavy), as change_password_in_tx does.
+        let password_hash = hash_password(new_password)?;
+
+        let mut tx = self.pool.begin().await?;
+        // Checked in the same transaction as the update, so an encrypted
+        // value written in between cannot end up under the new password.
         let has_encrypted_values = self
             .encryption_service
-            .user_has_encrypted_values(user_id)
+            .user_has_encrypted_values_in_tx(&mut tx, user_id)
             .await
             .map_err(|e| UserManagementError::Validation(format!("Encrypted data check failed: {}", e)))?;
         if has_encrypted_values {
             return Err(UserManagementError::EncryptedDataPresent);
         }
-
-        // Hash outside the tx (Argon2 is CPU-heavy), as change_password_in_tx does.
-        let password_hash = hash_password(new_password)?;
-
-        let mut tx = self.pool.begin().await?;
         sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
             .bind(password_hash)
             .bind(user_id)

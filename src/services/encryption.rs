@@ -86,28 +86,31 @@ impl EncryptionService {
 
     /// Get all active encrypted fields
     pub async fn get_encrypted_fields(&self) -> Result<Vec<EncryptedField>, EncryptionError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE
-            FROM ENCRYPTED_FIELDS
-            WHERE IS_ACTIVE = 1
-            ORDER BY TABLE_NAME, COLUMN_NAME
-            "#
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = sqlx::query(sql_queries::ENCRYPTION_GET_ACTIVE_FIELDS)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.iter().map(Self::encrypted_field_from_row).collect())
+    }
 
-        let fields = rows.into_iter().map(|row| {
-            EncryptedField {
-                field_id: row.get(0),
-                table_name: row.get(1),
-                column_name: row.get(2),
-                description: row.get(3),
-                is_active: row.get::<i64, _>(4) == 1,
-            }
-        }).collect();
+    /// `get_encrypted_fields` on the caller's transaction.
+    async fn get_encrypted_fields_in_tx<'c>(
+        &self,
+        tx: &mut sqlx::Transaction<'c, sqlx::Sqlite>,
+    ) -> Result<Vec<EncryptedField>, EncryptionError> {
+        let rows = sqlx::query(sql_queries::ENCRYPTION_GET_ACTIVE_FIELDS)
+            .fetch_all(&mut **tx)
+            .await?;
+        Ok(rows.iter().map(Self::encrypted_field_from_row).collect())
+    }
 
-        Ok(fields)
+    fn encrypted_field_from_row(row: &sqlx::sqlite::SqliteRow) -> EncryptedField {
+        EncryptedField {
+            field_id: row.get(0),
+            table_name: row.get(1),
+            column_name: row.get(2),
+            description: row.get(3),
+            is_active: row.get::<i64, _>(4) == 1,
+        }
     }
 
     /// Register a new encrypted field
@@ -257,8 +260,15 @@ impl EncryptionService {
     /// (latent-audit L23). Such values can be decrypted only with the
     /// user's current password, so a password reset by an administrator
     /// must not happen while one exists.
-    pub async fn user_has_encrypted_values(&self, user_id: i64) -> Result<bool, EncryptionError> {
-        for field in self.get_encrypted_fields().await? {
+    ///
+    /// Runs on the caller's transaction so the check and the password
+    /// update that depends on it see the same data.
+    pub async fn user_has_encrypted_values_in_tx<'c>(
+        &self,
+        tx: &mut sqlx::Transaction<'c, sqlx::Sqlite>,
+        user_id: i64,
+    ) -> Result<bool, EncryptionError> {
+        for field in self.get_encrypted_fields_in_tx(tx).await? {
             // Identifiers cannot be bound, so validate them before interpolating.
             validate_sql_identifier(&field.table_name)?;
             validate_sql_identifier(&field.column_name)?;
@@ -268,7 +278,7 @@ impl EncryptionService {
             );
             let exists: i64 = sqlx::query_scalar(&query)
                 .bind(user_id)
-                .fetch_one(&self.pool)
+                .fetch_one(&mut **tx)
                 .await?;
             if exists != 0 {
                 return Ok(true);

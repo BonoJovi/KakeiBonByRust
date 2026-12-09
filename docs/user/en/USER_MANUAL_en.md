@@ -402,7 +402,12 @@ If the password fields are left blank, the password does not change (only a new 
 3. Rename `KakeiBonDB.sqlite3` (for example to `KakeiBonDB.sqlite3.old`). If `KakeiBonDB.sqlite3-wal` or `KakeiBonDB.sqlite3-shm` is in the same folder, rename them the same way
 4. Start the application. The administrator setup screen appears; create the administrator again
 
-Rename the files instead of deleting them: if you remember the password later, renaming them back restores the old data.
+Rename the files instead of deleting them, so the old data can be restored if you remember the password later. To restore it:
+
+1. Quit the application
+2. Move the newly created `KakeiBonDB.sqlite3` (and `-wal` / `-shm`, if present) to another folder, or rename them
+3. Rename the old files back to their original names (`KakeiBonDB.sqlite3`, `KakeiBonDB.sqlite3-wal`, `KakeiBonDB.sqlite3-shm`)
+4. Start the application
 
 ### Data Not Saving
 
