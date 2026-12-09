@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     i18n.updateUI();
 
     setupMenuHandlers();
-    await setupLanguageMenu();
+    await setupLanguageMenu(rerunAggregationOnLanguageChange);
     setupLanguageMenuHandlers();
     setupFontSizeMenuHandlers();
     await setupFontSizeMenu();
@@ -113,6 +113,17 @@ function setupMenuHandlers() {
 // newer result, message or loading state (latent-scan2 A4).
 const nextAggregationRequest = AggCommon.createLatestRequestGuard();
 
+// The group names come from the backend in the language of the request, so
+// the labels in a shown result stay in the old language after a language
+// change. The last request that started (shown, or still running) is kept,
+// and a language change runs it again with the same conditions, even if the
+// form was edited since.
+let lastRequest = null;
+
+async function rerunAggregationOnLanguageChange() {
+    if (lastRequest) await runAggregation(lastRequest);
+}
+
 async function executeAggregation() {
     const user = await getCurrentSessionUser();
     if (!user) {
@@ -128,9 +139,17 @@ async function executeAggregation() {
         return;
     }
 
+    const includeScheduled = document.getElementById('filter-include-scheduled').checked;
+    await runAggregation({ user, groupBy, year, includeScheduled });
+}
+
+async function runAggregation(request) {
+    const { user, groupBy, year, includeScheduled } = request;
+    lastRequest = request;
+
     const resultsContainer = document.getElementById('results-container');
     // Taken only once the request really starts: an Execute stopped by
-    // the input checks above must not make the running one stale, or its
+    // the input checks in executeAggregation must not make the running one stale, or its
     // loading state would never be cleared.
     const isLatest = nextAggregationRequest();
     resultsContainer.classList.add('loading');
@@ -144,7 +163,6 @@ async function executeAggregation() {
     try {
         console.log(`Executing yearly aggregation: user_id=${user.user_id}, year=${year}, group_by=${groupBy}`);
 
-        const includeScheduled = document.getElementById('filter-include-scheduled').checked;
         const results = await invoke('get_yearly_aggregation', {
             year: year,
             groupBy: groupBy,
