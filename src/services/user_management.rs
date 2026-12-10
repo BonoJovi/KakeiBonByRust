@@ -35,6 +35,11 @@ pub enum UserManagementError {
     /// bridge can map it to a dedicated `old_password_incorrect` code
     /// instead of the generic `validation` bucket.
     OldPasswordIncorrect,
+    /// Latent-audit L23 — an administrator cannot set a new password for a
+    /// user who has encrypted values: they are keyed by the old password,
+    /// which the administrator does not know, so they would become
+    /// unreadable.
+    EncryptedDataPresent,
     Validation(String),
 }
 
@@ -49,6 +54,10 @@ impl std::fmt::Display for UserManagementError {
             UserManagementError::InvalidRole => write!(f, "Invalid role"),
             UserManagementError::DuplicateUsername => write!(f, "Username already exists"),
             UserManagementError::OldPasswordIncorrect => write!(f, "Current password is incorrect"),
+            UserManagementError::EncryptedDataPresent => write!(
+                f,
+                "The password cannot be reset because the user has encrypted data"
+            ),
             UserManagementError::Validation(msg) => write!(f, "{}", msg),
         }
     }
@@ -95,6 +104,7 @@ impl From<SecurityError> for UserManagementError {
 ///   - `UserNotFound`               → `not_found` (entity="user")
 ///   - `AdminUserCannotBeDeleted`   → `admin_protected` (entity="user")
 ///   - `LastGeneralUser`            → `last_general_user`
+///   - `EncryptedDataPresent`       → `password_reset_encrypted_data`
 ///   - `DuplicateUsername`          → `duplicate_name` (entity="user")
 ///   - `InvalidRole`, `SecurityError`, `Validation(...)` → `validation`
 ///     (with a message that keeps the original English text for logs)
@@ -108,6 +118,7 @@ impl From<UserManagementError> for ApiError {
             UserManagementError::DuplicateUsername => ApiError::duplicate_name(ENTITY_LABEL),
             UserManagementError::InvalidRole => ApiError::validation("Invalid role"),
             UserManagementError::OldPasswordIncorrect => ApiError::old_password_incorrect(),
+            UserManagementError::EncryptedDataPresent => ApiError::password_reset_encrypted_data(),
             UserManagementError::Validation(msg) => ApiError::validation(msg),
             UserManagementError::SecurityError(e) => ApiError::validation(e.to_string()),
             UserManagementError::DatabaseError(e) => ApiError::database(e.to_string()),
@@ -419,6 +430,54 @@ impl UserManagementService {
                 Ok(())
             }
         }
+    }
+
+    /// Set a new password for a general user who forgot theirs, without
+    /// their current password (latent-audit L23). Only an administrator
+    /// may call this; the command checks the session. An optional rename
+    /// is saved in the same transaction, like the self-service path.
+    ///
+    /// Encrypted values are keyed by the user's password. Without the old
+    /// password they cannot be re-encrypted, so a user who has any is
+    /// refused (`EncryptedDataPresent`) instead of losing that data.
+    pub async fn reset_general_user_password(
+        &self,
+        user_id: i64,
+        new_password: &str,
+        new_username: Option<&str>,
+    ) -> Result<(), UserManagementError> {
+        let user = self.get_user(user_id).await?;
+        if user.role != ROLE_USER {
+            return Err(UserManagementError::InvalidRole);
+        }
+        if let Some(name) = new_username {
+            validate_username(name)?;
+        }
+
+        // Hash outside the tx (Argon2 is CPU-heavy), as change_password_in_tx does.
+        let password_hash = hash_password(new_password)?;
+
+        let mut tx = self.pool.begin().await?;
+        // Checked in the same transaction as the update, so an encrypted
+        // value written in between cannot end up under the new password.
+        let has_encrypted_values = self
+            .encryption_service
+            .user_has_encrypted_values_in_tx(&mut tx, user_id)
+            .await
+            .map_err(|e| UserManagementError::Validation(format!("Encrypted data check failed: {}", e)))?;
+        if has_encrypted_values {
+            return Err(UserManagementError::EncryptedDataPresent);
+        }
+        sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
+            .bind(password_hash)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        if let Some(name) = new_username {
+            self.update_username_in_tx(&mut tx, user_id, name).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Update admin user (only for ROLE_ADMIN). Rename only — password

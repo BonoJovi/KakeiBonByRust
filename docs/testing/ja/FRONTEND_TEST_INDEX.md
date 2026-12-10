@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-10 JST  
-**総テスト数**: 774件 (jest suite 118 ファイル、`npm test` 実測)
+**総テスト数**: 777件 (jest suite 118 ファイル、`npm test` 実測)
 
 ---
 
@@ -158,7 +158,7 @@
 
 実際のユーザー管理画面 (管理者でログイン) で、ユーザーの追加と編集の入力チェックを確かめる。自分自身の編集は共通の確認 [pages/_user-self-edit-checks.js](#pages_user-self-edit-checksjs) を使う。
 
-**テスト数**: 30件 (追加 12 + 他ユーザーの編集 2 + 自分の編集 16)
+**テスト数**: 33件 (追加 12 + 他ユーザーの編集 5 + 自分の編集 16)
 
 | テスト | 説明 |
 |--------|------|
@@ -167,8 +167,11 @@
 | `should not submit the form when the Save button is pressed with no password` | パスワード欄は必須なので、空のまま保存ボタンを押しても送信されない |
 | `should add the user with the password as typed when %s` (3 ケース) | ちょうど 16 文字、絵文字を含む 16 文字、日本語のパスワードで `create_general_user` を呼ぶ |
 | `should add the user name without surrounding spaces when it has them` | ユーザー名の前後の空白は取り除いて送る |
-| `should hide the password fields when another user's row is edited` | 他のユーザーの編集ではパスワード欄 3 つを隠す |
+| `should show the new password fields without the current password when another user's row is edited (L23)` | 他のユーザーの編集では「現在のパスワード」欄を隠し、新しいパスワード欄と確認欄 (必須ではない) と案内文を出す (潜在監査 L23) |
 | `should rename that user when the user name is changed` | 他のユーザーは `update_general_user_info` で名前だけ変える |
+| `should set the new password and the new name together when a new password is entered (L23)` | 新しいパスワードを入力すると `reset_general_user_password` で名前と一緒に保存し、`update_general_user_info` は呼ばない (潜在監査 L23) |
+| `should check the new password before sending it when it is too short (L23)` | 16 文字未満なら `error.password_too_short` を出し、送らない (潜在監査 L23) |
+| `should explain the refusal when the user has encrypted data (L23)` | 暗号化データがあるため断られたら `user_mgmt.reset_password_encrypted_data` を表示する (潜在監査 L23) |
 
 **ファイル**: tests/frontend/pages/user-management-admin-validation.test.js
 
@@ -2154,9 +2157,9 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 | カテゴリ | テスト数 |
 |---------|---------|
-| **画面別テスト** | **80件** |
+| **画面別テスト** | **83件** |
 | pages/index-setup-validation.test.js | 34 |
-| pages/user-management-admin-validation.test.js | 30 |
+| pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
 | **機能別テスト** | **579件** |
 | transaction-detail-tax-calculation.test.js | 33 |
@@ -2275,7 +2278,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **774件** |
+| **総計 (jest)** | **777件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

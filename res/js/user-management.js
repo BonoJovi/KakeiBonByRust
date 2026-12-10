@@ -105,6 +105,7 @@ function initModals() {
             const passwordInput = document.getElementById('password');
             const passwordConfirmInput = document.getElementById('password-confirm');
             const usernameInput = document.getElementById('username');
+            const passwordResetHint = document.getElementById('password-reset-hint');
 
             // Clear password fields on every open so a previous session's
             // typed value can't leak into the next edit. The inline
@@ -121,6 +122,7 @@ function initModals() {
 
             if (mode === 'add') {
                 title.textContent = i18n.t('user_mgmt.add_user');
+                passwordResetHint.style.display = 'none';
                 // New users have no encrypted data yet, so the "current
                 // password" prompt would be meaningless — hide it.
                 oldPasswordGroup.style.display = 'none';
@@ -144,10 +146,18 @@ function initModals() {
                 // reject. Self-edit keeps the full three-input shape.
                 const isSelfEdit = currentSessionUser
                     && data.userId === currentSessionUser.user_id;
-                const passwordFieldsDisplay = isSelfEdit ? 'block' : 'none';
-                oldPasswordGroup.style.display = passwordFieldsDisplay;
-                passwordGroup.style.display = passwordFieldsDisplay;
-                passwordConfirmGroup.style.display = passwordFieldsDisplay;
+                // Latent-audit L23 — the administrator may set a new
+                // password for another (general) user who forgot theirs.
+                // The current password is not asked: the backend refuses
+                // the reset if that user has encrypted data, which only the
+                // old password could decrypt. Left blank, the save renames.
+                const isPasswordReset = !isSelfEdit && isSessionAdmin()
+                    && data.role === ROLE_USER;
+                oldPasswordGroup.style.display = isSelfEdit ? 'block' : 'none';
+                const newPasswordDisplay = (isSelfEdit || isPasswordReset) ? 'block' : 'none';
+                passwordGroup.style.display = newPasswordDisplay;
+                passwordConfirmGroup.style.display = newPasswordDisplay;
+                passwordResetHint.style.display = isPasswordReset ? 'block' : 'none';
                 oldPasswordInput.required = false;
                 passwordInput.required = false;
                 passwordConfirmInput.required = false;
@@ -557,7 +567,7 @@ function openAddUserModal() {
 
 function openEditUserModal(user) {
     showMessage('form-message', '', '');
-    userModal.open('edit', { userId: user.user_id, username: user.name });
+    userModal.open('edit', { userId: user.user_id, username: user.name, role: user.role });
 }
 
 function closeUserModal() {
@@ -617,8 +627,8 @@ async function handleUserSave() {
     // hash while every ciphertext still needs the old key, orphaning
     // the data forever (see change_password_in_tx). Renaming oneself
     // needs it too: the backend checks it against the stored password
-    // before renaming. Not asked when an admin renames someone else
-    // (the password fields are hidden) or in add mode.
+    // before renaming. Not asked when an admin renames someone else or
+    // sets a new password for them (latent-audit L23), or in add mode.
     if (isSelfEdit(editingUserId) && !oldPassword) {
         showMessage('form-message', i18n.t('error.current_password_required'), 'error');
         throw new Error('Current password required');
@@ -640,6 +650,14 @@ async function handleUserSave() {
         // there instead of dropping the generic classifier's toast.
         // Handled before mapMasterErrorCode because the shared
         // classifier has no concept of the current-password input.
+        // Latent-audit L23 — the user has encrypted data that a new
+        // password set by the administrator would make unreadable.
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.PASSWORD_RESET_ENCRYPTED_DATA) {
+            showMessage('form-message', i18n.t('user_mgmt.reset_password_encrypted_data'), 'error');
+            throw error;
+        }
+
         if (error && typeof error === 'object'
             && error.code === API_ERROR_CODES.OLD_PASSWORD_INCORRECT) {
             const oldPasswordInput = document.getElementById('old-password');
@@ -775,14 +793,19 @@ async function updateUser(userId, username, password, oldPassword) {
             await invoke('update_general_user_with_reencryption', params);
         }
     } else {
-        // An admin renaming someone else. `userId` addresses the target explicitly
+        // An admin renaming someone else, or setting a new password for a
+        // general user who forgot theirs. `userId` addresses the target explicitly
         // so an admin editing someone else lands on that user's row
         // instead of silently being pointed back at the session user
         // (Fable-5 #19). The backend allows this only for an admin
         // renaming someone else; renaming oneself needs the current
         // password and goes through the branch above.
         const params = { userId, username: nextUsername };
-        if (user.role === ROLE_ADMIN) {
+        if (password && user.role !== ROLE_ADMIN) {
+            // A new password for a user who forgot theirs (latent-audit
+            // L23); a rename in the same form is saved with it.
+            await invoke('reset_general_user_password', { ...params, newPassword: password });
+        } else if (user.role === ROLE_ADMIN) {
             await invoke('update_admin_user_info', params);
         } else {
             await invoke('update_general_user_info', params);

@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-09 JST  
-**Total Tests**: 490 (delta-tracked; the full authoritative count from `cargo test --lib` is 758, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 500 (delta-tracked; the full authoritative count from `cargo test --lib` is 768, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -239,17 +239,17 @@ Settings management functionality tests.
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `duplicate_name_carries_lowercased_entity_and_stable_code` | `ApiError::duplicate_name("Shop")` → `code="duplicate_name"`, `entity="shop"` | src/api_error.rs | 304 |
-| `not_found_carries_lowercased_entity_and_stable_code` | `ApiError::not_found("Manufacturer")` → `code="not_found"`, `entity="manufacturer"` | src/api_error.rs | 312 |
-| `duplicate_code_carries_lowercased_entity_and_distinct_code` | `ApiError::duplicate_code("Account")` → `code="duplicate_code"` (distinct from `duplicate_name`) | src/api_error.rs | 319 |
-| `admin_protected_carries_lowercased_entity_and_stable_code` | `ApiError::admin_protected("User")` → `code="admin_protected"` (for user-management delete guard) | src/api_error.rs | 328 |
-| `manufacturer_not_found_has_its_own_code` | `ApiError::manufacturer_not_found()` → `code="manufacturer_not_found"` (distinct from generic `not_found`) | src/api_error.rs | 352 |
-| `validation_carries_message_through_and_omits_entity` | `ApiError::validation(msg)` → `code="validation"`, message passed through, no entity | src/api_error.rs | 359 |
-| `database_from_sqlx_row_not_found` | `sqlx::Error → ApiError::database` via `From<sqlx::Error>` | src/api_error.rs | 367 |
-| `serialises_with_snake_case_code_and_optional_entity` | Serialised JSON has snake_case `code` and populated `entity` field | src/api_error.rs | 375 |
-| `serialises_without_entity_key_when_none` | Serialised JSON omits `entity` when None (via `skip_serializing_if`) | src/api_error.rs | 384 |
-| `in_use_carries_lowercased_entity_and_stable_code` | `ApiError::in_use("Shop")` → `code="in_use"`, `entity="shop"` (master delete-lock guard) | src/api_error.rs | 336 |
-| `last_general_user_has_its_own_code_and_no_entity` | `UserManagementError::LastGeneralUser` → `code="last_general_user"`, no entity (latent-audit scan2-C5) | src/api_error.rs | 344 |
+| `duplicate_name_carries_lowercased_entity_and_stable_code` | `ApiError::duplicate_name("Shop")` → `code="duplicate_name"`, `entity="shop"` | src/api_error.rs | 315 |
+| `not_found_carries_lowercased_entity_and_stable_code` | `ApiError::not_found("Manufacturer")` → `code="not_found"`, `entity="manufacturer"` | src/api_error.rs | 323 |
+| `duplicate_code_carries_lowercased_entity_and_distinct_code` | `ApiError::duplicate_code("Account")` → `code="duplicate_code"` (distinct from `duplicate_name`) | src/api_error.rs | 330 |
+| `admin_protected_carries_lowercased_entity_and_stable_code` | `ApiError::admin_protected("User")` → `code="admin_protected"` (for user-management delete guard) | src/api_error.rs | 339 |
+| `manufacturer_not_found_has_its_own_code` | `ApiError::manufacturer_not_found()` → `code="manufacturer_not_found"` (distinct from generic `not_found`) | src/api_error.rs | 363 |
+| `validation_carries_message_through_and_omits_entity` | `ApiError::validation(msg)` → `code="validation"`, message passed through, no entity | src/api_error.rs | 370 |
+| `database_from_sqlx_row_not_found` | `sqlx::Error → ApiError::database` via `From<sqlx::Error>` | src/api_error.rs | 378 |
+| `serialises_with_snake_case_code_and_optional_entity` | Serialised JSON has snake_case `code` and populated `entity` field | src/api_error.rs | 386 |
+| `serialises_without_entity_key_when_none` | Serialised JSON omits `entity` when None (via `skip_serializing_if`) | src/api_error.rs | 395 |
+| `in_use_carries_lowercased_entity_and_stable_code` | `ApiError::in_use("Shop")` → `code="in_use"`, `entity="shop"` (master delete-lock guard) | src/api_error.rs | 347 |
+| `last_general_user_has_its_own_code_and_no_entity` | `UserManagementError::LastGeneralUser` → `code="last_general_user"`, no entity (latent-audit scan2-C5) | src/api_error.rs | 355 |
 
 **Total**: 11 tests
 
@@ -259,9 +259,9 @@ SQL statement definitions. Created/updated timestamps (`ENTRY_DT` / `UPDATE_DT`)
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_sql_queries_store_timestamps_in_utc` | No statement in `sql_queries.rs` writes local time (memos, recurring-generated transactions and table defaults used to) | src/sql_queries.rs | 2896 |
-| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` defaults timestamps to UTC, not local time | src/sql_queries.rs | 2905 |
-| `test_recurring_rules_insert_sets_entry_dt_explicitly` | `RECURRING_RULES_INSERT` sets `ENTRY_DT` itself, because databases created before this change keep the local-time column default | src/sql_queries.rs | 2914 |
+| `test_sql_queries_store_timestamps_in_utc` | No statement in `sql_queries.rs` writes local time (memos, recurring-generated transactions and table defaults used to) | src/sql_queries.rs | 2915 |
+| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` defaults timestamps to UTC, not local time | src/sql_queries.rs | 2924 |
+| `test_recurring_rules_insert_sets_entry_dt_explicitly` | `RECURRING_RULES_INSERT` sets `ENTRY_DT` itself, because databases created before this change keep the local-time column default | src/sql_queries.rs | 2933 |
 
 **Total**: 3 tests
 
@@ -334,25 +334,32 @@ User management service tests (CRUD operations).
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_register_general_user` | Test general user registration | src/services/user_management.rs | 560 |
-| `test_update_general_user` | Test general user update | src/services/user_management.rs | 577 |
-| `test_update_general_user_username_only` | Update username only | src/services/user_management.rs | 605 |
-| `test_update_general_user_password_only` | Update password only via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 626 |
-| `test_update_general_user_username_and_password` | Update username + password atomically via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 659 |
-| `test_update_admin_user` | Test admin user update | src/services/user_management.rs | 692 |
-| `test_update_admin_user_username_only` | Update admin username only | src/services/user_management.rs | 708 |
-| `test_update_admin_user_password_only` | Update admin password only via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 726 |
-| `test_update_admin_user_username_and_password` | Update admin username + password atomically (Fable-5 #1/#5) | src/services/user_management.rs | 756 |
-| `test_delete_general_user` | Test general user deletion | src/services/user_management.rs | 786 |
-| `test_cannot_delete_admin_user` | Prevent admin user deletion | src/services/user_management.rs | 806 |
-| `test_duplicate_username` | Test duplicate username error | src/services/user_management.rs | 817 |
-| `test_list_users` | Test user list retrieval | src/services/user_management.rs | 831 |
-| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME length guard counts characters, not bytes: accept MAX_NAME_LEN multibyte (issue #37) | src/services/user_management.rs | 847 |
-| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | Reject MAX_NAME_LEN+1 multibyte on registration (issue #37) | src/services/user_management.rs | 858 |
-| `test_update_general_user_with_password_rejects_wrong_old_password` | Wrong current password → `OldPasswordIncorrect`; hash + username unchanged (Fable-5 #1/#5) | src/services/user_management.rs | 879 |
-| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | Rename-only branch also classifies as `OldPasswordIncorrect` (CodeRabbit on #123) | src/services/user_management.rs | 926 |
-| `test_update_admin_user_with_password_rejects_wrong_old_password` | Admin-side counterpart: wrong current password → `OldPasswordIncorrect`; hash unchanged (Fable-5 #1/#5) | src/services/user_management.rs | 953 |
-| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | Reject MAX_NAME_LEN+1 multibyte on rename (issue #37) | src/services/user_management.rs | 982 |
+| `test_register_general_user` | Test general user registration | src/services/user_management.rs | 619 |
+| `test_update_general_user` | Test general user update | src/services/user_management.rs | 636 |
+| `test_update_general_user_username_only` | Update username only | src/services/user_management.rs | 664 |
+| `test_update_general_user_password_only` | Update password only via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 685 |
+| `test_update_general_user_username_and_password` | Update username + password atomically via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 718 |
+| `test_update_admin_user` | Test admin user update | src/services/user_management.rs | 751 |
+| `test_update_admin_user_username_only` | Update admin username only | src/services/user_management.rs | 767 |
+| `test_update_admin_user_password_only` | Update admin password only via `_with_password` (Fable-5 #1/#5) | src/services/user_management.rs | 785 |
+| `test_update_admin_user_username_and_password` | Update admin username + password atomically (Fable-5 #1/#5) | src/services/user_management.rs | 815 |
+| `test_delete_general_user` | Test general user deletion | src/services/user_management.rs | 845 |
+| `test_cannot_delete_admin_user` | Prevent admin user deletion | src/services/user_management.rs | 865 |
+| `test_duplicate_username` | Test duplicate username error | src/services/user_management.rs | 876 |
+| `test_list_users` | Test user list retrieval | src/services/user_management.rs | 890 |
+| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME length guard counts characters, not bytes: accept MAX_NAME_LEN multibyte (issue #37) | src/services/user_management.rs | 906 |
+| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | Reject MAX_NAME_LEN+1 multibyte on registration (issue #37) | src/services/user_management.rs | 917 |
+| `test_update_general_user_with_password_rejects_wrong_old_password` | Wrong current password → `OldPasswordIncorrect`; hash + username unchanged (Fable-5 #1/#5) | src/services/user_management.rs | 938 |
+| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | Rename-only branch also classifies as `OldPasswordIncorrect` (CodeRabbit on #123) | src/services/user_management.rs | 985 |
+| `test_update_admin_user_with_password_rejects_wrong_old_password` | Admin-side counterpart: wrong current password → `OldPasswordIncorrect`; hash unchanged (Fable-5 #1/#5) | src/services/user_management.rs | 1012 |
+| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | Reject MAX_NAME_LEN+1 multibyte on rename (issue #37) | src/services/user_management.rs | 1041 |
+| `should_set_the_new_password_when_an_administrator_resets_a_general_user` | The administrator sets a new password for a general user without their current password; the old one stops working, UPDATE_DT is set (latent-audit L23) | src/services/user_management.rs | 1085 |
+| `should_rename_and_set_the_password_together_when_a_new_username_is_given` | A new user name given with the reset is saved in the same transaction (latent-audit L23) | src/services/user_management.rs | 1102 |
+| `should_keep_the_old_password_when_the_new_username_is_taken` | A taken user name → `DuplicateUsername`, and the password is not changed (latent-audit L23) | src/services/user_management.rs | 1118 |
+| `should_refuse_when_the_target_is_the_administrator` | The reset applies to general users only; the administrator → `InvalidRole`, password unchanged (latent-audit L23) | src/services/user_management.rs | 1134 |
+| `should_refuse_when_the_user_has_encrypted_values` | A user with a value in an active encrypted field → `EncryptedDataPresent`, password unchanged: the value could only be decrypted with the old password (latent-audit L23) | src/services/user_management.rs | 1146 |
+| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | A NULL value of the user, or a value of another user, in an encrypted field does not block the reset (latent-audit L23) | src/services/user_management.rs | 1165 |
+| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` maps to the `password_reset_encrypted_data` ApiError code (latent-audit L23) | src/services/user_management.rs | 1186 |
 | `latent_m3_delete_user_removes_categories` | Deleting a general user removes their CATEGORY1/2/3 and *_I18N rows (latent-audit M3) | src/services/latent_audit/user_management.rs | 64 |
 | `latent_m3_reused_user_id_gets_default_categories` | A new user reusing a deleted USER_ID gets the default categories, not the deleted user's (latent-audit M3) | src/services/latent_audit/user_management.rs | 94 |
 | `latent_m13_create_rejects_blank_username` | Creating a user with an empty / whitespace-only name is rejected (latent-audit M13) | src/services/latent_audit/user_management.rs | 141 |
@@ -360,7 +367,7 @@ User management service tests (CRUD operations).
 | `latent_scan2_c1_user_management_rejects_surrounding_whitespace` | Registering or renaming a general user with surrounding whitespace is rejected (latent-audit scan2-C1) | src/services/latent_audit/user_management.rs | 222 |
 | `latent_scan2_c5_delete_last_general_user_is_refused` | Deleting one of two general users is allowed; deleting the last one is refused with `LastGeneralUser` and the row stays (latent-audit scan2-C5) | src/services/latent_audit/user_management.rs | 195 |
 
-**Total**: 25 tests
+**Total**: 32 tests
 
 ### services/encryption.rs
 
@@ -368,15 +375,15 @@ Encryption service tests (field encryption, re-encryption).
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_register_encrypted_field` | Test encrypted field registration | src/services/encryption.rs | 543 |
-| `test_encrypt_decrypt_field` | Test field encryption/decryption | src/services/encryption.rs | 638 |
-| `test_re_encrypt_user_data` | Test user data re-encryption | src/services/encryption.rs | 660 |
-| `test_decrypt_with_wrong_password_fails` | Decryption fails with wrong password | src/services/encryption.rs | 822 |
-| `test_re_encrypt_user_data_preserves_per_row_plaintext` | Multi-row re-encryption keeps each row's own plaintext (Fable-5 #14) | src/services/encryption.rs | 725 |
-| `test_encrypt_uses_per_user_salt_not_user_id` | Same password/plaintext produces distinct ciphertext across users (Fable-5 #15) | src/services/encryption.rs | 847 |
-| `test_encrypt_decrypt_salt_survives_service_reconstruction` | Salt is refetched from DB so a new service instance round-trips ciphertext (Fable-5 #15) | src/services/encryption.rs | 893 |
-| `test_encrypt_errors_when_user_missing` | Missing USERS row errors loudly instead of falling back to user_id salt (Fable-5 #15) | src/services/encryption.rs | 912 |
-| `test_register_encrypted_field_rejects_ineligible_fields` | Registration rejects USERS, non-per-user tables, non-TEXT/missing columns, views, WITHOUT ROWID tables, tables declaring a ROWID column, and columns already holding plaintext; column names match case-insensitively (latent-audit L27) | src/services/encryption.rs | 589 |
+| `test_register_encrypted_field` | Test encrypted field registration | src/services/encryption.rs | 575 |
+| `test_encrypt_decrypt_field` | Test field encryption/decryption | src/services/encryption.rs | 670 |
+| `test_re_encrypt_user_data` | Test user data re-encryption | src/services/encryption.rs | 692 |
+| `test_decrypt_with_wrong_password_fails` | Decryption fails with wrong password | src/services/encryption.rs | 854 |
+| `test_re_encrypt_user_data_preserves_per_row_plaintext` | Multi-row re-encryption keeps each row's own plaintext (Fable-5 #14) | src/services/encryption.rs | 757 |
+| `test_encrypt_uses_per_user_salt_not_user_id` | Same password/plaintext produces distinct ciphertext across users (Fable-5 #15) | src/services/encryption.rs | 879 |
+| `test_encrypt_decrypt_salt_survives_service_reconstruction` | Salt is refetched from DB so a new service instance round-trips ciphertext (Fable-5 #15) | src/services/encryption.rs | 925 |
+| `test_encrypt_errors_when_user_missing` | Missing USERS row errors loudly instead of falling back to user_id salt (Fable-5 #15) | src/services/encryption.rs | 944 |
+| `test_register_encrypted_field_rejects_ineligible_fields` | Registration rejects USERS, non-per-user tables, non-TEXT/missing columns, views, WITHOUT ROWID tables, tables declaring a ROWID column, and columns already holding plaintext; column names match case-insensitively (latent-audit L27) | src/services/encryption.rs | 621 |
 | `latent_l27_password_change_survives_plaintext_column_registration` | Password change still succeeds after an attempt to register USERS.NAME (latent-audit L27) | src/services/latent_audit/encryption.rs | 47 |
 | `latent_l27_password_change_survives_non_text_column_registration` | Password change still succeeds after an attempt to register an INTEGER column (latent-audit L27) | src/services/latent_audit/encryption.rs | 68 |
 
@@ -764,18 +771,21 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `should_refuse_when_a_user_renames_themselves_without_a_password` | A user renaming their own account through the rename-only command (no password) is refused | src/lib.rs | 2587 |
-| `should_refuse_when_an_administrator_renames_themselves_without_a_password` | The administrator renaming their own account without a password is refused too | src/lib.rs | 2592 |
-| `should_allow_when_an_administrator_renames_another_user` | The administrator may rename another user without that user's password | src/lib.rs | 2597 |
-| `should_refuse_when_a_general_user_renames_another_user` | A general user may not rename another user | src/lib.rs | 2602 |
-| `normalize_language_accepts_names_and_codes` | Accept language names and codes (en/English/ja/日本語/Japanese) | src/lib.rs | 2612 |
-| `normalize_language_rejects_unknown_values` | Reject unknown language values | src/lib.rs | 2621 |
-| `normalize_font_size_accepts_keywords_and_percentages` | Accept size keywords and percentages in 50-200 | src/lib.rs | 2627 |
-| `normalize_font_size_rejects_out_of_range_and_garbage` | Reject out-of-range percentages and invalid strings | src/lib.rs | 2636 |
-| `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 short-circuits to Err before reaching `services::period::end_of_month` — prevents the backend thread crash (PR6, Fable-5 #22) | src/lib.rs | 2650 |
-| `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 boundaries still accepted (PR6, Fable-5 #22) | src/lib.rs | 2677 |
+| `should_refuse_when_a_user_renames_themselves_without_a_password` | A user renaming their own account through the rename-only command (no password) is refused | src/lib.rs | 2617 |
+| `should_refuse_when_an_administrator_renames_themselves_without_a_password` | The administrator renaming their own account without a password is refused too | src/lib.rs | 2622 |
+| `should_allow_when_an_administrator_renames_another_user` | The administrator may rename another user without that user's password | src/lib.rs | 2627 |
+| `should_refuse_when_a_general_user_renames_another_user` | A general user may not rename another user | src/lib.rs | 2632 |
+| `normalize_language_accepts_names_and_codes` | Accept language names and codes (en/English/ja/日本語/Japanese) | src/lib.rs | 2642 |
+| `normalize_language_rejects_unknown_values` | Reject unknown language values | src/lib.rs | 2651 |
+| `normalize_font_size_accepts_keywords_and_percentages` | Accept size keywords and percentages in 50-200 | src/lib.rs | 2657 |
+| `normalize_font_size_rejects_out_of_range_and_garbage` | Reject out-of-range percentages and invalid strings | src/lib.rs | 2666 |
+| `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 short-circuits to Err before reaching `services::period::end_of_month` — prevents the backend thread crash (PR6, Fable-5 #22) | src/lib.rs | 2680 |
+| `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 boundaries still accepted (PR6, Fable-5 #22) | src/lib.rs | 2707 |
+| `should_not_allow_every_inline_script_when_the_csp_is_read` | The CSP `script-src` in tauri.conf.json keeps `'self'` and no longer contains `'unsafe-inline'`; Tauri adds the hash of each inline `<script>` (the importmap) when it embeds the pages (latent-audit L32) | src/lib.rs | 2750 |
+| `should_have_no_inline_event_handler_when_the_pages_are_read` | No page in res/*.html has an inline event handler attribute (`onclick=` etc.), which the CSP would block now that `'unsafe-inline'` is gone (latent-audit L32) | src/lib.rs | 2762 |
+| `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | The page check finds `on<name>=` after a space, a tab or a newline (case-insensitive) and ignores ordinary text such as "Phone on desk" (latent-audit L32) | src/lib.rs | 2800 |
 
-**Total**: 10 tests
+**Total**: 13 tests
 
 ---
 
@@ -786,7 +796,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **467** |
+| **Inline Tests** | **477** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -797,7 +807,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/master_data.rs | 4 |
 | services/like_escape.rs | 7 |
 | services/auth.rs | 25 |
-| services/user_management.rs | 25 |
+| services/user_management.rs | 32 |
 | services/encryption.rs | 11 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
@@ -810,8 +820,8 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 10 |
-| **Total** | **490** |
+| lib.rs | 13 |
+| **Total** | **500** |
 
 ---
 
