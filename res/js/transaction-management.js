@@ -514,7 +514,10 @@ function createTransactionItem(transaction) {
     // Confirm button for scheduled transactions
     if (transaction.is_scheduled === 1) {
         const confirmBtn = document.createElement('button');
-        confirmBtn.className = 'btn-confirm';
+        // `btn` (menu.css) gives the bold label and white-space: nowrap like
+        // Edit / Delete; without it the 7em actions column squeezed the label
+        // into one character per line.
+        confirmBtn.className = 'btn btn-confirm';
         confirmBtn.textContent = i18n.t('transaction_mgmt.confirm_btn') || 'Confirm';
         confirmBtn.setAttribute('data-i18n', 'transaction_mgmt.confirm_btn');
         confirmBtn.addEventListener('click', () => confirmScheduledTransaction(transaction.transaction_id));
