@@ -100,6 +100,16 @@ body {
     white-space: nowrap;
 }
 
+/* Same blue as the "Open in product master" button on the detail screen
+   (its .btn-secondary), not this screen's gray .btn-secondary. */
+.btn-secondary.manufacturer-jump-btn {
+    background-color: #3498db;
+}
+
+.btn-secondary.manufacturer-jump-btn:hover {
+    background-color: #2980b9;
+}
+
 #product-list-container::-webkit-scrollbar {
     width: 16px;
     height: 16px;
