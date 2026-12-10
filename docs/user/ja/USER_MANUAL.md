@@ -562,6 +562,7 @@ v1.1.0で追加されたダッシュボード機能では、Chart.jsを使用し
 2. 次のフォルダを開く
    - Linux / macOS: ホームフォルダの `.kakeibon`（例: `~/.kakeibon`）
    - Windows: ユーザーフォルダの `.kakeibon`（例: `C:\Users\<ユーザー名>\.kakeibon`）
+   - 環境変数 `HOME` が設定されている場合（開発ツールが設定することがあります）は、OS を問わず `HOME` が指すフォルダの `.kakeibon` です
 3. `KakeiBonDB.sqlite3` の名前を変える（例: `KakeiBonDB.sqlite3.old`）。同じ場所に `KakeiBonDB.sqlite3-wal` / `KakeiBonDB.sqlite3-shm` があれば、それも同じように名前を変える
 4. アプリを起動すると管理者セットアップ画面が表示されるので、管理者を作り直す
 

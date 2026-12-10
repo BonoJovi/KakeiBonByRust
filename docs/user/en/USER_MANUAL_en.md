@@ -399,6 +399,7 @@ If the password fields are left blank, the password does not change (only a new 
 2. Open this folder:
    - Linux / macOS: `.kakeibon` in your home folder (for example `~/.kakeibon`)
    - Windows: `.kakeibon` in your user folder (for example `C:\Users\<user name>\.kakeibon`)
+   - If the environment variable `HOME` is set (some development tools set it), the folder is `.kakeibon` in the folder `HOME` points to, on any OS
 3. Rename `KakeiBonDB.sqlite3` (for example to `KakeiBonDB.sqlite3.old`). If `KakeiBonDB.sqlite3-wal` or `KakeiBonDB.sqlite3-shm` is in the same folder, rename them the same way
 4. Start the application. The administrator setup screen appears; create the administrator again
 

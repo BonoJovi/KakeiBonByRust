@@ -153,6 +153,17 @@ WHERE IS_ACTIVE = 1
 ORDER BY TABLE_NAME, COLUMN_NAME
 "#;
 
+/// Whether the user has a non-NULL value in one encrypted field
+/// (latent-audit L23). Identifiers cannot be bound, so the caller must
+/// validate `table_name` and `column_name` with `validate_sql_identifier`
+/// before calling this. The user ID is bound as the only parameter.
+pub fn encryption_user_has_value(table_name: &str, column_name: &str) -> String {
+    format!(
+        "SELECT EXISTS (SELECT 1 FROM {} WHERE USER_ID = ? AND {} IS NOT NULL)",
+        table_name, column_name
+    )
+}
+
 pub const ENCRYPTION_INSERT_FIELD: &str = r#"
 INSERT INTO ENCRYPTED_FIELDS (FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE, ENTRY_DT) 
 VALUES (?, ?, ?, ?, 1, datetime('now'))

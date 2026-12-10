@@ -272,10 +272,8 @@ impl EncryptionService {
             // Identifiers cannot be bound, so validate them before interpolating.
             validate_sql_identifier(&field.table_name)?;
             validate_sql_identifier(&field.column_name)?;
-            let query = format!(
-                "SELECT EXISTS (SELECT 1 FROM {} WHERE USER_ID = ? AND {} IS NOT NULL)",
-                field.table_name, field.column_name
-            );
+            let query =
+                sql_queries::encryption_user_has_value(&field.table_name, &field.column_name);
             let exists: i64 = sqlx::query_scalar(&query)
                 .bind(user_id)
                 .fetch_one(&mut **tx)
