@@ -156,6 +156,8 @@ describe('transaction list — transactions without the account their category n
     test('should show the account-required message when confirming a scheduled row is refused for its account', async () => {
         showToast.mockClear();
         items()[6].querySelector('.btn-confirm').click();
+        await flush(2);
+        document.getElementById('confirm-dialog-ok').click(); // the app confirmation window
         await flush(5);
         expect(callsOf(invoke, 'confirm_scheduled_transaction')).toHaveLength(1);
         expect(showToast).toHaveBeenCalledWith('transaction_mgmt.account_required', { variant: 'error' });

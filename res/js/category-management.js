@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
@@ -1012,9 +1013,11 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
             'Are you sure you want to hide this category? It will no longer appear in selection lists.';
     }
 
-    if (!confirm(confirmMessage)) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('common.hide'),
+    });
+    if (!confirmed) return;
 
     try {
         if (level === LEVEL_CATEGORY2) {
