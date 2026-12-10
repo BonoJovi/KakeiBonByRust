@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Chart } from 'chart.js';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
@@ -995,9 +996,11 @@ function renderChangelog(changes) {
 }
 
 async function handleRecalcAllTotals() {
-    if (!confirm(i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'))) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'),
+        confirmLabel: i18n.t('maintenance.recalc_button'),
+    });
+    if (!confirmed) return;
 
     const recalcBtn = document.getElementById('recalc-totals-btn');
     recalcBtn.disabled = true;
@@ -1039,9 +1042,11 @@ async function handleRollbackTotals() {
         showMaintenanceMessage('error', i18n.t('maintenance.rollback_no_backup'));
         return;
     }
-    if (!confirm(i18n.t('maintenance.rollback_confirm').replace(/\\n/g, '\n'))) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: i18n.t('maintenance.rollback_confirm').replace(/\\n/g, '\n'),
+        confirmLabel: i18n.t('maintenance.rollback_button'),
+    });
+    if (!confirmed) return;
 
     const rollbackBtn = document.getElementById('rollback-totals-btn');
     rollbackBtn.disabled = true;

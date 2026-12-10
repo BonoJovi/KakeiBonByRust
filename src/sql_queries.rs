@@ -145,6 +145,25 @@ pub const ENCRYPTION_GET_COLUMN_TYPE: &str =
 pub const ENCRYPTION_GET_TABLE_KIND: &str =
     "SELECT type, wr FROM pragma_table_list(?) WHERE schema = 'main'";
 
+/// Active encrypted fields (ENCRYPTED_FIELDS rows with IS_ACTIVE = 1).
+pub const ENCRYPTION_GET_ACTIVE_FIELDS: &str = r#"
+SELECT FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE
+FROM ENCRYPTED_FIELDS
+WHERE IS_ACTIVE = 1
+ORDER BY TABLE_NAME, COLUMN_NAME
+"#;
+
+/// Whether the user has a non-NULL value in one encrypted field
+/// (latent-audit L23). Identifiers cannot be bound, so the caller must
+/// validate `table_name` and `column_name` with `validate_sql_identifier`
+/// before calling this. The user ID is bound as the only parameter.
+pub fn encryption_user_has_value(table_name: &str, column_name: &str) -> String {
+    format!(
+        "SELECT EXISTS (SELECT 1 FROM {} WHERE USER_ID = ? AND {} IS NOT NULL)",
+        table_name, column_name
+    )
+}
+
 pub const ENCRYPTION_INSERT_FIELD: &str = r#"
 INSERT INTO ENCRYPTED_FIELDS (FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE, ENTRY_DT) 
 VALUES (?, ?, ?, ?, 1, datetime('now'))
@@ -170,6 +189,27 @@ pub const I18N_GET_ALL: &str = r#"
 SELECT RESOURCE_KEY, RESOURCE_VALUE 
 FROM I18N_RESOURCES 
 WHERE LANG_CODE = ?
+"#;
+
+/// How an i18n seed statement in res/sql/dbaccess.sql starts.
+pub const I18N_SEED_INSERT_PREFIX: &str = "INSERT OR IGNORE INTO I18N_RESOURCES";
+
+/// What `Database::initialize` runs in place of `I18N_SEED_INSERT_PREFIX`.
+pub const I18N_SEED_UPSERT_PREFIX: &str = "INSERT INTO I18N_RESOURCES";
+
+/// Appended to every i18n seed statement (latent-audit L33). INSERT OR IGNORE
+/// never changed a row that was already there, so a wording fixed in
+/// dbaccess.sql did not reach an existing database. Now:
+/// - the same key and language: the wording is brought up to date (only when
+///   it differs, so a normal startup writes nothing);
+/// - only the RESOURCE_ID is taken by another key: skipped, as before, so a
+///   different key's row is never overwritten.
+pub const I18N_SEED_UPSERT_SUFFIX: &str = r#"
+ON CONFLICT(RESOURCE_KEY, LANG_CODE) DO UPDATE SET
+    RESOURCE_VALUE = excluded.RESOURCE_VALUE,
+    UPDATE_DT = datetime('now')
+WHERE RESOURCE_VALUE IS NOT excluded.RESOURCE_VALUE
+ON CONFLICT DO NOTHING
 "#;
 
 pub const I18N_GET_AVAILABLE_LANGUAGES: &str = r#"

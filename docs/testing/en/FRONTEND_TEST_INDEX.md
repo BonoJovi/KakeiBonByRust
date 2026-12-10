@@ -2,8 +2,8 @@
 
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
-**Last Updated**: 2026-12-09 JST  
-**Total Tests**: 738 (jest suites; 108 test files, per `npm test`)
+**Last Updated**: 2026-12-10 JST  
+**Total Tests**: 777 (jest suites; 118 test files, per `npm test`)
 
 ---
 
@@ -11,12 +11,12 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 
 ## Quick Reference
 
-### Screen-Specific Tests (80 tests)
+### Screen-Specific Tests (83 tests)
 - **pages/index-setup-validation.test.js** - Boots the real setup forms (menu.js on index.html) for both the administrator and the user form: a blank or whitespace user name, an empty or whitespace password, fewer than 16 characters (counted as code points, so "password🔐🔐🔐🔐123" is refused) and a confirmation that differs (by one character, by letter case, or empty) are refused with `error.username_required` / `error.password_empty` / `error.password_too_short` / `error.password_mismatch` in that order, without calling `register_admin` / `register_user`; an accepted form sends the trimmed user name and the password as typed (34)
-- **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the password fields and only renames; editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (30)
+- **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the current-password field, renames when the new password is left blank, and otherwise sets the new password with `reset_general_user_password` (checked first, the encrypted-data refusal explained; latent-audit L23); editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (33)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (543 tests)
+### Feature-Specific Tests (579 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -63,6 +63,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/product-management-edit-manufacturer-roundtrip.test.js** - Boots the real product page: editing a product, jumping to the manufacturer master and coming back reopens the same product in edit mode, and saving calls `update_product` for it, never `add_product` (latent-audit scan2-M2) (1)
 - **pages/recurring-rule-derived-total.test.js** - Boots the real recurring rule page: the total field is read-only and follows the detail and the header's rounding / tax-included settings, and `create_recurring_rule` receives no typed total (latent-audit M17) (2)
 - **pages/recurring-rule-cycle-options.test.js** - Boots the real recurring rule page: the day-of-month mode sends `DAY_OR_END` and the new end-of-month mode sends `END` (latent-audit M14); choosing "daily" resets the holiday shift to "no shift" and disables it (latent-audit L13) (3)
+- **pages/recurring-rule-cycle-label-i18n.test.js** - Boots the real recurring rule page with DAY / WEEK / MONTH / YEAR rules: every cycle label in the list comes from i18n (weekly and yearly were fixed English text), and the four cycle keys are seeded for ja and en (latent-audit L16) (2)
 - **pages/recurring-rule-date-order.test.js** - Boots the real recurring rule page: an empty start / end date, a start date after the end date and a daily anchor after the end date are each stopped by the form with a localized message instead of the backend's English text, and `create_recurring_rule` is not called; dates in order still create the rule (latent-audit scan2-R8) (5)
 - **pages/recurring-rule-reset.test.js** - Boots the real recurring rule page: after choosing Monthly and pressing Reset, the cycle fields match the checked Daily radio again (anchor shown, Monthly fields hidden, holiday shift "no shift" and disabled) and the default dates (today / one year later) are re-applied (latent-audit scan2-R4) (1)
 - **pages/recurring-rule-rounding-recalc.test.js** - Boots the real recurring rule page: changing the tax rounding after the amount recomputes the detail's tax fields (tax excluded: 105 at 10 % becomes 11 / 116 under ceil; tax included: the typed 116 stays and the tax-excluded amount becomes 105), and the request sent to `create_recurring_rule` carries them (latent-audit scan2-R5) (2)
@@ -102,7 +103,16 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/aggregation-weekly-stale.test.js** - Boots the real weekly aggregation page (shared scenario in `pages/_aggregation-stale.js`): a slower, older Execute neither overwrites the newer table nor shows its error, the loading state stays until the latest request finishes, and an Execute stopped by the input checks does not leave the running request's loading state on (latent-audit scan2-A4) (4)
 - **pages/aggregation-period-stale.test.js** - Boots the real period aggregation page (shared scenario in `pages/_aggregation-stale.js`): a slower, older Execute neither overwrites the newer table nor shows its error, the loading state stays until the latest request finishes, and an Execute stopped by the input checks does not leave the running request's loading state on (latent-audit scan2-A4) (4)
 - **pages/aggregation-yearly-stale.test.js** - Boots the real yearly aggregation page (shared scenario in `pages/_aggregation-stale.js`): a slower, older Execute neither overwrites the newer table nor shows its error, the loading state stays until the latest request finishes, and an Execute stopped by the input checks does not leave the running request's loading state on (latent-audit scan2-A4) (4)
+- **pages/aggregation-monthly-language-change.test.js** - Boots the real monthly aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
+- **pages/aggregation-daily-language-change.test.js** - Boots the real daily aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
+- **pages/aggregation-weekly-language-change.test.js** - Boots the real weekly aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
+- **pages/aggregation-period-language-change.test.js** - Boots the real period aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
+- **pages/aggregation-yearly-language-change.test.js** - Boots the real yearly aggregation page (shared scenario in `pages/_aggregation-language.js`): once an aggregation has started (shown or still running), a language change runs it again with the same conditions, even after the form was edited, so the group names from the backend follow the new language; the late old-language answer is dropped; before any Execute it runs nothing (4)
+- **language-menu-late-render.test.js** - `language-menu.js`: the items run the screen's latest callback even when the callback-less render from menu.js finishes after the screen's render (1)
 - **pages/dashboard-bar-top10.test.js** - Boots the real dashboard: the category bar chart lists the largest expenses first (by magnitude, since expense totals are negative) and its top 10 keeps the largest one (latent-audit scan2-A1) (1)
+- **pages/dashboard-recalc-confirm.test.js** - Boots the real dashboard: "Recalculate all header totals" asks in the app's confirmation window instead of the native confirm(); Cancel runs nothing and the confirm button runs the recalculation (2)
+- **confirm-dialog.test.js** - `confirm-dialog.js`: the app confirmation window shows the message (line breaks kept), title and button labels, answers true only for the confirm button (false for Cancel, ×, Esc and a click outside), moves Tab / Shift+Tab between its buttons with the focus on Cancel first, shows markup in the message as text, uses the danger color for deletions, and answers an earlier open question with false (10)
+- **no-native-confirm.test.js** - No script in `res/js` calls the native `confirm()`, either bare or through `window.` / `self.` / `globalThis.` (a method of another object such as `obj.confirm(` is not counted) (1)
 - **pages/index-setup-page.test.js** - Boots the real setup forms (menu.js on index.html): a blank username is stopped before `register_admin`, a backend "Username cannot be empty" is reported as the username error (not the password one), and `duplicate_name` shows `error.username_duplicate` (latent-audit L25) (3)
 - **pages/category-management-page.test.js** - Boots the real category management page: moving or showing a category that no longer exists shows `category_mgmt.not_found` and reloads the tree (latent-audit L19) (2)
 - **pages/category-management-move-buttons.test.js** - Boots the real category management page: the first / last *visible* CATEGORY2 and CATEGORY3 have their ↑ / ↓ disabled, ignoring hidden siblings listed after them; hidden rows have no ↑/↓ (latent-audit scan2-M5) (2)
@@ -129,6 +139,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 ### Shared helpers (not counted in the jest total)
 - **aggregation-test-helpers.js** - Shared mock/fixture helpers imported by the aggregation `.test.js` files
 - **pages/_user-self-edit-checks.js** - Self-edit checks shared by the admin and general-user user management tests: every save of one's own row, a rename included, needs the current password and goes through the command that checks it (`newPassword` null for a rename); refusals in order: mismatch (also a confirmation without a password), whitespace, too short, current password missing; a wrong current password is shown under that field
+- **pages/_aggregation-language.js** - Language-change scenario shared by the five `pages/aggregation-*-language-change.test.js` files
 - **pages/_page-harness.js** - Shared jsdom page harness (module mocks, page body loading, boot) used by `pages/*.test.js` and `modal-stale-save-close.test.js`
 
 ---
@@ -137,11 +148,11 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 
 | Category | Test Count |
 |----------|------------|
-| **Screen-Specific Tests** | **80** |
+| **Screen-Specific Tests** | **83** |
 | pages/index-setup-validation.test.js | 34 |
-| pages/user-management-admin-validation.test.js | 30 |
+| pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **543** |
+| **Feature-Specific Tests** | **579** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -187,6 +198,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/product-management-edit-manufacturer-roundtrip.test.js | 1 |
 | pages/recurring-rule-derived-total.test.js | 2 |
 | pages/recurring-rule-cycle-options.test.js | 3 |
+| pages/recurring-rule-cycle-label-i18n.test.js | 2 |
 | pages/recurring-rule-date-order.test.js | 5 |
 | pages/recurring-rule-reset.test.js | 1 |
 | pages/recurring-rule-rounding-recalc.test.js | 2 |
@@ -226,7 +238,16 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/aggregation-weekly-stale.test.js | 4 |
 | pages/aggregation-period-stale.test.js | 4 |
 | pages/aggregation-yearly-stale.test.js | 4 |
+| pages/aggregation-monthly-language-change.test.js | 4 |
+| pages/aggregation-daily-language-change.test.js | 4 |
+| pages/aggregation-weekly-language-change.test.js | 4 |
+| pages/aggregation-period-language-change.test.js | 4 |
+| pages/aggregation-yearly-language-change.test.js | 4 |
+| language-menu-late-render.test.js | 1 |
 | pages/dashboard-bar-top10.test.js | 1 |
+| pages/dashboard-recalc-confirm.test.js | 2 |
+| confirm-dialog.test.js | 10 |
+| no-native-confirm.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |
@@ -248,7 +269,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **738** |
+| **Total (jest)** | **777** |
 
 Grand total is Screen + Feature + Aggregation.
 

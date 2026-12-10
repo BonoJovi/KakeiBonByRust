@@ -2,8 +2,8 @@
 
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-09 JST  
-**総テスト数**: 738件 (jest suite 108 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-10 JST  
+**総テスト数**: 777件 (jest suite 118 ファイル、`npm test` 実測)
 
 ---
 
@@ -59,6 +59,7 @@
   - [pages/product-management-edit-manufacturer-roundtrip.test.js](#pagesproduct-management-edit-manufacturer-roundtriptestjs)
   - [pages/recurring-rule-derived-total.test.js](#pagesrecurring-rule-derived-totaltestjs)
   - [pages/recurring-rule-cycle-options.test.js](#pagesrecurring-rule-cycle-optionstestjs)
+  - [pages/recurring-rule-cycle-label-i18n.test.js](#pagesrecurring-rule-cycle-label-i18ntestjs)
   - [pages/recurring-rule-date-order.test.js](#pagesrecurring-rule-date-ordertestjs)
   - [pages/recurring-rule-reset.test.js](#pagesrecurring-rule-resettestjs)
   - [pages/recurring-rule-rounding-recalc.test.js](#pagesrecurring-rule-rounding-recalctestjs)
@@ -98,7 +99,16 @@
   - [pages/aggregation-weekly-stale.test.js](#pagesaggregation-weekly-staletestjs)
   - [pages/aggregation-period-stale.test.js](#pagesaggregation-period-staletestjs)
   - [pages/aggregation-yearly-stale.test.js](#pagesaggregation-yearly-staletestjs)
+  - [pages/aggregation-monthly-language-change.test.js](#pagesaggregation-monthly-language-changetestjs)
+  - [pages/aggregation-daily-language-change.test.js](#pagesaggregation-daily-language-changetestjs)
+  - [pages/aggregation-weekly-language-change.test.js](#pagesaggregation-weekly-language-changetestjs)
+  - [pages/aggregation-period-language-change.test.js](#pagesaggregation-period-language-changetestjs)
+  - [pages/aggregation-yearly-language-change.test.js](#pagesaggregation-yearly-language-changetestjs)
+  - [language-menu-late-render.test.js](#language-menu-late-rendertestjs)
   - [pages/dashboard-bar-top10.test.js](#pagesdashboard-bar-top10testjs)
+  - [pages/dashboard-recalc-confirm.test.js](#pagesdashboard-recalc-confirmtestjs)
+  - [confirm-dialog.test.js](#confirm-dialogtestjs)
+  - [no-native-confirm.test.js](#no-native-confirmtestjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
   - [pages/category-management-move-buttons.test.js](#pagescategory-management-move-buttonstestjs)
@@ -148,7 +158,7 @@
 
 実際のユーザー管理画面 (管理者でログイン) で、ユーザーの追加と編集の入力チェックを確かめる。自分自身の編集は共通の確認 [pages/_user-self-edit-checks.js](#pages_user-self-edit-checksjs) を使う。
 
-**テスト数**: 30件 (追加 12 + 他ユーザーの編集 2 + 自分の編集 16)
+**テスト数**: 33件 (追加 12 + 他ユーザーの編集 5 + 自分の編集 16)
 
 | テスト | 説明 |
 |--------|------|
@@ -157,8 +167,11 @@
 | `should not submit the form when the Save button is pressed with no password` | パスワード欄は必須なので、空のまま保存ボタンを押しても送信されない |
 | `should add the user with the password as typed when %s` (3 ケース) | ちょうど 16 文字、絵文字を含む 16 文字、日本語のパスワードで `create_general_user` を呼ぶ |
 | `should add the user name without surrounding spaces when it has them` | ユーザー名の前後の空白は取り除いて送る |
-| `should hide the password fields when another user's row is edited` | 他のユーザーの編集ではパスワード欄 3 つを隠す |
+| `should show the new password fields without the current password when another user's row is edited (L23)` | 他のユーザーの編集では「現在のパスワード」欄を隠し、新しいパスワード欄と確認欄 (必須ではない) と案内文を出す (潜在監査 L23) |
 | `should rename that user when the user name is changed` | 他のユーザーは `update_general_user_info` で名前だけ変える |
+| `should set the new password and the new name together when a new password is entered (L23)` | 新しいパスワードを入力すると `reset_general_user_password` で名前と一緒に保存し、`update_general_user_info` は呼ばない (潜在監査 L23) |
+| `should check the new password before sending it when it is too short (L23)` | 16 文字未満なら `error.password_too_short` を出し、送らない (潜在監査 L23) |
+| `should explain the refusal when the user has encrypted data (L23)` | 暗号化データがあるため断られたら `user_mgmt.reset_password_encrypted_data` を表示する (潜在監査 L23) |
 
 **ファイル**: tests/frontend/pages/user-management-admin-validation.test.js
 
@@ -964,6 +977,21 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/recurring-rule-cycle-label-i18n.test.js
+
+繰り返し予定一覧の周期ラベルの回帰テスト (潜在監査 L16)。日次・月次は i18n を通していたが、週次・年次は英語の "Weekly" / "Yearly" を直書きしていた。今の画面では週次・年次のルールは作れないが、バックエンドは受け付ける。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should show every cycle label through i18n when the rules list has DAY / WEEK / MONTH / YEAR rules` | 4 種類のルールの周期欄がすべて i18n キーから表示され、英語の直書きが出ない |
+| `should seed every cycle label key for ja and en when the i18n SQL is read` | 4 つの周期キーが dbaccess.sql に日英とも登録されている |
+
+**ファイル**: tests/frontend/pages/recurring-rule-cycle-label-i18n.test.js
+
+---
+
 ### pages/recurring-rule-date-order.test.js
 
 繰り返し予定の日付チェックの回帰テスト (潜在スキャン scan2-R8)。以前は開始日 > 終了日などを画面でチェックせず、バックエンドの英語メッセージ (`start_date must be on or before end_date` など) がそのまま表示されていた。
@@ -1556,6 +1584,93 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 **ファイル**: tests/frontend/pages/aggregation-yearly-stale.test.js
 
+### pages/aggregation-monthly-language-change.test.js
+
+月次集計の言語切替の回帰テスト。集計結果のグループ名はバックエンドが要求時の言語で返すため、集計後に言語を切り替えても表のグループ名が元の言語のまま残っていた。最後に始めた集計 (表示中、または応答待ち) を同じ条件でやり直す。シナリオは 5 画面共通で `pages/_aggregation-language.js` にある。
+
+**テスト数**: 4件
+
+| テスト | 説明 |
+|--------|------|
+| `should not run the aggregation when the language is changed before any result is shown` | 一度も実行していなければ、言語切替では集計しない |
+| `should run the aggregation again when the language is changed after a result is shown` | 結果の表示後に言語を切り替えると集計をやり直し、グループ名が新しい言語になる |
+| `should run it with the shown conditions when the form was edited after the result` | 結果の表示後に条件欄を書き換えて (入力チェックで止まる値にして) も、やり直しは表示中の結果と同じ条件で行う |
+| `should run it again when the language is changed while the first aggregation is running` | 最初の集計の応答前に言語を切り替えてもやり直し、遅れて届いた元の言語の結果は捨てる |
+
+**ファイル**: tests/frontend/pages/aggregation-monthly-language-change.test.js
+
+### pages/aggregation-daily-language-change.test.js
+
+日次集計の言語切替の回帰テスト。集計結果のグループ名はバックエンドが要求時の言語で返すため、集計後に言語を切り替えても表のグループ名が元の言語のまま残っていた。最後に始めた集計 (表示中、または応答待ち) を同じ条件でやり直す。シナリオは 5 画面共通で `pages/_aggregation-language.js` にある。
+
+**テスト数**: 4件
+
+| テスト | 説明 |
+|--------|------|
+| `should not run the aggregation when the language is changed before any result is shown` | 一度も実行していなければ、言語切替では集計しない |
+| `should run the aggregation again when the language is changed after a result is shown` | 結果の表示後に言語を切り替えると集計をやり直し、グループ名が新しい言語になる |
+| `should run it with the shown conditions when the form was edited after the result` | 結果の表示後に条件欄を書き換えて (入力チェックで止まる値にして) も、やり直しは表示中の結果と同じ条件で行う |
+| `should run it again when the language is changed while the first aggregation is running` | 最初の集計の応答前に言語を切り替えてもやり直し、遅れて届いた元の言語の結果は捨てる |
+
+**ファイル**: tests/frontend/pages/aggregation-daily-language-change.test.js
+
+### pages/aggregation-weekly-language-change.test.js
+
+週次集計の言語切替の回帰テスト。集計結果のグループ名はバックエンドが要求時の言語で返すため、集計後に言語を切り替えても表のグループ名が元の言語のまま残っていた。最後に始めた集計 (表示中、または応答待ち) を同じ条件でやり直す。シナリオは 5 画面共通で `pages/_aggregation-language.js` にある。
+
+**テスト数**: 4件
+
+| テスト | 説明 |
+|--------|------|
+| `should not run the aggregation when the language is changed before any result is shown` | 一度も実行していなければ、言語切替では集計しない |
+| `should run the aggregation again when the language is changed after a result is shown` | 結果の表示後に言語を切り替えると集計をやり直し、グループ名が新しい言語になる |
+| `should run it with the shown conditions when the form was edited after the result` | 結果の表示後に条件欄を書き換えて (入力チェックで止まる値にして) も、やり直しは表示中の結果と同じ条件で行う |
+| `should run it again when the language is changed while the first aggregation is running` | 最初の集計の応答前に言語を切り替えてもやり直し、遅れて届いた元の言語の結果は捨てる |
+
+**ファイル**: tests/frontend/pages/aggregation-weekly-language-change.test.js
+
+### pages/aggregation-period-language-change.test.js
+
+期間指定集計の言語切替の回帰テスト。集計結果のグループ名はバックエンドが要求時の言語で返すため、集計後に言語を切り替えても表のグループ名が元の言語のまま残っていた。最後に始めた集計 (表示中、または応答待ち) を同じ条件でやり直す。シナリオは 5 画面共通で `pages/_aggregation-language.js` にある。
+
+**テスト数**: 4件
+
+| テスト | 説明 |
+|--------|------|
+| `should not run the aggregation when the language is changed before any result is shown` | 一度も実行していなければ、言語切替では集計しない |
+| `should run the aggregation again when the language is changed after a result is shown` | 結果の表示後に言語を切り替えると集計をやり直し、グループ名が新しい言語になる |
+| `should run it with the shown conditions when the form was edited after the result` | 結果の表示後に条件欄を書き換えて (入力チェックで止まる値にして) も、やり直しは表示中の結果と同じ条件で行う |
+| `should run it again when the language is changed while the first aggregation is running` | 最初の集計の応答前に言語を切り替えてもやり直し、遅れて届いた元の言語の結果は捨てる |
+
+**ファイル**: tests/frontend/pages/aggregation-period-language-change.test.js
+
+### pages/aggregation-yearly-language-change.test.js
+
+年次集計の言語切替の回帰テスト。集計結果のグループ名はバックエンドが要求時の言語で返すため、集計後に言語を切り替えても表のグループ名が元の言語のまま残っていた。最後に始めた集計 (表示中、または応答待ち) を同じ条件でやり直す。シナリオは 5 画面共通で `pages/_aggregation-language.js` にある。
+
+**テスト数**: 4件
+
+| テスト | 説明 |
+|--------|------|
+| `should not run the aggregation when the language is changed before any result is shown` | 一度も実行していなければ、言語切替では集計しない |
+| `should run the aggregation again when the language is changed after a result is shown` | 結果の表示後に言語を切り替えると集計をやり直し、グループ名が新しい言語になる |
+| `should run it with the shown conditions when the form was edited after the result` | 結果の表示後に条件欄を書き換えて (入力チェックで止まる値にして) も、やり直しは表示中の結果と同じ条件で行う |
+| `should run it again when the language is changed while the first aggregation is running` | 最初の集計の応答前に言語を切り替えてもやり直し、遅れて届いた元の言語の結果は捨てる |
+
+**ファイル**: tests/frontend/pages/aggregation-yearly-language-change.test.js
+
+### language-menu-late-render.test.js
+
+`language-menu.js` の回帰テスト。言語メニューの項目は menu.js がコールバック無しで 1 回、画面がコールバック付きでもう 1 回描く。どちらも `get_language_names` を待つので、コールバック無しの描画が後に終わると、項目は画面のコールバック (集計のやり直しなど) を呼ばなかった。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should run the screen callback when the callback-less render finishes last` | コールバック無しの描画が後に終わっても、項目は画面が最後に渡したコールバックを呼ぶ |
+
+**ファイル**: tests/frontend/language-menu-late-render.test.js
+
 ### pages/dashboard-bar-top10.test.js
 
 実際のダッシュボードを起動する回帰テスト (潜在スキャン scan2-A1)。支出の合計は負の値なのに符号付きで降順に並べていたため、棒グラフには小さい支出から並び、上位 10 件から最大の支出 (家賃など) が落ちていた。
@@ -1567,6 +1682,55 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should draw the largest expense category first and keep it in the top 10 when there are more than 10 categories (scan2-A1)` | 支出を金額の大きさ順に並べ、最大の支出が先頭に来て上位 10 件に残る |
 
 **ファイル**: tests/frontend/pages/dashboard-bar-top10.test.js
+
+---
+
+### pages/dashboard-recalc-confirm.test.js
+
+実際のダッシュボードを起動する回帰テスト。「ヘッダ合計を一括再計算」の確認がブラウザ標準の `confirm()` で、他のウィンドウとデザインが違っていた。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should not recalculate when the app confirmation window is cancelled` | アプリの確認ウィンドウが開き、キャンセルすると再計算しない |
+| `should recalculate when the confirm button of the app window is pressed` | 確認ボタン (`maintenance.recalc_button`) を押すと再計算する |
+
+**ファイル**: tests/frontend/pages/dashboard-recalc-confirm.test.js
+
+---
+
+### confirm-dialog.test.js
+
+`confirm-dialog.js` (ブラウザ標準の `confirm()` に代わるアプリの確認ウィンドウ) のテスト。ダッシュボードの再計算・元に戻す、口座の削除、費目の非表示、予定入出金の確定、入出金の削除の 6 か所で使う。
+
+**テスト数**: 10件
+
+| テスト | 説明 |
+|--------|------|
+| `should open an app window with the message, title and button labels when called` | `.modal` のウィンドウに本文 (改行を保つ)・見出し (`common.confirm`)・ボタン名を出す |
+| `should show markup in the message as plain text when a name contains it` | 本文に HTML (口座名など) が含まれても、要素にせず文字のまま出す |
+| `should resolve true and close when the confirm button is pressed` | 確認ボタンで true を返して閉じる |
+| `should resolve false and close when it is closed with %s` (4 ケース) | キャンセル・×・Esc・ウィンドウの外のクリックでは false を返して閉じる |
+| `should move Tab and Shift+Tab between its buttons and put the focus on Cancel when it opens` | 開いたときはキャンセルにフォーカスし、Tab / Shift+Tab でボタン間を移る |
+| `should use the danger color when the action deletes` | 削除では確認ボタンが赤 (`btn-danger`)、それ以外は `btn-primary` |
+| `should answer an earlier, still open question with false when a new one is asked` | 開いたままの前の確認は、新しい確認が来たら false で終わる |
+
+**ファイル**: tests/frontend/confirm-dialog.test.js
+
+---
+
+### no-native-confirm.test.js
+
+`res/js` のどのスクリプトもブラウザ標準の `confirm()` を呼ばないことを確かめる (コメントは除く)。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should not call the native confirm() when the screen scripts are read` | `confirm(` と、グローバルオブジェクト経由の `window.confirm(` / `self.confirm(` / `globalThis.confirm(` の呼び出しが無い (`obj.confirm(` のような他のオブジェクトのメソッドは対象外) |
+
+**ファイル**: tests/frontend/no-native-confirm.test.js
 
 ---
 
@@ -1993,11 +2157,11 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 | カテゴリ | テスト数 |
 |---------|---------|
-| **画面別テスト** | **80件** |
+| **画面別テスト** | **83件** |
 | pages/index-setup-validation.test.js | 34 |
-| pages/user-management-admin-validation.test.js | 30 |
+| pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **543件** |
+| **機能別テスト** | **579件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -2043,6 +2207,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/product-management-edit-manufacturer-roundtrip.test.js | 1 |
 | pages/recurring-rule-derived-total.test.js | 2 |
 | pages/recurring-rule-cycle-options.test.js | 3 |
+| pages/recurring-rule-cycle-label-i18n.test.js | 2 |
 | pages/recurring-rule-date-order.test.js | 5 |
 | pages/recurring-rule-reset.test.js | 1 |
 | pages/recurring-rule-rounding-recalc.test.js | 2 |
@@ -2082,7 +2247,16 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/aggregation-weekly-stale.test.js | 4 |
 | pages/aggregation-period-stale.test.js | 4 |
 | pages/aggregation-yearly-stale.test.js | 4 |
+| pages/aggregation-monthly-language-change.test.js | 4 |
+| pages/aggregation-daily-language-change.test.js | 4 |
+| pages/aggregation-weekly-language-change.test.js | 4 |
+| pages/aggregation-period-language-change.test.js | 4 |
+| pages/aggregation-yearly-language-change.test.js | 4 |
+| language-menu-late-render.test.js | 1 |
 | pages/dashboard-bar-top10.test.js | 1 |
+| pages/dashboard-recalc-confirm.test.js | 2 |
+| confirm-dialog.test.js | 10 |
+| no-native-confirm.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |
@@ -2104,7 +2278,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **738件** |
+| **総計 (jest)** | **777件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

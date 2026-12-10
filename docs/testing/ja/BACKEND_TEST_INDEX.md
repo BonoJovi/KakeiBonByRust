@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-09 JST  
-**総テスト数**: 486件 (差分反映後。`cargo test --lib` の権威的総数は 754 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 500件 (差分反映後。`cargo test --lib` の権威的総数は 768 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -180,27 +180,31 @@ AES-256-GCM暗号化・復号化のテスト。
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_wal_mode_enabled` | WALモード有効化の確認 | src/db.rs | 941 |
-| `test_transactions_detail_migration` | transactions_detailテーブルのマイグレーション | src/db.rs | 971 |
-| `test_migrate_survives_orphaned_memo_reference` | 旧DBの孤児MEMO_ID参照でも migration が成功 (Fable-5 #11) | src/db.rs | 1434 |
-| `test_migrate_leaves_foreign_keys_on` | migration 後に PRAGMA foreign_keys が ON に復元されている (Fable-5 #11) | src/db.rs | 1539 |
-| `migrate_shops_unique_dedupes_and_repoints_references` | SHOPS の重複行を smallest SHOP_ID に集約、TRANSACTIONS_HEADER + RECURRING_RULES の参照も repoint、unique index 作成、追加 INSERT が拒否されることを end-to-end で確認 (PR15, Fable-5 #20) | src/db.rs | 1666 |
-| `migrate_shops_unique_is_idempotent` | 一度成功した migration の 2 回目実行が no-op で行数を変えない (PR15, Fable-5 #20) | src/db.rs | 1717 |
-| `migrate_shops_unique_scopes_per_user` | user A と user B が同じ SHOP_NAME を持つケースは重複扱いしない (constraint は per-user scope) (PR15, Fable-5 #20) | src/db.rs | 1730 |
-| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | 論理削除された古い店舗 (小さい SHOP_ID) と再作成された有効な同名店舗 (大きい SHOP_ID) が並存するとき、有効な行が survivor に選ばれ、旧 transaction 参照も active row に repoint される (PR15, Devin #118 review) | src/db.rs | 1752 |
-| `pool_connections_all_enforce_foreign_keys` | プールが返すすべての接続で `PRAGMA foreign_keys = ON` が有効。修正前は起動時に 1 回だけ実行された接続のみ FK が有効で、それ以外の借り手が取った接続では SHOPS user-cascade マイグレーションが無効化されていた (#128 CodeRabbit 外側指摘) | src/db.rs | 1806 |
-| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | テーブルを再作成して SHOPS.USER_ID FK に `ON DELETE CASCADE` を追加、SHOP_ID と各列の値はそのまま保持されること (Fable-5 #11) | src/db.rs | 1887 |
-| `migrate_shops_user_id_cascade_is_idempotent` | SHOPS CASCADE マイグレーションの 2 回目は既に CASCADE FK があるため早期に戻る。マイグレーション済み DB では DROP/RENAME は走らない (Fable-5 #11) | src/db.rs | 1975 |
-| `user_delete_cascades_to_shops_after_migration` | CASCADE マイグレーション後、SHOPS 行を持つユーザーの削除が成功し、SHOPS 行も同時に削除される。修正前は `FOREIGN KEY constraint failed` でロールバックしていた (Fable-5 #11) | src/db.rs | 1999 |
-| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | 別のテーブルに以前からある外部キー違反 (ヘッダーが消えた明細など) では SHOPS CASCADE マイグレーションが失敗せず、アプリの起動も止まらない。失敗するのは再作成で増えた違反だけ | src/db.rs | 2058 |
-| `should_report_only_new_violations_when_some_were_already_there` | `PRAGMA foreign_key_check` の前後比較は、再作成の後に増えた違反だけを返し、前後が同じなら何も返さない。同じ違反が後で 2 件になれば、前からあった 1 件分だけを打ち消す | src/db.rs | 2073 |
+| `test_wal_mode_enabled` | WALモード有効化の確認 | src/db.rs | 960 |
+| `test_transactions_detail_migration` | transactions_detailテーブルのマイグレーション | src/db.rs | 990 |
+| `test_migrate_survives_orphaned_memo_reference` | 旧DBの孤児MEMO_ID参照でも migration が成功 (Fable-5 #11) | src/db.rs | 1599 |
+| `test_migrate_leaves_foreign_keys_on` | migration 後に PRAGMA foreign_keys が ON に復元されている (Fable-5 #11) | src/db.rs | 1704 |
+| `migrate_shops_unique_dedupes_and_repoints_references` | SHOPS の重複行を smallest SHOP_ID に集約、TRANSACTIONS_HEADER + RECURRING_RULES の参照も repoint、unique index 作成、追加 INSERT が拒否されることを end-to-end で確認 (PR15, Fable-5 #20) | src/db.rs | 1831 |
+| `migrate_shops_unique_is_idempotent` | 一度成功した migration の 2 回目実行が no-op で行数を変えない (PR15, Fable-5 #20) | src/db.rs | 1882 |
+| `migrate_shops_unique_scopes_per_user` | user A と user B が同じ SHOP_NAME を持つケースは重複扱いしない (constraint は per-user scope) (PR15, Fable-5 #20) | src/db.rs | 1895 |
+| `migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id` | 論理削除された古い店舗 (小さい SHOP_ID) と再作成された有効な同名店舗 (大きい SHOP_ID) が並存するとき、有効な行が survivor に選ばれ、旧 transaction 参照も active row に repoint される (PR15, Devin #118 review) | src/db.rs | 1917 |
+| `pool_connections_all_enforce_foreign_keys` | プールが返すすべての接続で `PRAGMA foreign_keys = ON` が有効。修正前は起動時に 1 回だけ実行された接続のみ FK が有効で、それ以外の借り手が取った接続では SHOPS user-cascade マイグレーションが無効化されていた (#128 CodeRabbit 外側指摘) | src/db.rs | 1971 |
+| `migrate_shops_user_id_cascade_adds_cascade_fk_and_preserves_rows` | テーブルを再作成して SHOPS.USER_ID FK に `ON DELETE CASCADE` を追加、SHOP_ID と各列の値はそのまま保持されること (Fable-5 #11) | src/db.rs | 2052 |
+| `migrate_shops_user_id_cascade_is_idempotent` | SHOPS CASCADE マイグレーションの 2 回目は既に CASCADE FK があるため早期に戻る。マイグレーション済み DB では DROP/RENAME は走らない (Fable-5 #11) | src/db.rs | 2140 |
+| `user_delete_cascades_to_shops_after_migration` | CASCADE マイグレーション後、SHOPS 行を持つユーザーの削除が成功し、SHOPS 行も同時に削除される。修正前は `FOREIGN KEY constraint failed` でロールバックしていた (Fable-5 #11) | src/db.rs | 2164 |
+| `should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference` | 別のテーブルに以前からある外部キー違反 (ヘッダーが消えた明細など) では SHOPS CASCADE マイグレーションが失敗せず、アプリの起動も止まらない。失敗するのは再作成で増えた違反だけ | src/db.rs | 2223 |
+| `should_report_only_new_violations_when_some_were_already_there` | `PRAGMA foreign_key_check` の前後比較は、再作成の後に増えた違反だけを返し、前後が同じなら何も返さない。同じ違反が後で 2 件になれば、前からあった 1 件分だけを打ち消す | src/db.rs | 2238 |
+| `should_update_the_wording_when_the_database_has_an_older_seeded_text` | dbaccess.sql で直した i18n の文言が、古い文言のままの既存 DB にも起動時に反映され、UPDATE_DT も記録される。以前は INSERT OR IGNORE のため古い文言が残っていた (潜在監査 L33) | src/db.rs | 1299 |
+| `should_update_the_wording_when_the_key_is_stored_under_another_resource_id` | 既存の行が同じキー・言語で別の RESOURCE_ID を持っていても、文言は最新になる (潜在監査 L33) | src/db.rs | 1332 |
+| `should_keep_the_other_row_when_only_the_resource_id_is_taken` | 投入する RESOURCE_ID が別のキーの行で使われていても起動は失敗せず、その行はそのまま残る (潜在監査 L33) | src/db.rs | 1356 |
+| `should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read` | dbaccess.sql の RESOURCE_ID と RESOURCE_KEY + LANG_CODE はどれも 1 回だけ投入される。2 行目が黙って捨てられることも、1 行目を上書きすることもない (潜在監査 L33) | src/db.rs | 1416 |
 | `latent_h5_migration_backfills_null_amount_including_tax` | 起動時マイグレーションが NULL の AMOUNT_INCLUDING_TAX を AMOUNT + TAX_AMOUNT で補完 (潜在監査 H5) | src/latent_audit/db.rs | 34 |
 | `latent_m3_startup_removes_orphan_user_categories` | 起動時の掃除で削除済みユーザーの費目を消し、存在するユーザーの費目は残す (潜在監査 M3) | src/latent_audit/db.rs | 106 |
 | `latent_m2_startup_repairs_header_category1_mismatch` | 明細と大分類が食い違うヘッダーを起動時に明細側の大分類へ戻し、口座も対応する側へ移す。明細が混在するヘッダーと整合しているヘッダーは変えない (潜在監査 M2) | src/latent_audit/db.rs | 143 |
 | `latent_m2_accounts_follow_category1_side` | 口座は新しい大分類が使う側へ移る (支出: FROM、収入: TO) (潜在監査 M2) | src/latent_audit/db.rs | 238 |
 | `latent_scan2_r3_2021_holidays_are_correct_and_repaired` | 新しい DB に 2021 年の正しい祝日 (07-22、07-23、08-08、08-09。07-19・08-11・10-11 ではない) が入り、古い版が誤った行を入れた DB も起動時の登録で直る (潜在スキャン scan2-R3) | src/latent_audit/db.rs | 272 |
 
-**合計**: 19件
+**合計**: 23件
 
 ### settings.rs
 
@@ -235,17 +239,17 @@ AES-256-GCM暗号化・復号化のテスト。
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `duplicate_name_carries_lowercased_entity_and_stable_code` | `ApiError::duplicate_name("Shop")` で `code="duplicate_name"`、`entity="shop"` | src/api_error.rs | 304 |
-| `not_found_carries_lowercased_entity_and_stable_code` | `ApiError::not_found("Manufacturer")` で `code="not_found"`、`entity="manufacturer"` | src/api_error.rs | 312 |
-| `duplicate_code_carries_lowercased_entity_and_distinct_code` | `ApiError::duplicate_code("Account")` で `code="duplicate_code"` (`duplicate_name` とは区別) | src/api_error.rs | 319 |
-| `admin_protected_carries_lowercased_entity_and_stable_code` | `ApiError::admin_protected("User")` で `code="admin_protected"` (user-management delete 保護用) | src/api_error.rs | 328 |
-| `manufacturer_not_found_has_its_own_code` | `manufacturer_not_found` は汎用 `not_found` とは区別された専用 code | src/api_error.rs | 352 |
-| `validation_carries_message_through_and_omits_entity` | `ApiError::validation(msg)` で `code="validation"`、message 貫通、entity=None | src/api_error.rs | 359 |
-| `database_from_sqlx_row_not_found` | `sqlx::Error` → `ApiError::database` の `From` 変換 | src/api_error.rs | 367 |
-| `serialises_with_snake_case_code_and_optional_entity` | serialize 出力に snake_case `code` と entity フィールドが含まれる | src/api_error.rs | 375 |
-| `serialises_without_entity_key_when_none` | entity=None のときは JSON 出力から `entity` キー自体を省略 (`skip_serializing_if`) | src/api_error.rs | 384 |
-| `in_use_carries_lowercased_entity_and_stable_code` | `ApiError::in_use("Shop")` → `code="in_use"`, `entity="shop"`（マスタ削除ロックガード） | src/api_error.rs | 336 |
-| `last_general_user_has_its_own_code_and_no_entity` | `UserManagementError::LastGeneralUser` → `code="last_general_user"`、entity なし (潜在スキャン scan2-C5) | src/api_error.rs | 344 |
+| `duplicate_name_carries_lowercased_entity_and_stable_code` | `ApiError::duplicate_name("Shop")` で `code="duplicate_name"`、`entity="shop"` | src/api_error.rs | 315 |
+| `not_found_carries_lowercased_entity_and_stable_code` | `ApiError::not_found("Manufacturer")` で `code="not_found"`、`entity="manufacturer"` | src/api_error.rs | 323 |
+| `duplicate_code_carries_lowercased_entity_and_distinct_code` | `ApiError::duplicate_code("Account")` で `code="duplicate_code"` (`duplicate_name` とは区別) | src/api_error.rs | 330 |
+| `admin_protected_carries_lowercased_entity_and_stable_code` | `ApiError::admin_protected("User")` で `code="admin_protected"` (user-management delete 保護用) | src/api_error.rs | 339 |
+| `manufacturer_not_found_has_its_own_code` | `manufacturer_not_found` は汎用 `not_found` とは区別された専用 code | src/api_error.rs | 363 |
+| `validation_carries_message_through_and_omits_entity` | `ApiError::validation(msg)` で `code="validation"`、message 貫通、entity=None | src/api_error.rs | 370 |
+| `database_from_sqlx_row_not_found` | `sqlx::Error` → `ApiError::database` の `From` 変換 | src/api_error.rs | 378 |
+| `serialises_with_snake_case_code_and_optional_entity` | serialize 出力に snake_case `code` と entity フィールドが含まれる | src/api_error.rs | 386 |
+| `serialises_without_entity_key_when_none` | entity=None のときは JSON 出力から `entity` キー自体を省略 (`skip_serializing_if`) | src/api_error.rs | 395 |
+| `in_use_carries_lowercased_entity_and_stable_code` | `ApiError::in_use("Shop")` → `code="in_use"`, `entity="shop"`（マスタ削除ロックガード） | src/api_error.rs | 347 |
+| `last_general_user_has_its_own_code_and_no_entity` | `UserManagementError::LastGeneralUser` → `code="last_general_user"`、entity なし (潜在スキャン scan2-C5) | src/api_error.rs | 355 |
 
 **合計**: 11件
 
@@ -255,9 +259,9 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2873 |
-| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2882 |
-| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2891 |
+| `test_sql_queries_store_timestamps_in_utc` | `sql_queries.rs` のどの SQL もローカル時刻を書き込まない (以前はメモ・繰り返し予定から作る入出金・テーブルの初期値がローカル時刻だった) | src/sql_queries.rs | 2915 |
+| `test_init_sql_stores_timestamps_in_utc` | `dbaccess.sql` の日時の初期値はローカル時刻ではなく UTC | src/sql_queries.rs | 2924 |
+| `test_recurring_rules_insert_sets_entry_dt_explicitly` | 既存 DB には列の初期値 (ローカル時刻) が残るため、`RECURRING_RULES_INSERT` は `ENTRY_DT` を自分で指定する | src/sql_queries.rs | 2933 |
 
 **合計**: 3件
 
@@ -330,25 +334,32 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_register_general_user` | 一般ユーザー登録テスト | src/services/user_management.rs | 560 |
-| `test_update_general_user` | 一般ユーザー更新テスト | src/services/user_management.rs | 577 |
-| `test_update_general_user_username_only` | ユーザー名のみ更新 | src/services/user_management.rs | 605 |
-| `test_update_general_user_password_only` | `_with_password` 経由でパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 626 |
-| `test_update_general_user_username_and_password` | `_with_password` 経由でユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 659 |
-| `test_update_admin_user` | 管理者ユーザー更新テスト | src/services/user_management.rs | 692 |
-| `test_update_admin_user_username_only` | 管理者のユーザー名のみ更新 | src/services/user_management.rs | 708 |
-| `test_update_admin_user_password_only` | `_with_password` 経由で管理者のパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 726 |
-| `test_update_admin_user_username_and_password` | 管理者のユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 756 |
-| `test_delete_general_user` | 一般ユーザー削除テスト | src/services/user_management.rs | 786 |
-| `test_cannot_delete_admin_user` | 管理者ユーザー削除の防止 | src/services/user_management.rs | 806 |
-| `test_duplicate_username` | 重複ユーザー名のエラー | src/services/user_management.rs | 817 |
-| `test_list_users` | ユーザー一覧取得テスト | src/services/user_management.rs | 831 |
-| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME 長制約は文字数 (byte 数ではない) — MAX_NAME_LEN 分の多バイト文字を受理 (issue #37) | src/services/user_management.rs | 847 |
-| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | 登録時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 858 |
-| `test_update_general_user_with_password_rejects_wrong_old_password` | 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ・ユーザー名とも未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 879 |
-| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | 改名専用分岐でも `OldPasswordIncorrect` に統一 (CodeRabbit on #123) | src/services/user_management.rs | 926 |
-| `test_update_admin_user_with_password_rejects_wrong_old_password` | 管理者版: 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 953 |
-| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | 改名時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 982 |
+| `test_register_general_user` | 一般ユーザー登録テスト | src/services/user_management.rs | 619 |
+| `test_update_general_user` | 一般ユーザー更新テスト | src/services/user_management.rs | 636 |
+| `test_update_general_user_username_only` | ユーザー名のみ更新 | src/services/user_management.rs | 664 |
+| `test_update_general_user_password_only` | `_with_password` 経由でパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 685 |
+| `test_update_general_user_username_and_password` | `_with_password` 経由でユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 718 |
+| `test_update_admin_user` | 管理者ユーザー更新テスト | src/services/user_management.rs | 751 |
+| `test_update_admin_user_username_only` | 管理者のユーザー名のみ更新 | src/services/user_management.rs | 767 |
+| `test_update_admin_user_password_only` | `_with_password` 経由で管理者のパスワードのみ更新 (Fable-5 #1/#5) | src/services/user_management.rs | 785 |
+| `test_update_admin_user_username_and_password` | 管理者のユーザー名とパスワードを 1 tx で更新 (Fable-5 #1/#5) | src/services/user_management.rs | 815 |
+| `test_delete_general_user` | 一般ユーザー削除テスト | src/services/user_management.rs | 845 |
+| `test_cannot_delete_admin_user` | 管理者ユーザー削除の防止 | src/services/user_management.rs | 865 |
+| `test_duplicate_username` | 重複ユーザー名のエラー | src/services/user_management.rs | 876 |
+| `test_list_users` | ユーザー一覧取得テスト | src/services/user_management.rs | 890 |
+| `test_register_general_user_accepts_max_chars_of_multibyte_name` | USERS.NAME 長制約は文字数 (byte 数ではない) — MAX_NAME_LEN 分の多バイト文字を受理 (issue #37) | src/services/user_management.rs | 906 |
+| `test_register_general_user_rejects_over_max_chars_of_multibyte_name` | 登録時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 917 |
+| `test_update_general_user_with_password_rejects_wrong_old_password` | 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ・ユーザー名とも未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 938 |
+| `test_update_general_user_with_password_rename_only_rejects_wrong_old_password` | 改名専用分岐でも `OldPasswordIncorrect` に統一 (CodeRabbit on #123) | src/services/user_management.rs | 985 |
+| `test_update_admin_user_with_password_rejects_wrong_old_password` | 管理者版: 現在パスワード誤り → `OldPasswordIncorrect`。ハッシュ未変更 (Fable-5 #1/#5) | src/services/user_management.rs | 1012 |
+| `test_update_general_user_rejects_over_max_chars_of_multibyte_name` | 改名時に MAX_NAME_LEN+1 の多バイト文字を拒否 (issue #37) | src/services/user_management.rs | 1041 |
+| `should_set_the_new_password_when_an_administrator_resets_a_general_user` | 管理者が一般ユーザーの現在のパスワードなしで新しいパスワードを設定できる。古いパスワードは使えなくなり、UPDATE_DT も記録される (潜在監査 L23) | src/services/user_management.rs | 1085 |
+| `should_rename_and_set_the_password_together_when_a_new_username_is_given` | 再設定と一緒に渡した新しいユーザー名は同じトランザクションで保存される (潜在監査 L23) | src/services/user_management.rs | 1102 |
+| `should_keep_the_old_password_when_the_new_username_is_taken` | 使用中のユーザー名 → `DuplicateUsername`。パスワードも変わらない (潜在監査 L23) | src/services/user_management.rs | 1118 |
+| `should_refuse_when_the_target_is_the_administrator` | 再設定は一般ユーザーだけ。管理者 → `InvalidRole`、パスワードは変わらない (潜在監査 L23) | src/services/user_management.rs | 1134 |
+| `should_refuse_when_the_user_has_encrypted_values` | 有効な暗号化項目に値を持つユーザー → `EncryptedDataPresent`、パスワードは変わらない。その値は古いパスワードでしか復号できないため (潜在監査 L23) | src/services/user_management.rs | 1146 |
+| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | 暗号化項目にあるのが本人の NULL や他のユーザーの値だけなら、再設定は止めない (潜在監査 L23) | src/services/user_management.rs | 1165 |
+| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` は ApiError の `password_reset_encrypted_data` コードになる (潜在監査 L23) | src/services/user_management.rs | 1186 |
 | `latent_m3_delete_user_removes_categories` | 一般ユーザー削除で CATEGORY1/2/3 と *_I18N も削除される (潜在監査 M3) | src/services/latent_audit/user_management.rs | 64 |
 | `latent_m3_reused_user_id_gets_default_categories` | 削除済み USER_ID を再利用した新ユーザーは既定の費目を持ち、旧ユーザーの費目を引き継がない (潜在監査 M3) | src/services/latent_audit/user_management.rs | 94 |
 | `latent_m13_create_rejects_blank_username` | 空 / 空白のみの名前でのユーザー作成を拒否 (潜在監査 M13) | src/services/latent_audit/user_management.rs | 141 |
@@ -356,7 +367,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_scan2_c1_user_management_rejects_surrounding_whitespace` | 一般ユーザーの登録・改名で前後に空白のある名前を拒否 (潜在スキャン scan2-C1) | src/services/latent_audit/user_management.rs | 222 |
 | `latent_scan2_c5_delete_last_general_user_is_refused` | 一般ユーザー 2 人のうち 1 人は削除できる。最後の 1 人の削除は `LastGeneralUser` で拒否され、行は残る (潜在スキャン scan2-C5) | src/services/latent_audit/user_management.rs | 195 |
 
-**合計**: 25件
+**合計**: 32件
 
 ### services/encryption.rs
 
@@ -364,15 +375,15 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_register_encrypted_field` | 暗号化フィールド登録テスト | src/services/encryption.rs | 543 |
-| `test_encrypt_decrypt_field` | フィールドの暗号化・復号化テスト | src/services/encryption.rs | 638 |
-| `test_re_encrypt_user_data` | ユーザーデータの再暗号化テスト | src/services/encryption.rs | 660 |
-| `test_decrypt_with_wrong_password_fails` | 間違ったパスワードでの復号化失敗 | src/services/encryption.rs | 822 |
-| `test_re_encrypt_user_data_preserves_per_row_plaintext` | 複数行の再暗号化で各行の平文が保持される (Fable-5 #14) | src/services/encryption.rs | 725 |
-| `test_encrypt_uses_per_user_salt_not_user_id` | 同じ password/plaintext でもユーザーごとに ciphertext が異なる (Fable-5 #15) | src/services/encryption.rs | 847 |
-| `test_encrypt_decrypt_salt_survives_service_reconstruction` | salt を DB から再取得するため、新しい service インスタンスで round-trip が成立 (Fable-5 #15) | src/services/encryption.rs | 893 |
-| `test_encrypt_errors_when_user_missing` | USERS 行が無い場合は user_id 由来 salt に fallback せずエラー (Fable-5 #15) | src/services/encryption.rs | 912 |
-| `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/encryption.rs | 589 |
+| `test_register_encrypted_field` | 暗号化フィールド登録テスト | src/services/encryption.rs | 575 |
+| `test_encrypt_decrypt_field` | フィールドの暗号化・復号化テスト | src/services/encryption.rs | 670 |
+| `test_re_encrypt_user_data` | ユーザーデータの再暗号化テスト | src/services/encryption.rs | 692 |
+| `test_decrypt_with_wrong_password_fails` | 間違ったパスワードでの復号化失敗 | src/services/encryption.rs | 854 |
+| `test_re_encrypt_user_data_preserves_per_row_plaintext` | 複数行の再暗号化で各行の平文が保持される (Fable-5 #14) | src/services/encryption.rs | 757 |
+| `test_encrypt_uses_per_user_salt_not_user_id` | 同じ password/plaintext でもユーザーごとに ciphertext が異なる (Fable-5 #15) | src/services/encryption.rs | 879 |
+| `test_encrypt_decrypt_salt_survives_service_reconstruction` | salt を DB から再取得するため、新しい service インスタンスで round-trip が成立 (Fable-5 #15) | src/services/encryption.rs | 925 |
+| `test_encrypt_errors_when_user_missing` | USERS 行が無い場合は user_id 由来 salt に fallback せずエラー (Fable-5 #15) | src/services/encryption.rs | 944 |
+| `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/encryption.rs | 621 |
 | `latent_l27_password_change_survives_plaintext_column_registration` | USERS.NAME の登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 47 |
 | `latent_l27_password_change_survives_non_text_column_registration` | INTEGER カラムの登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 68 |
 
@@ -760,18 +771,21 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `should_refuse_when_a_user_renames_themselves_without_a_password` | パスワードなしの名前変更コマンドで自分の名前を変えようとすると断る | src/lib.rs | 2587 |
-| `should_refuse_when_an_administrator_renames_themselves_without_a_password` | 管理者が自分の名前をパスワードなしで変えようとしても断る | src/lib.rs | 2592 |
-| `should_allow_when_an_administrator_renames_another_user` | 管理者は他のユーザーの名前を、そのユーザーのパスワードなしで変えられる | src/lib.rs | 2597 |
-| `should_refuse_when_a_general_user_renames_another_user` | 一般ユーザーは他のユーザーの名前を変えられない | src/lib.rs | 2602 |
-| `normalize_language_accepts_names_and_codes` | 言語名・言語コード（en/English/ja/日本語/Japanese）を受理 | src/lib.rs | 2612 |
-| `normalize_language_rejects_unknown_values` | 未知の言語値を拒否 | src/lib.rs | 2621 |
-| `normalize_font_size_accepts_keywords_and_percentages` | サイズキーワードと50〜200%の指定を受理 | src/lib.rs | 2627 |
-| `normalize_font_size_rejects_out_of_range_and_garbage` | 範囲外の割合と不正文字列を拒否 | src/lib.rs | 2636 |
-| `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 で `services::period::end_of_month` に到達する前に early-Err を返し、バックエンドスレッド crash を防ぐ (PR6, Fable-5 #22) | src/lib.rs | 2650 |
-| `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 の境界は引き続き受理されることを確認 (PR6, Fable-5 #22) | src/lib.rs | 2677 |
+| `should_refuse_when_a_user_renames_themselves_without_a_password` | パスワードなしの名前変更コマンドで自分の名前を変えようとすると断る | src/lib.rs | 2617 |
+| `should_refuse_when_an_administrator_renames_themselves_without_a_password` | 管理者が自分の名前をパスワードなしで変えようとしても断る | src/lib.rs | 2622 |
+| `should_allow_when_an_administrator_renames_another_user` | 管理者は他のユーザーの名前を、そのユーザーのパスワードなしで変えられる | src/lib.rs | 2627 |
+| `should_refuse_when_a_general_user_renames_another_user` | 一般ユーザーは他のユーザーの名前を変えられない | src/lib.rs | 2632 |
+| `normalize_language_accepts_names_and_codes` | 言語名・言語コード（en/English/ja/日本語/Japanese）を受理 | src/lib.rs | 2642 |
+| `normalize_language_rejects_unknown_values` | 未知の言語値を拒否 | src/lib.rs | 2651 |
+| `normalize_font_size_accepts_keywords_and_percentages` | サイズキーワードと50〜200%の指定を受理 | src/lib.rs | 2657 |
+| `normalize_font_size_rejects_out_of_range_and_garbage` | 範囲外の割合と不正文字列を拒否 | src/lib.rs | 2666 |
+| `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 で `services::period::end_of_month` に到達する前に early-Err を返し、バックエンドスレッド crash を防ぐ (PR6, Fable-5 #22) | src/lib.rs | 2680 |
+| `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 の境界は引き続き受理されることを確認 (PR6, Fable-5 #22) | src/lib.rs | 2707 |
+| `should_not_allow_every_inline_script_when_the_csp_is_read` | tauri.conf.json の CSP `script-src` は `'self'` を残し、`'unsafe-inline'` を含まない。インラインの `<script>` (importmap) は Tauri がページ埋め込み時にハッシュを追加する (潜在監査 L32) | src/lib.rs | 2750 |
+| `should_have_no_inline_event_handler_when_the_pages_are_read` | res/*.html のどのページにもインラインのイベントハンドラ属性 (`onclick=` など) がない。`'unsafe-inline'` を外した CSP ではブロックされるため (潜在監査 L32) | src/lib.rs | 2762 |
+| `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | ページの検査は空白・タブ・改行の後の `on<name>=` を (大文字小文字を問わず) 見つけ、"Phone on desk" のような普通の文字は拾わない (潜在監査 L32) | src/lib.rs | 2800 |
 
-**合計**: 10件
+**合計**: 13件
 
 ---
 
@@ -782,18 +796,18 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **463件** |
+| **インラインテスト** | **477件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
-| db.rs | 19 |
+| db.rs | 23 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
 | sql_queries.rs | 3 |
 | services/master_data.rs | 4 |
 | services/like_escape.rs | 7 |
 | services/auth.rs | 25 |
-| services/user_management.rs | 25 |
+| services/user_management.rs | 32 |
 | services/encryption.rs | 11 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
@@ -806,8 +820,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 10 |
-| **総計** | **486件** |
+| lib.rs | 13 |
+| **総計** | **500件** |
 
 ---
 
