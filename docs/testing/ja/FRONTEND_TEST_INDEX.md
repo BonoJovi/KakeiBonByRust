@@ -1728,7 +1728,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 | テスト | 説明 |
 |--------|------|
-| `should not call the native confirm() when the screen scripts are read` | `confirm(` / `window.confirm(` の呼び出しが無い |
+| `should not call the native confirm() when the screen scripts are read` | `confirm(` と、グローバルオブジェクト経由の `window.confirm(` / `self.confirm(` / `globalThis.confirm(` の呼び出しが無い (`obj.confirm(` のような他のオブジェクトのメソッドは対象外) |
 
 **ファイル**: tests/frontend/no-native-confirm.test.js
 

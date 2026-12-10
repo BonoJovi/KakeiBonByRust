@@ -14,12 +14,15 @@ const jsDir = join(dirname(fileURLToPath(import.meta.url)), '../../res/js');
 // Comments may mention confirm(); only code counts.
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
+// A bare confirm(), or confirm() through the global object (window, self, globalThis).
+const NATIVE_CONFIRM = /(^|[^.\w$])confirm\s*\(|(^|[^.\w$])(window|self|globalThis)\.confirm\s*\(/;
+
 test('should not call the native confirm() when the screen scripts are read', () => {
     const found = [];
     for (const file of readdirSync(jsDir).filter((f) => f.endsWith('.js'))) {
         const code = stripComments(readFileSync(join(jsDir, file), 'utf8'));
         code.split('\n').forEach((line, i) => {
-            if (/(^|[^.\w$])confirm\s*\(|window\.confirm\s*\(/.test(line)) found.push(`${file}:${i + 1}`);
+            if (NATIVE_CONFIRM.test(line)) found.push(`${file}:${i + 1}`);
         });
     }
     expect(found).toEqual([]);
