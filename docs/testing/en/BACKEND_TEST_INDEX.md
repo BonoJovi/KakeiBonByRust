@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-09 JST  
-**Total Tests**: 497 (delta-tracked; the full authoritative count from `cargo test --lib` is 765, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 500 (delta-tracked; the full authoritative count from `cargo test --lib` is 768, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -781,8 +781,11 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | `normalize_font_size_rejects_out_of_range_and_garbage` | Reject out-of-range percentages and invalid strings | src/lib.rs | 2666 |
 | `monthly_bounds_with_shift_rejects_out_of_range_month` | month=0/13/100 short-circuits to Err before reaching `services::period::end_of_month` — prevents the backend thread crash (PR6, Fable-5 #22) | src/lib.rs | 2680 |
 | `monthly_bounds_with_shift_accepts_boundary_months` | month=1/12 boundaries still accepted (PR6, Fable-5 #22) | src/lib.rs | 2707 |
+| `should_not_allow_every_inline_script_when_the_csp_is_read` | The CSP `script-src` in tauri.conf.json keeps `'self'` and no longer contains `'unsafe-inline'`; Tauri adds the hash of each inline `<script>` (the importmap) when it embeds the pages (latent-audit L32) | src/lib.rs | 2750 |
+| `should_have_no_inline_event_handler_when_the_pages_are_read` | No page in res/*.html has an inline event handler attribute (`onclick=` etc.), which the CSP would block now that `'unsafe-inline'` is gone (latent-audit L32) | src/lib.rs | 2762 |
+| `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | The page check finds `on<name>=` after a space, a tab or a newline (case-insensitive) and ignores ordinary text such as "Phone on desk" (latent-audit L32) | src/lib.rs | 2800 |
 
-**Total**: 10 tests
+**Total**: 13 tests
 
 ---
 
@@ -793,7 +796,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **474** |
+| **Inline Tests** | **477** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -817,8 +820,8 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 10 |
-| **Total** | **497** |
+| lib.rs | 13 |
+| **Total** | **500** |
 
 ---
 
