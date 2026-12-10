@@ -11,7 +11,10 @@
  * user is sent to create_general_user with the trimmed name. The password
  * fields are required, so the Save button does not submit without one.
  *
- * Editing another user's row hides the password fields and only renames.
+ * Editing another user's row hides the current-password field. A new
+ * password may be typed there for a user who forgot theirs
+ * (reset_general_user_password, latent-audit L23); left blank, the save only
+ * renames.
  * Editing the administrator's own row is tested with the shared checks in
  * ./_user-self-edit-checks.js.
  *
@@ -31,6 +34,9 @@ const ADMIN = { user_id: 1, name: 'admin', role: 0, entry_dt: '2026-01-01 00:00:
 const ALICE = { user_id: 2, name: 'alice', role: 1, entry_dt: '2026-01-02 00:00:00', update_dt: null };
 const SIXTEEN = '1234567890123456';
 
+// What reset_general_user_password answers; a test may swap it.
+let resetResult = () => null;
+
 const { invoke } = mockPageModules(jest, {
     user: { user_id: ADMIN.user_id, name: ADMIN.name, role: ADMIN.role },
     invoke: (cmd) => {
@@ -39,6 +45,8 @@ const { invoke } = mockPageModules(jest, {
                 return [ADMIN, ALICE];
             case 'create_general_user':
                 return 5;
+            case 'reset_general_user_password':
+                return resetResult();
             default:
                 return null;
         }
@@ -139,12 +147,51 @@ describe('editing another user', () => {
         invoke.mockClear();
     }
 
-    test('should hide the password fields when another user\'s row is edited', async () => {
+    test('should show the new password fields without the current password when another user\'s row is edited (L23)', async () => {
         await openEditAlice();
 
-        for (const id of ['old-password-group', 'password-group', 'password-confirm-group']) {
-            expect(field(id).style.display).toBe('none');
+        expect(field('old-password-group').style.display).toBe('none');
+        expect(field('password-group').style.display).toBe('block');
+        expect(field('password-confirm-group').style.display).toBe('block');
+        expect(field('password').required).toBe(false);
+        expect(field('password-confirm').required).toBe(false);
+        expect(field('password-reset-hint').style.display).toBe('block');
+    });
+
+    test('should set the new password and the new name together when a new password is entered (L23)', async () => {
+        await openEditAlice();
+        fill('alice2', SIXTEEN);
+        await submit();
+
+        expect(callsOf(invoke, 'reset_general_user_password')).toEqual([
+            { userId: ALICE.user_id, username: 'alice2', newPassword: SIXTEEN },
+        ]);
+        expect(callsOf(invoke, 'update_general_user_info')).toHaveLength(0);
+    });
+
+    test('should check the new password before sending it when it is too short (L23)', async () => {
+        await openEditAlice();
+        fill('alice', 'short');
+        await submit();
+
+        expect(formMessage()).toContain('error.password_too_short');
+        expect(callsOf(invoke, 'reset_general_user_password')).toHaveLength(0);
+    });
+
+    test('should explain the refusal when the user has encrypted data (L23)', async () => {
+        resetResult = () => Promise.reject({
+            code: 'password_reset_encrypted_data',
+            message: 'The password cannot be reset because the user has encrypted data',
+        });
+        try {
+            await openEditAlice();
+            fill('alice', SIXTEEN);
+            await submit();
+        } finally {
+            resetResult = () => null;
         }
+
+        expect(formMessage()).toContain('user_mgmt.reset_password_encrypted_data');
     });
 
     test('should rename that user when the user name is changed', async () => {

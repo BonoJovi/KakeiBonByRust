@@ -439,3 +439,139 @@ async fn test_update_general_user_rejects_over_max_chars_of_multibyte_name() {
     assert!(msg.contains(&consts::MAX_NAME_LEN.to_string()),
         "error should reference the limit: {}", msg);
 }
+
+// ---------------------------------------------------------------------------
+// Latent-audit L23: an administrator sets a new password for a general user
+// who forgot theirs. The old password is not needed, so encrypted values
+// (keyed by the old password) cannot be re-encrypted: a user with such
+// values is refused.
+// ---------------------------------------------------------------------------
+
+async fn stored_password_hash(pool: &SqlitePool, user_id: i64) -> String {
+    let row = sqlx::query(sql_queries::USER_GET_PASSWORD_BY_ID)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    row.get(0)
+}
+
+/// A table with an encrypted column, registered before any value is in it.
+async fn register_encrypted_test_column(pool: &SqlitePool) {
+    sqlx::query("CREATE TABLE L23_SECRETS (USER_ID INTEGER NOT NULL, SECRET_NOTE TEXT)")
+        .execute(pool)
+        .await
+        .unwrap();
+    crate::services::encryption::EncryptionService::new(pool.clone())
+        .register_encrypted_field("L23_SECRETS", "SECRET_NOTE", None)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn should_set_the_new_password_when_an_administrator_resets_a_general_user() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+
+    service.reset_general_user_password(user_id, "new_password_123456", None).await.unwrap();
+
+    let hash = stored_password_hash(&pool, user_id).await;
+    assert!(verify_password("new_password_123456", &hash).unwrap());
+    assert!(!verify_password("old_password_123456", &hash).unwrap());
+    let user = service.get_user(user_id).await.unwrap();
+    assert_eq!(user.name, "forgetful");
+    assert!(user.update_dt.is_some());
+}
+
+#[tokio::test]
+async fn should_rename_and_set_the_password_together_when_a_new_username_is_given() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+
+    service
+        .reset_general_user_password(user_id, "new_password_123456", Some("renamed"))
+        .await
+        .unwrap();
+
+    assert_eq!(service.get_user(user_id).await.unwrap().name, "renamed");
+    assert!(verify_password("new_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
+}
+
+#[tokio::test]
+async fn should_keep_the_old_password_when_the_new_username_is_taken() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+    service.register_general_user("other", "other_password_1234").await.unwrap();
+
+    let result = service
+        .reset_general_user_password(user_id, "new_password_123456", Some("other"))
+        .await;
+
+    assert!(matches!(result, Err(UserManagementError::DuplicateUsername)), "{result:?}");
+    assert!(verify_password("old_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
+}
+
+#[tokio::test]
+async fn should_refuse_when_the_target_is_the_administrator() {
+    let pool = setup_test_db().await;
+    let admin_id = create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+
+    let result = service.reset_general_user_password(admin_id, "new_password_123456", None).await;
+
+    assert!(matches!(result, Err(UserManagementError::InvalidRole)), "{result:?}");
+    assert!(verify_password("admin_password123456", &stored_password_hash(&pool, admin_id).await).unwrap());
+}
+
+#[tokio::test]
+async fn should_refuse_when_the_user_has_encrypted_values() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+    register_encrypted_test_column(&pool).await;
+    sqlx::query("INSERT INTO L23_SECRETS (USER_ID, SECRET_NOTE) VALUES (?, 'ciphertext')")
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let result = service.reset_general_user_password(user_id, "new_password_123456", None).await;
+
+    assert!(matches!(result, Err(UserManagementError::EncryptedDataPresent)), "{result:?}");
+    assert!(verify_password("old_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
+}
+
+#[tokio::test]
+async fn should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+    let other_id = service.register_general_user("other", "other_password_1234").await.unwrap();
+    register_encrypted_test_column(&pool).await;
+    // A NULL value of this user and a value of another user do not count.
+    sqlx::query("INSERT INTO L23_SECRETS (USER_ID, SECRET_NOTE) VALUES (?, NULL), (?, 'ciphertext')")
+        .bind(user_id)
+        .bind(other_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    service.reset_general_user_password(user_id, "new_password_123456", None).await.unwrap();
+
+    assert!(verify_password("new_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
+}
+
+#[test]
+fn should_map_encrypted_data_present_to_its_own_api_code_when_converted() {
+    let err: ApiError = UserManagementError::EncryptedDataPresent.into();
+    assert_eq!(err.code, ApiError::CODE_PASSWORD_RESET_ENCRYPTED_DATA);
+    assert_eq!(err.code, "password_reset_encrypted_data");
+}
