@@ -12,6 +12,13 @@ This directory contains utility scripts for development, release, and statistics
   2. Release tests (`cargo test --release`)
 - **When to use**: Run before creating a new version tag to catch build issues early
 
+## Development Scripts
+
+### `dev-fcitx.sh`
+- **Purpose**: Runs `cargo tauri dev` with `GTK_IM_MODULE=fcitx`
+- **Usage**: `./scripts/dev-fcitx.sh` (extra arguments go to `cargo tauri dev`)
+- **When to use**: On COSMIC + Fcitx5. Without it, holding Shift and pressing Tab again after leaving a text field reaches the app as a plain Tab (Wayland input-method path). Remove once COSMIC fixes this.
+
 ## Test Scripts
 
 ### `run-all-tests.sh`
