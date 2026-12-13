@@ -1122,7 +1122,7 @@ function handleCategory1Change(event) {
     // Populate category2 dropdown (if exists in modal)
     const category2Select = document.getElementById('category2');
     if (category2Select) {
-        category2Select.innerHTML = '<option value="">Select category</option>';
+        category2Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.select')) + '</option>';
         
         if (category1.children && category1.children.length > 0) {
             category1.children.forEach(cat2 => {
