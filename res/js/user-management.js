@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { escapeHtml } from './escape-html.js';
 import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
@@ -878,10 +879,4 @@ function showMessage(elementId, message, type) {
 function formatDateTime(dateTimeStr) {
     if (!dateTimeStr) return '-';
     return escapeHtml(formatUtcAsLocalDateTime(dateTimeStr));
-}
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }

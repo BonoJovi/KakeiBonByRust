@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { escapeHtml } from './escape-html.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers} from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
@@ -304,12 +305,6 @@ function formatAmount(amount) {
     // (latent-audit L12).
     const formatted = '¥' + Math.abs(amount).toLocaleString();
     return amount < 0 ? `-${formatted}` : formatted;
-}
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 function showMessage(type, message) {

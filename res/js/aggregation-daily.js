@@ -225,9 +225,3 @@ function clearMessage() {
     messageEl.textContent = '';
     messageEl.style.display = 'none';
 }
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
