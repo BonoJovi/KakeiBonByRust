@@ -433,6 +433,17 @@ function createTransactionItem(transaction) {
         badge.setAttribute('data-i18n', 'transaction_mgmt.scheduled_label');
         dateDiv.appendChild(badge);
     }
+    // A cancelled expense and its refund: both are left out of the totals.
+    if (transaction.cancel_role === 'expense' || transaction.cancel_role === 'refund') {
+        const key = transaction.cancel_role === 'expense'
+            ? 'transaction_mgmt.cancelled_label'
+            : 'transaction_mgmt.refund_label';
+        const badge = document.createElement('span');
+        badge.className = transaction.cancel_role === 'expense' ? 'cancelled-badge' : 'refund-badge';
+        badge.textContent = i18n.t(key);
+        badge.setAttribute('data-i18n', key);
+        dateDiv.appendChild(badge);
+    }
     contentWrapper.appendChild(dateDiv);
 
     // Category (only category1)
@@ -533,7 +544,7 @@ function createTransactionItem(transaction) {
     deleteBtn.className = 'btn btn-danger';
     deleteBtn.textContent = i18n.t('common.delete');
     deleteBtn.setAttribute('data-i18n', 'common.delete');
-    deleteBtn.addEventListener('click', () => deleteTransaction(transaction.transaction_id));
+    deleteBtn.addEventListener('click', () => deleteTransaction(transaction.transaction_id, transaction.cancel_role));
     actionsDiv.appendChild(deleteBtn);
     
     item.appendChild(actionsDiv);
@@ -663,9 +674,15 @@ async function confirmScheduledTransaction(transactionId) {
     }
 }
 
-async function deleteTransaction(transactionId) {
-    const confirmMessage = i18n.t('transaction_mgmt.delete_confirm') || 
-        'Are you sure you want to delete this transaction?';
+async function deleteTransaction(transactionId, cancelRole = null) {
+    // Deleting a cancelled expense takes its refund with it; deleting a
+    // refund undoes the cancellation. Say so before either happens.
+    const confirmKey = cancelRole === 'expense'
+        ? 'transaction_mgmt.delete_cancelled_confirm'
+        : cancelRole === 'refund'
+            ? 'transaction_mgmt.delete_refund_confirm'
+            : 'transaction_mgmt.delete_confirm';
+    const confirmMessage = i18n.t(confirmKey);
     
     const confirmed = await confirmDialog({
         message: confirmMessage,
@@ -707,6 +724,13 @@ let disabledShopsById = new Map();
 let disabledAccountsByCode = new Map();
 let transactionModal = null;
 let saveBeforeDetailsModal = null;
+let cancellationModal = null;
+// The header of the transaction being edited, as loaded (cancellation).
+let loadedTransaction = null;
+
+// Fields a cancelled expense and its refund cannot change (the backend
+// refuses them with cancellation_locked).
+const CANCELLATION_LOCKED_FIELDS = ['category1', 'from-account', 'to-account', 'total-amount', 'is-scheduled'];
 
 function initializeTransactionModal() {
     const category1Select = document.getElementById('category1');
@@ -740,6 +764,8 @@ function initializeTransactionModal() {
             // unused one again in loadTransactionData.
             document.getElementById('from-account-group').style.display = '';
             document.getElementById('to-account-group').style.display = '';
+            loadedTransaction = null;
+            applyCancellationState(null);
 
             // Set current date/time (round to hour, minutes=00, seconds=00)
             const now = new Date();
@@ -787,6 +813,7 @@ function initializeTransactionModal() {
         },
         onClose: () => {
             editingTransactionId = null;
+            loadedTransaction = null;
         }
     });
 
@@ -802,6 +829,9 @@ function initializeTransactionModal() {
     // the listener is a no-op until editingTransactionId is set.
     const handleTaxSettingChange = async () => {
         if (!editingTransactionId) return;
+        // A cancelled expense keeps its total (the refund is the whole
+        // amount); only the tax settings themselves change.
+        if (loadedTransaction?.cancel_role) return;
         try {
             const details = await invoke('get_transaction_details', {
                 transactionId: editingTransactionId
@@ -850,6 +880,7 @@ function initializeTransactionModal() {
     }
 
     initializeSaveBeforeDetailsModal();
+    initializeCancellationModal();
 }
 
 function openDetailScreen(transactionId) {
@@ -888,6 +919,131 @@ function initializeSaveBeforeDetailsModal() {
             saveBeforeDetailsModal.close();
         }
     }, true);
+}
+
+// ============================================================================
+// Transaction cancellation (a whole expense + the refund the app creates)
+// ============================================================================
+
+/**
+ * Whether the loaded transaction can be cancelled: an actual expense paid
+ * from an account and not cancelled yet. Mirrors the backend check, which
+ * has the last word.
+ */
+function canRegisterCancellation(transaction) {
+    return Boolean(transaction)
+        && transaction.category1_code === 'EXPENSE'
+        && transaction.is_scheduled !== 1
+        && transaction.from_account_code !== 'NONE'
+        && !transaction.cancel_role;
+}
+
+/**
+ * Show the edit window's cancellation note or button for `transaction`
+ * (null: add mode), and lock the fields a cancelled pair cannot change.
+ */
+function applyCancellationState(transaction) {
+    const section = document.getElementById('cancellation-section');
+    if (!section) return;
+    const status = document.getElementById('cancellation-status');
+    const button = document.getElementById('register-cancellation-btn');
+    const role = transaction?.cancel_role || null;
+
+    if (role === 'expense' || role === 'refund') {
+        const key = role === 'expense'
+            ? 'transaction_mgmt.cancelled_status'
+            : 'transaction_mgmt.refund_status';
+        const date = String(transaction.cancel_partner_date || '').substring(0, 16);
+        status.textContent = i18n.t(key, { date });
+        status.style.display = '';
+    } else {
+        status.textContent = '';
+        status.style.display = 'none';
+    }
+    button.style.display = canRegisterCancellation(transaction) ? '' : 'none';
+    section.style.display = (role || canRegisterCancellation(transaction)) ? '' : 'none';
+
+    for (const id of CANCELLATION_LOCKED_FIELDS) {
+        const field = document.getElementById(id);
+        if (field) field.disabled = Boolean(role);
+    }
+}
+
+/**
+ * The refund date the cancellation dialog starts with: now, to the minute,
+ * but never before the expense (the backend refuses a refund dated before
+ * it). Both are datetime-local strings (YYYY-MM-DDTHH:mm), which compare in
+ * date order.
+ */
+function defaultRefundDateTimeLocal(expenseDate) {
+    const now = new Date();
+    const nowLocal = now.getFullYear() + '-'
+        + String(now.getMonth() + 1).padStart(2, '0') + '-'
+        + String(now.getDate()).padStart(2, '0') + 'T'
+        + String(now.getHours()).padStart(2, '0') + ':'
+        + String(now.getMinutes()).padStart(2, '0');
+    const expenseLocal = String(expenseDate || '').replace(' ', 'T').substring(0, 16);
+    return expenseLocal > nowLocal ? expenseLocal : nowLocal;
+}
+
+function initializeCancellationModal() {
+    if (!document.getElementById('cancellation-modal')) return;
+    cancellationModal = new Modal('cancellation-modal', {
+        formId: 'cancellation-form',
+        closeButtonId: 'close-cancellation-modal',
+        cancelButtonId: 'cancel-cancellation-btn',
+        // Handled below so one Escape closes only this dialog.
+        closeOnEscape: false,
+        onOpen: () => {
+            document.getElementById('cancellation-refund-date').value =
+                defaultRefundDateTimeLocal(loadedTransaction?.transaction_date);
+        },
+        onSave: async (data) => {
+            await registerCancellation(data.transactionId);
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        const dialog = document.getElementById('cancellation-modal');
+        if (e.key === 'Escape' && !dialog.classList.contains('hidden')) {
+            e.stopPropagation();
+            cancellationModal.close();
+        }
+    }, true);
+
+    document.getElementById('register-cancellation-btn')?.addEventListener('click', () => {
+        if (!editingTransactionId) return;
+        // The cancellation is made from the saved expense; unsaved edits in
+        // the window would be lost when it reloads.
+        if (loadedModalFields !== null
+            && JSON.stringify(collectModalFields()) !== loadedModalFields) {
+            showToast(i18n.t('transaction_mgmt.cancel_save_first'), { variant: 'error' });
+            return;
+        }
+        cancellationModal.open('add', { transactionId: editingTransactionId });
+    });
+}
+
+async function registerCancellation(transactionId) {
+    const refundInput = document.getElementById('cancellation-refund-date').value;
+    // datetime-local (YYYY-MM-DDTHH:mm) → the stored form, as the save does.
+    const refundDate = refundInput.replace('T', ' ') + ':00';
+    try {
+        await invoke('cancel_transaction', { transactionId, refundDate });
+    } catch (error) {
+        console.error('Failed to register the cancellation:', error);
+        const code = error && typeof error === 'object' ? error.code : null;
+        if (code === API_ERROR_CODES.CANCELLATION_NOT_ALLOWED) {
+            showToast(i18n.t('transaction_mgmt.cancellation_not_allowed'), { variant: 'error' });
+        } else if (code === API_ERROR_CODES.CANCELLATION_DATE_BEFORE_EXPENSE) {
+            showToast(i18n.t('transaction_mgmt.cancellation_date_before_expense'), { variant: 'error' });
+        } else {
+            showToast(i18n.t('transaction_mgmt.cancel_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        }
+        throw error;
+    }
+    showToast(i18n.t('transaction_mgmt.cancel_success'), { variant: 'success' });
+    transactionModal.close();
+    await loadTransactions();
 }
 
 async function openTransactionModal(transactionId = null) {
@@ -1317,6 +1473,15 @@ async function handleTransactionSubmit(event) {
             throw error;
         }
 
+        // A cancelled expense and its refund keep their amount, category,
+        // accounts and scheduled setting, and the refund stays after the
+        // expense.
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.CANCELLATION_LOCKED) {
+            showToast(i18n.t('transaction_mgmt.cancellation_locked'), { variant: 'error' });
+            throw error;
+        }
+
         // Latent-audit M2 — the category1 of a transaction with details
         // cannot change (their category2/3 belong to it).
         if (error && typeof error === 'object'
@@ -1376,7 +1541,10 @@ async function loadTransactionData(transactionId) {
 
         // Trigger category1 change to update account visibility
         handleCategory1Change({ target: document.getElementById('category1') });
-        
+
+        loadedTransaction = transaction;
+        applyCancellationState(transaction);
+
         // Update detail count
         await updateDetailCount(transactionId);
         

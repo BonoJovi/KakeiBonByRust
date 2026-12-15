@@ -62,6 +62,12 @@ export const API_ERROR_CODES = Object.freeze({
     // Latent-audit L23 — the administrator's password reset was refused
     // because the user has encrypted data.
     PASSWORD_RESET_ENCRYPTED_DATA: 'password_reset_encrypted_data',
+    // Transaction cancellation (a whole expense + its refund): the
+    // transaction cannot be cancelled, the refund date is before the
+    // expense, or an edit would change a cancelled pair.
+    CANCELLATION_NOT_ALLOWED: 'cancellation_not_allowed',
+    CANCELLATION_DATE_BEFORE_EXPENSE: 'cancellation_date_before_expense',
+    CANCELLATION_LOCKED: 'cancellation_locked',
 });
 
 /**

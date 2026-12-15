@@ -84,6 +84,17 @@ impl ApiError {
     // left (the admin would otherwise be sent to user setup on every login).
     pub const CODE_LAST_GENERAL_USER: &'static str = "last_general_user";
     pub const CODE_PASSWORD_RESET_ENCRYPTED_DATA: &'static str = "password_reset_encrypted_data";
+    // Transaction cancellation (an expense cancelled as a whole, paired with
+    // the refund the app creates for it).
+    // Only an actual (not scheduled) expense that is not already in a pair
+    // can be cancelled.
+    pub const CODE_CANCELLATION_NOT_ALLOWED: &'static str = "cancellation_not_allowed";
+    // The refund date is before the expense date.
+    pub const CODE_CANCELLATION_DATE_BEFORE_EXPENSE: &'static str =
+        "cancellation_date_before_expense";
+    // An edit would change the amount, category, account or scheduled flag of
+    // a transaction in a pair, or move its date out of order.
+    pub const CODE_CANCELLATION_LOCKED: &'static str = "cancellation_locked";
 
     // ---- Constructors --------------------------------------------------
 
@@ -256,6 +267,35 @@ impl ApiError {
         Self {
             code: Self::CODE_CATEGORY1_HAS_DETAILS.to_string(),
             message: "Category cannot be changed while the transaction has details".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Cancellation refused: the transaction is not an actual expense, or it
+    /// is already part of a cancelled pair.
+    pub fn cancellation_not_allowed() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_NOT_ALLOWED.to_string(),
+            message: "Only an actual expense that is not cancelled yet can be cancelled".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Cancellation refused: the refund date is before the expense date.
+    pub fn cancellation_date_before_expense() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_DATE_BEFORE_EXPENSE.to_string(),
+            message: "The refund date cannot be before the expense date".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Edit refused: the transaction is part of a cancelled pair, whose
+    /// amount, category, accounts, scheduled flag and date order are fixed.
+    pub fn cancellation_locked() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_LOCKED.to_string(),
+            message: "A cancelled transaction or its refund cannot have its amount, category, account or date order changed".to_string(),
             entity: None,
         }
     }

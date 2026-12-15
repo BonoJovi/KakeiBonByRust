@@ -1430,6 +1430,21 @@ async fn delete_transaction(
     Ok(transaction.delete_transaction(user_id, transaction_id).await?)
 }
 
+/// Cancel an actual expense as a whole: the app creates the refund (an income
+/// of the same total, into the account the expense was paid from, dated
+/// `refund_date` "YYYY-MM-DD HH:MM:SS") and pairs the two, so both drop out
+/// of every aggregation. Returns the refund's transaction id.
+#[tauri::command]
+async fn cancel_transaction(
+    transaction_id: i64,
+    refund_date: String,
+    state: tauri::State<'_, AppState>
+) -> Result<i64, api_error::ApiError> {
+    let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let transaction = state.transaction.lock().await;
+    Ok(transaction.cancel_transaction(user_id, transaction_id, &refund_date).await?)
+}
+
 // ============================================================================
 // Account Management Commands
 // ============================================================================
@@ -1794,7 +1809,9 @@ async fn get_transaction_header(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let (header, memo_text) = transaction.get_transaction_header_with_memo(user_id, transaction_id).await?;
-    
+    // Whether it is in a cancelled pair, for the edit window's note and lock.
+    let info = transaction.get_transaction_header_with_info(user_id, transaction_id).await?;
+
     Ok(serde_json::json!({
         "transaction_id": header.transaction_id,
         "user_id": header.user_id,
@@ -1811,7 +1828,9 @@ async fn get_transaction_header(
         "is_scheduled": header.is_scheduled,
         "entry_dt": header.entry_dt,
         "update_dt": header.update_dt,
-        "memo": memo_text
+        "memo": memo_text,
+        "cancel_role": info.cancel_role,
+        "cancel_partner_date": info.cancel_partner_date
     }))
 }
 
@@ -2475,6 +2494,7 @@ pub fn run() {
             disable_category3,
             get_transactions,
             delete_transaction,
+            cancel_transaction,
             get_account_templates,
             get_accounts,
             get_account_balances_as_of,

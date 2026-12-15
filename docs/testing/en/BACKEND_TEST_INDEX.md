@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-15 JST  
-**Total Tests**: 503 (delta-tracked; the full authoritative count from `cargo test --lib` is 771, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 522 (delta-tracked; the full authoritative count from `cargo test --lib` is 790, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -641,11 +641,27 @@ Transaction management service tests.
 | `latent_l8_update_header_rejects_malformed_datetime` | Updating a header with a malformed / impossible datetime is rejected (latent-audit L8) | src/services/latent_audit/transaction.rs | 853 |
 | `latent_l3_failed_detail_update_rolls_back_memo_change` | A detail update that fails rolls back its memo change too (memo handling runs in the same transaction) (latent-audit L3) | src/services/latent_audit/transaction.rs | 747 |
 | `latent_l3_in_place_memo_update_is_trimmed` | An in-place memo update stores the trimmed text, matching memo dedup (latent-audit L3) | src/services/latent_audit/transaction.rs | 775 |
+| `should_create_a_whole_refund_into_the_paying_account_when_an_expense_is_cancelled` | Cancelling an expense creates an INCOME refund of the same total into the paying account and links the pair | src/services/unit_tests/transaction_cancellation.rs | 63 |
+| `should_mark_both_rows_with_their_role_when_the_list_and_the_edit_window_read_a_pair` | The list and the edit window read `cancel_role` (expense / refund) and the partner date | src/services/unit_tests/transaction_cancellation.rs | 81 |
+| `should_refuse_to_cancel_when_the_transaction_is_not_an_expense` | An income cannot be cancelled (`CancellationNotAllowed`) | src/services/unit_tests/transaction_cancellation.rs | 111 |
+| `should_refuse_to_cancel_when_the_expense_is_scheduled` | A scheduled expense cannot be cancelled | src/services/unit_tests/transaction_cancellation.rs | 126 |
+| `should_refuse_to_cancel_again_when_the_expense_or_its_refund_is_already_in_a_pair` | Neither the cancelled expense nor its refund can be cancelled again | src/services/unit_tests/transaction_cancellation.rs | 138 |
+| `should_refuse_to_cancel_when_the_refund_date_is_before_the_expense` | A refund date before the expense is refused; the same moment is allowed | src/services/unit_tests/transaction_cancellation.rs | 152 |
+| `should_refuse_to_cancel_when_the_refund_date_is_malformed` | A malformed refund date is a validation error and links nothing | src/services/unit_tests/transaction_cancellation.rs | 164 |
+| `should_not_cancel_when_the_expense_belongs_to_another_user` | Another user's expense is not found | src/services/unit_tests/transaction_cancellation.rs | 175 |
+| `should_refuse_to_change_the_amount_category_or_account_when_the_transaction_is_in_a_pair` | Amount, accounts, scheduled flag and category1 of a pair are locked (`CancellationLocked`) | src/services/unit_tests/transaction_cancellation.rs | 190 |
+| `should_allow_a_memo_or_a_date_that_keeps_the_order_when_the_transaction_is_in_a_pair` | Memo and dates that keep the refund after the expense can still be edited | src/services/unit_tests/transaction_cancellation.rs | 219 |
+| `should_refuse_a_date_that_puts_the_refund_before_the_expense_when_either_is_edited` | Editing either date so the refund precedes the expense is refused | src/services/unit_tests/transaction_cancellation.rs | 238 |
+| `should_refuse_a_new_total_from_the_details_prompt_when_the_transaction_is_in_a_pair` | The header-total overwrite from the details prompt is refused for a pair | src/services/unit_tests/transaction_cancellation.rs | 258 |
+| `should_offer_no_recommended_total_when_the_expense_is_in_a_pair` | `compute_recommended_total` returns None for a pair, so no overwrite is offered | src/services/unit_tests/transaction_cancellation.rs | 271 |
+| `should_undo_the_cancellation_and_keep_the_expense_when_the_refund_is_deleted` | Deleting the refund undoes the cancellation; the expense stays and is editable again | src/services/unit_tests/transaction_cancellation.rs | 295 |
+| `should_delete_the_refund_too_when_the_cancelled_expense_is_deleted` | Deleting a cancelled expense deletes its refund too | src/services/unit_tests/transaction_cancellation.rs | 314 |
+| `should_leave_both_totals_when_the_bulk_recalc_reaches_a_cancelled_pair` | The bulk recalc skips both rows of a pair | src/services/unit_tests/transaction_cancellation.rs | 332 |
 | `should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details` | The list returns the first detail's item name (DETAIL_ID order) and the detail count | src/services/unit_tests/transaction_list_summary.rs | 26 |
 | `should_return_no_item_name_and_zero_when_a_transaction_has_no_details` | A transaction without details has no item name and a count of 0 | src/services/unit_tests/transaction_list_summary.rs | 44 |
 | `should_not_take_another_header_detail_when_two_transactions_have_details` | Each row takes the item name of its own details | src/services/unit_tests/transaction_list_summary.rs | 59 |
 
-**Total**: 71 tests
+**Total**: 87 tests
 
 ### services/aggregation.rs
 
@@ -680,8 +696,11 @@ Aggregation service tests.
 | `latent_scan2_a6_category2_missing_code_keeps_category1_in_key` | Category2 details with no CATEGORY2_CODE keep their category1 in the group key (`EXPENSE/`, `INCOME/`), so expense and income are not netted into one group (latent-audit scan2-A6) | src/services/latent_audit/aggregation.rs | 598 |
 | `latent_scan2_a6_category3_missing_code_keeps_category1_in_key` | Same on the Category3 axis: a missing CATEGORY2/3 code keeps the key's category1 prefix (latent-audit scan2-A6) | src/services/latent_audit/aggregation.rs | 615 |
 | `latent_scan2_a5_weekly_by_date_edge_dates_return_err_not_panic` | `weekly_aggregation_by_date` returns `Err` instead of panicking when the week runs past chrono's date range (`NaiveDate::MAX` with a Monday start, `NaiveDate::MIN` with a Sunday start; reachable by direct invoke with a signed year such as `+262142-12-31`) (latent-audit scan2-A5) | src/services/latent_audit/aggregation.rs | 634 |
+| `should_drop_the_cancelled_expense_from_its_category_with_count_and_amount_together_when_a_pair_exists` | A cancelled expense leaves its Category2 group with count and amount together (avg = total / count), even when refunded in a later month | src/services/unit_tests/aggregation.rs | 1430 |
+| `should_leave_out_both_the_expense_and_its_refund_when_header_groups_are_summed` | Header-shape groups sum neither the cancelled expense nor its refund | src/services/unit_tests/aggregation.rs | 1451 |
+| `should_keep_the_account_total_and_drop_the_pair_from_the_count_when_grouped_by_account` | Account grouping drops the pair from the count; the paying account's total is unchanged (the pair nets to 0) | src/services/unit_tests/aggregation.rs | 1466 |
 
-**Total**: 27 tests
+**Total**: 30 tests
 
 ### services/period.rs
 
@@ -799,7 +818,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **480** |
+| **Inline Tests** | **499** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -817,14 +836,14 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 71 |
-| services/aggregation.rs | 27 |
+| services/transaction.rs | 87 |
+| services/aggregation.rs | 30 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **Total** | **503** |
+| **Total** | **522** |
 
 ---
 
