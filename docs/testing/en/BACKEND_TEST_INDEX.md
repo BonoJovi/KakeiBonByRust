@@ -2,8 +2,8 @@
 
 This document provides a complete index of all backend tests implemented in Rust.
 
-**Last Updated**: 2026-12-15 JST  
-**Total Tests**: 522 (delta-tracked; the full authoritative count from `cargo test --lib` is 790, and a follow-up pass will backfill the remaining pre-existing gap)
+**Last Updated**: 2026-12-16 JST  
+**Total Tests**: 523 (delta-tracked; the full authoritative count from `cargo test --lib` is 791, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -806,8 +806,9 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | `should_not_allow_every_inline_script_when_the_csp_is_read` | The CSP `script-src` in tauri.conf.json keeps `'self'` and no longer contains `'unsafe-inline'`; Tauri adds the hash of each inline `<script>` (the importmap) when it embeds the pages (latent-audit L32) | src/lib.rs | 2750 |
 | `should_have_no_inline_event_handler_when_the_pages_are_read` | No page in res/*.html has an inline event handler attribute (`onclick=` etc.), which the CSP would block now that `'unsafe-inline'` is gone (latent-audit L32) | src/lib.rs | 2762 |
 | `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | The page check finds `on<name>=` after a space, a tab or a newline (case-insensitive) and ignores ordinary text such as "Phone on desk" (latent-audit L32) | src/lib.rs | 2800 |
+| `should_grant_no_core_permission_when_the_main_window_capability_is_read` | capabilities/default.json grants the main window no core permissions (no `core:default`), so injected script cannot call the window / tray / image / menu / path / event APIs (Devin security review #1) | src/lib.rs | 2842 |
 
-**Total**: 13 tests
+**Total**: 14 tests
 
 ---
 
@@ -818,7 +819,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **499** |
+| **Inline Tests** | **500** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -842,8 +843,8 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 13 |
-| **Total** | **522** |
+| lib.rs | 14 |
+| **Total** | **523** |
 
 ---
 
