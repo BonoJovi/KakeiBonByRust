@@ -70,10 +70,25 @@ describe('native validation bubbles in the UI language', () => {
         expect(input.validationMessage).toBe('[validation.required]');
     });
 
-    test('should give the number message when the input cannot be read as a number', () => {
-        // jsdom never reports badInput, so check the choice on a stand-in.
-        const el = { validity: { badInput: true, valueMissing: true } };
+    // jsdom never reports badInput, so the choice is checked on stand-ins.
+    test('should give the number message when a number field cannot be read as a number', () => {
+        const el = { type: 'number', validity: { badInput: true, valueMissing: true } };
         expect(customValidityMessage(el, t)).toBe('[validation.number]');
+    });
+
+    test('should give the date message, not the number one, when a date is only partly filled in', () => {
+        const el = { type: 'date', validity: { badInput: true, valueMissing: true } };
+        expect(customValidityMessage(el, t)).toBe('[validation.date_incomplete]');
+    });
+
+    test('should give the date-time message when a date-time is only partly filled in', () => {
+        const el = { type: 'datetime-local', validity: { badInput: true, valueMissing: true } };
+        expect(customValidityMessage(el, t)).toBe('[validation.datetime_incomplete]');
+    });
+
+    test('should leave the WebView message when another field type has bad input', () => {
+        const el = { type: 'time', validity: { badInput: true } };
+        expect(customValidityMessage(el, t)).toBe('');
     });
 
     test('should clear the message when the value changes so the next submit checks again', () => {

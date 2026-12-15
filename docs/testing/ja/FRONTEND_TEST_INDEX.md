@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-15 JST  
-**総テスト数**: 787件 (jest suite 121 ファイル、`npm test` 実測)
+**総テスト数**: 790件 (jest suite 121 ファイル、`npm test` 実測)
 
 ---
 
@@ -232,7 +232,7 @@
 
 入力チェックの吹き出しを UI の言語で出す (`res/js/custom-validity.js`)。保存時はブラウザ標準のチェック (required / min / max / step) が先に走り、WebKitGTK の英語の吹き出しが出る。日本語化していたのは「必須」だけで、入出金ウィンドウの合計金額にマイナス値を入れると英語の吹き出しが出ていた。明細・繰り返し予定・起算日・費目の表示順など、ほかの数値欄も同じだった。
 
-**テスト数**: 8件
+**テスト数**: 11件
 
 | テスト | 説明 |
 |--------|------|
@@ -240,7 +240,10 @@
 | `should give the max message with the max value when a number is above max` | `max` 超過は `validation.max_value` (max の値を埋め込む) |
 | `should give the whole-number message when a fraction is typed` | 小数 (step 不一致) は `validation.integer` |
 | `should give the required message when a required field is empty` | 必須欄が空なら従来どおり `validation.required` |
-| `should give the number message when the input cannot be read as a number` | 数値として読めない値 (badInput) は `validation.number` |
+| `should give the number message when a number field cannot be read as a number` | 数値欄で数値として読めない値 (badInput) は `validation.number` |
+| `should give the date message, not the number one, when a date is only partly filled in` | 日付欄の一部だけ入力 (badInput) は数値用ではなく `validation.date_incomplete` (Devin #267 レビュー対応) |
+| `should give the date-time message when a date-time is only partly filled in` | 日時欄の一部だけ入力は `validation.datetime_incomplete` |
+| `should leave the WebView message when another field type has bad input` | それ以外の型の badInput は差し替えず WebView 標準の文言のまま |
 | `should clear the message when the value changes so the next submit checks again` | 値を変えるとメッセージを消し、次の保存で改めて判定する |
 | `should replace the message from an earlier submit when the value is checked again` | コードで値が変わった場合も、次の判定で前回のメッセージを置き換える |
 | `should give the min message for a negative total amount when the transaction form is submitted` | 実際の入出金フォームで合計金額 -5 は `min=0` のメッセージになる |
@@ -2213,10 +2216,10 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **589件** |
+| **機能別テスト** | **592件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
-| custom-validity.test.js | 8 |
+| custom-validity.test.js | 11 |
 | tax-calc.test.js | 12 |
 | pages/transaction-detail-draft-storage.test.js | 6 |
 | pages/transaction-detail-product-link.test.js | 9 |
@@ -2333,7 +2336,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **787件** |
+| **総計 (jest)** | **790件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

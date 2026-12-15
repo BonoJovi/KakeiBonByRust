@@ -25,8 +25,15 @@ import i18n from './i18n.js';
 export function customValidityMessage(el, t) {
     const v = el.validity;
     if (!v) return '';
-    // badInput first: an unreadable number also reads as an empty value.
-    if (v.badInput) return t('validation.number');
+    // badInput first: an unreadable value also reads as an empty value.
+    // A date or date-time field with only some parts filled in is badInput
+    // too, so the message follows the field type.
+    if (v.badInput) {
+        if (el.type === 'number') return t('validation.number');
+        if (el.type === 'date') return t('validation.date_incomplete');
+        if (el.type === 'datetime-local') return t('validation.datetime_incomplete');
+        return '';
+    }
     if (v.valueMissing) return t('validation.required');
     if (v.rangeUnderflow) return t('validation.min_value', { min: el.min });
     if (v.rangeOverflow) return t('validation.max_value', { max: el.max });

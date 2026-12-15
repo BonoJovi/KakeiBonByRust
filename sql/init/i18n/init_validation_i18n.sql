@@ -23,4 +23,8 @@ VALUES
 (2519, 'validation.max_value', 'en', 'Please enter a value of {max} or less.', 'validation', 'Number field: value above the max attribute (native rangeOverflow)', datetime('now')),
 (2520, 'validation.max_value', 'ja', '{max} 以下の値を入力してください。', 'validation', '数値欄の値が max 超過（ブラウザ標準の rangeOverflow）', datetime('now')),
 (2521, 'validation.integer', 'en', 'Please enter a whole number.', 'validation', 'Number field: value is not a whole number (native stepMismatch)', datetime('now')),
-(2522, 'validation.integer', 'ja', '整数で入力してください。', 'validation', '数値欄の値が整数でない（ブラウザ標準の stepMismatch）', datetime('now'));
+(2522, 'validation.integer', 'ja', '整数で入力してください。', 'validation', '数値欄の値が整数でない（ブラウザ標準の stepMismatch）', datetime('now')),
+(2523, 'validation.date_incomplete', 'en', 'Please enter the full date.', 'validation', 'Date field: only some parts of the date are filled in (native badInput)', datetime('now')),
+(2524, 'validation.date_incomplete', 'ja', '日付をすべて入力してください。', 'validation', '日付欄の一部だけが入力されている（ブラウザ標準の badInput）', datetime('now')),
+(2525, 'validation.datetime_incomplete', 'en', 'Please enter the full date and time.', 'validation', 'Date-time field: only some parts are filled in (native badInput)', datetime('now')),
+(2526, 'validation.datetime_incomplete', 'ja', '日付と時刻をすべて入力してください。', 'validation', '日時欄の一部だけが入力されている（ブラウザ標準の badInput）', datetime('now'));
