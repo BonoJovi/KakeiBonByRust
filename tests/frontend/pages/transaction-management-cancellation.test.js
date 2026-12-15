@@ -69,7 +69,11 @@ const { invoke, showToast } = mockPageModules(jest, {
             case 'get_transaction_header':
                 return HEADERS[args.transactionId];
             case 'get_transaction_details':
-                return [];
+                // The cancelled expense has a detail whose recomputed total
+                // (105 + 10% tax = 115 / 116) differs from its locked 3000.
+                return args.transactionId === 2
+                    ? [{ amount: 105, tax_rate: 10, tax_amount: 10, amount_including_tax: null }]
+                    : [];
             case 'cancel_transaction':
                 return cancelResult();
             default:
@@ -194,6 +198,43 @@ describe('transaction management screen — cancellation of a whole expense', ()
         }
         expect(document.getElementById('transaction-memo').disabled).toBe(false);
         expect(document.getElementById('transaction-date').disabled).toBe(false);
+    });
+
+    test('should keep the locked total when the tax settings of a cancelled expense are changed', async () => {
+        await openEdit(2);
+        const rounding = document.getElementById('tax-rounding');
+        rounding.value = '2';
+        rounding.dispatchEvent(new Event('change'));
+        await flush(10);
+
+        expect(document.getElementById('total-amount').value).toBe('3000');
+        expect(rounding.disabled).toBe(false);
+    });
+
+    test('should start the refund date at the current minute when the expense is in the past', async () => {
+        await openEdit(1);
+        document.getElementById('register-cancellation-btn').click();
+        await flush(5);
+
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const expected = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+            + `T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        expect(document.getElementById('cancellation-refund-date').value).toBe(expected);
+    });
+
+    test('should start the refund date at the expense when the expense is later than now', async () => {
+        const saved = PLAIN.transaction_date;
+        PLAIN.transaction_date = '2099-01-01 10:25:00';
+        try {
+            await openEdit(1);
+            document.getElementById('register-cancellation-btn').click();
+            await flush(5);
+
+            expect(document.getElementById('cancellation-refund-date').value).toBe('2099-01-01T10:25');
+        } finally {
+            PLAIN.transaction_date = saved;
+        }
     });
 
     test('should unlock the fields again when an ordinary transaction is edited after a refund', async () => {

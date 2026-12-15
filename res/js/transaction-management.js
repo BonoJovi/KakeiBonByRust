@@ -810,6 +810,9 @@ function initializeTransactionModal() {
     // the listener is a no-op until editingTransactionId is set.
     const handleTaxSettingChange = async () => {
         if (!editingTransactionId) return;
+        // A cancelled expense keeps its total (the refund is the whole
+        // amount); only the tax settings themselves change.
+        if (loadedTransaction?.cancel_role) return;
         try {
             const details = await invoke('get_transaction_details', {
                 transactionId: editingTransactionId
@@ -947,14 +950,21 @@ function applyCancellationState(transaction) {
     }
 }
 
-// The datetime-local value for now, rounded down to the hour (the add
-// mode's default date).
-function currentHourDateTimeLocal() {
+/**
+ * The refund date the cancellation dialog starts with: now, to the minute,
+ * but never before the expense (the backend refuses a refund dated before
+ * it). Both are datetime-local strings (YYYY-MM-DDTHH:mm), which compare in
+ * date order.
+ */
+function defaultRefundDateTimeLocal(expenseDate) {
     const now = new Date();
-    return now.getFullYear() + '-'
+    const nowLocal = now.getFullYear() + '-'
         + String(now.getMonth() + 1).padStart(2, '0') + '-'
         + String(now.getDate()).padStart(2, '0') + 'T'
-        + String(now.getHours()).padStart(2, '0') + ':00';
+        + String(now.getHours()).padStart(2, '0') + ':'
+        + String(now.getMinutes()).padStart(2, '0');
+    const expenseLocal = String(expenseDate || '').replace(' ', 'T').substring(0, 16);
+    return expenseLocal > nowLocal ? expenseLocal : nowLocal;
 }
 
 function initializeCancellationModal() {
@@ -966,7 +976,8 @@ function initializeCancellationModal() {
         // Handled below so one Escape closes only this dialog.
         closeOnEscape: false,
         onOpen: () => {
-            document.getElementById('cancellation-refund-date').value = currentHourDateTimeLocal();
+            document.getElementById('cancellation-refund-date').value =
+                defaultRefundDateTimeLocal(loadedTransaction?.transaction_date);
         },
         onSave: async (data) => {
             await registerCancellation(data.transactionId);
