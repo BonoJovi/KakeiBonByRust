@@ -712,3 +712,31 @@ body {
 .modal-actions button {
     min-width: 100px;
 }
+
+/* Transaction cancellation: list badges and the edit window's note. */
+.cancelled-badge,
+.refund-badge {
+    display: inline-block;
+    color: #FFFFFF;
+    font-size: 0.75em;
+    font-weight: bold;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 8px;
+}
+
+.cancelled-badge {
+    background-color: #6c757d;
+}
+
+.refund-badge {
+    background-color: #0b6e4f;
+}
+
+.cancellation-status {
+    margin: 0 0 8px 0;
+    padding: 8px 10px;
+    border-left: 4px solid #6c757d;
+    background-color: #f1f3f5;
+    color: #212529;
+}

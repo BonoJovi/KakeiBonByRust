@@ -271,6 +271,14 @@
                             <span id="detail-count-info">0 <span data-i18n="transaction_mgmt.detail_items">items</span></span>
                         </div>
 
+                        <!-- Cancellation of the whole expense (edit mode only).
+                             The note says the transaction is in a cancelled
+                             pair; the button registers a cancellation. -->
+                        <div class="form-group cancellation-section" id="cancellation-section" style="display: none;">
+                            <p id="cancellation-status" class="cancellation-status" style="display: none;"></p>
+                            <button type="button" class="btn btn-secondary" id="register-cancellation-btn" style="display: none;" data-i18n="transaction_mgmt.cancel_register_btn">Register Cancellation</button>
+                        </div>
+
                         <div class="modal-actions">
                             <button type="button" class="btn btn-secondary" id="cancel-transaction-btn" data-i18n="common.cancel">Cancel</button>
                             <button type="submit" class="btn btn-primary" data-i18n="common.save">Save</button>
@@ -293,6 +301,28 @@
                     <button type="button" class="btn btn-secondary" id="cancel-save-before-details" data-i18n="common.cancel">Cancel</button>
                     <button type="button" class="btn btn-primary" id="confirm-save-before-details" data-i18n="common.save">Save</button>
                 </div>
+            </div>
+        </div>
+
+        <!-- Register the cancellation of the expense being edited. Placed
+             after the transaction modal so it shows on top of it. -->
+        <div id="cancellation-modal" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 data-i18n="transaction_mgmt.cancel_dialog_title">Cancel This Transaction</h2>
+                    <button class="close-btn" id="close-cancellation-modal">&times;</button>
+                </div>
+                <form id="cancellation-form">
+                    <p data-i18n="transaction_mgmt.cancel_dialog_desc">This cancels the whole expense and registers a refund of the same amount into the account it was paid from.</p>
+                    <div class="form-group">
+                        <label for="cancellation-refund-date" data-i18n="transaction_mgmt.cancel_refund_date">Refund Date:</label>
+                        <input type="datetime-local" id="cancellation-refund-date" required />
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-secondary" id="cancel-cancellation-btn" data-i18n="transaction_mgmt.cancel_dialog_close">Close</button>
+                        <button type="submit" class="btn btn-primary" id="confirm-cancellation-btn" data-i18n="transaction_mgmt.cancel_confirm_btn">Register</button>
+                    </div>
+                </form>
             </div>
         </div>
 

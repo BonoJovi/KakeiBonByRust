@@ -27,6 +27,7 @@ async fn init_schema(pool: &SqlitePool) {
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_CASH,
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_BANK,
         sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE,
+        sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_CATEGORY2,
@@ -922,3 +923,8 @@ async fn latent_m1_invalid_is_scheduled_is_rejected() {
     let header = service.get_transaction_header(USER, txn_id).await.unwrap();
     assert_eq!(header.is_scheduled, 0, "a rejected update must not change the flag");
 }
+
+// Transaction cancellation (whole expense + its refund) tests share this
+// module's schema and HOME sandbox helpers.
+#[path = "../unit_tests/transaction_cancellation.rs"]
+mod cancellation;

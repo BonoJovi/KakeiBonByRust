@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-15 JST  
-**総テスト数**: 790件 (jest suite 121 ファイル、`npm test` 実測)
+**総テスト数**: 799件 (jest suite 122 ファイル、`npm test` 実測)
 
 ---
 
@@ -86,6 +86,7 @@
   - [pages/account-management-code-max-length.test.js](#pagesaccount-management-code-max-lengthtestjs)
   - [pages/transaction-management-disabled-account.test.js](#pagestransaction-management-disabled-accounttestjs)
   - [pages/transaction-management-category1-has-details.test.js](#pagestransaction-management-category1-has-detailstestjs)
+  - [pages/transaction-management-cancellation.test.js](#pagestransaction-management-cancellationtestjs)
   - [modal-open-awaits-onopen.test.js](#modal-open-awaits-onopentestjs)
   - [pages/transaction-management-restore-draft.test.js](#pagestransaction-management-restore-drafttestjs)
   - [pages/transaction-management-shop-roundtrip-draft.test.js](#pagestransaction-management-shop-roundtrip-drafttestjs)
@@ -1408,6 +1409,28 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/transaction-management-cancellation.test.js
+
+取引全体のキャンセル（支出 + アプリが作る返金）の画面テスト。通常の支出・キャンセル済みの支出・その返金の3件で実際の入出金画面を起動する。
+
+**テスト数**: 9件
+
+| テスト | 説明 |
+|--------|------|
+| `should mark the cancelled expense and its refund when the list shows a cancelled pair` | 一覧でキャンセル済みの支出に「キャンセル済」、返金に「キャンセル返金」の印を付ける |
+| `should offer the cancellation and keep the fields editable when an actual expense is edited` | 実際の支出の編集ではキャンセル登録ボタンを出し、項目は編集可のまま |
+| `should register the cancellation with the refund date and close the windows when the dialog is submitted` | ダイアログの返金日時で `cancel_transaction` を呼び（`YYYY-MM-DD HH:MM:00`）、成功トーストを出して両ウィンドウを閉じる |
+| `should explain the refusal and keep the dialog open when the refund date is before the expense` | `cancellation_date_before_expense` を i18n トーストで説明し、ダイアログを開いたままにする |
+| `should ask to save first and not open the dialog when the edit window has unsaved changes` | 未保存の変更があるときは保存を促し、ダイアログを開かない |
+| `should explain the pair and lock its amount, category and accounts when a cancelled expense is edited` | キャンセル済みの支出の編集で説明を出し、金額・種別・口座・予定を無効化（メモ・日時は編集可） |
+| `should unlock the fields again when an ordinary transaction is edited after a refund` | 返金の編集のあと通常の取引を開くと、ロックが外れ説明も消える |
+| `should say the refund goes too when a cancelled expense is deleted` | キャンセル済みの支出の削除確認で、返金も削除されると伝える |
+| `should say the cancellation is undone when a refund is deleted` | 返金の削除確認で、キャンセルが取り消されると伝え、削除を実行する |
+
+**ファイル**: tests/frontend/pages/transaction-management-cancellation.test.js
+
+---
+
 ### modal-open-awaits-onopen.test.js
 
 共有 `Modal` クラスの `open()` の回帰テスト (潜在監査 L6)。`onOpen` の完了を待たずに戻っていたため、入出金画面の下書き復元が後から走る初期化で上書きされていた。
@@ -2216,7 +2239,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **592件** |
+| **機能別テスト** | **601件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | custom-validity.test.js | 11 |
@@ -2289,6 +2312,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/account-management-code-max-length.test.js | 4 |
 | pages/transaction-management-disabled-account.test.js | 2 |
 | pages/transaction-management-category1-has-details.test.js | 1 |
+| pages/transaction-management-cancellation.test.js | 9 |
 | modal-open-awaits-onopen.test.js | 2 |
 | pages/transaction-management-restore-draft.test.js | 1 |
 | pages/transaction-management-shop-roundtrip-draft.test.js | 3 |
@@ -2336,7 +2360,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **790件** |
+| **総計 (jest)** | **799件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

@@ -2,8 +2,8 @@
 
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-09 JST  
-**総テスト数**: 500件 (差分反映後。`cargo test --lib` の権威的総数は 768 で、既存の未反映分は別 PR でバックフィル予定)
+**最終更新**: 2026-12-15 JST  
+**総テスト数**: 519件 (差分反映後。`cargo test --lib` の権威的総数は 787 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -641,8 +641,24 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_l8_update_header_rejects_malformed_datetime` | 不正・実在しない日時でのヘッダー更新を拒否 (潜在監査 L8) | src/services/latent_audit/transaction.rs | 853 |
 | `latent_l3_failed_detail_update_rolls_back_memo_change` | 明細更新が失敗したらメモの変更も戻る (メモ処理を同じトランザクションで実行、潜在監査 L3) | src/services/latent_audit/transaction.rs | 747 |
 | `latent_l3_in_place_memo_update_is_trimmed` | メモの上書き更新は前後の空白を除いた内容で保存し、重複排除と一致させる (潜在監査 L3) | src/services/latent_audit/transaction.rs | 775 |
+| `should_create_a_whole_refund_into_the_paying_account_when_an_expense_is_cancelled` | 支出をキャンセルすると、同額の入金（返金）を支払元の口座に作り、組として紐づける | src/services/unit_tests/transaction_cancellation.rs | 63 |
+| `should_mark_both_rows_with_their_role_when_the_list_and_the_edit_window_read_a_pair` | 一覧と編集ウィンドウが `cancel_role`（expense / refund）と相手の日時を受け取る | src/services/unit_tests/transaction_cancellation.rs | 81 |
+| `should_refuse_to_cancel_when_the_transaction_is_not_an_expense` | 入金はキャンセルできない（`CancellationNotAllowed`） | src/services/unit_tests/transaction_cancellation.rs | 111 |
+| `should_refuse_to_cancel_when_the_expense_is_scheduled` | 予定の支出はキャンセルできない | src/services/unit_tests/transaction_cancellation.rs | 126 |
+| `should_refuse_to_cancel_again_when_the_expense_or_its_refund_is_already_in_a_pair` | キャンセル済みの支出もその返金も、再度キャンセルできない | src/services/unit_tests/transaction_cancellation.rs | 138 |
+| `should_refuse_to_cancel_when_the_refund_date_is_before_the_expense` | 支出より前の返金日時は拒否、同時刻は可 | src/services/unit_tests/transaction_cancellation.rs | 152 |
+| `should_refuse_to_cancel_when_the_refund_date_is_malformed` | 形式不正の返金日時は検証エラーで、何も紐づけない | src/services/unit_tests/transaction_cancellation.rs | 164 |
+| `should_not_cancel_when_the_expense_belongs_to_another_user` | 他ユーザーの支出は見つからない扱い | src/services/unit_tests/transaction_cancellation.rs | 175 |
+| `should_refuse_to_change_the_amount_category_or_account_when_the_transaction_is_in_a_pair` | 組の金額・口座・予定フラグ・大分類は変更不可（`CancellationLocked`） | src/services/unit_tests/transaction_cancellation.rs | 190 |
+| `should_allow_a_memo_or_a_date_that_keeps_the_order_when_the_transaction_is_in_a_pair` | メモと、返金が支出の後のままになる日時は編集できる | src/services/unit_tests/transaction_cancellation.rs | 219 |
+| `should_refuse_a_date_that_puts_the_refund_before_the_expense_when_either_is_edited` | 返金が支出より前になる日時変更は、どちら側からでも拒否 | src/services/unit_tests/transaction_cancellation.rs | 238 |
+| `should_refuse_a_new_total_from_the_details_prompt_when_the_transaction_is_in_a_pair` | 明細の合計上書きプロンプトからの合計変更も組では拒否 | src/services/unit_tests/transaction_cancellation.rs | 258 |
+| `should_offer_no_recommended_total_when_the_expense_is_in_a_pair` | 組では `compute_recommended_total` が None を返し、上書きを提案しない | src/services/unit_tests/transaction_cancellation.rs | 271 |
+| `should_undo_the_cancellation_and_keep_the_expense_when_the_refund_is_deleted` | 返金を削除するとキャンセルが取り消され、支出は残り再び編集できる | src/services/unit_tests/transaction_cancellation.rs | 295 |
+| `should_delete_the_refund_too_when_the_cancelled_expense_is_deleted` | キャンセル済みの支出を削除すると返金も削除される | src/services/unit_tests/transaction_cancellation.rs | 314 |
+| `should_leave_both_totals_when_the_bulk_recalc_reaches_a_cancelled_pair` | 一括再計算は組の2件を飛ばす | src/services/unit_tests/transaction_cancellation.rs | 332 |
 
-**合計**: 68件
+**合計**: 84件
 
 ### services/aggregation.rs
 
@@ -677,8 +693,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_scan2_a6_category2_missing_code_keeps_category1_in_key` | 中分類コードのない明細も集計キーに大分類 (`EXPENSE/` / `INCOME/`) を残し、支出と収入が 1 行に相殺されない (潜在スキャン scan2-A6) | src/services/latent_audit/aggregation.rs | 598 |
 | `latent_scan2_a6_category3_missing_code_keeps_category1_in_key` | 小分類軸でも同様に、中分類・小分類コードがなくてもキーの大分類を残す (潜在スキャン scan2-A6) | src/services/latent_audit/aggregation.rs | 615 |
 | `latent_scan2_a5_weekly_by_date_edge_dates_return_err_not_panic` | 週が chrono の日付範囲を超える場合 (`NaiveDate::MAX` で月曜始まり、`NaiveDate::MIN` で日曜始まり。`+262142-12-31` のような符号付きの年を直接 invoke で渡すと起きる)、`weekly_aggregation_by_date` はパニックせず `Err` を返す (潜在スキャン scan2-A5) | src/services/latent_audit/aggregation.rs | 634 |
+| `should_drop_the_cancelled_expense_from_its_category_with_count_and_amount_together_when_a_pair_exists` | キャンセル済みの支出は、翌月返金でも中分類の件数と金額から一緒に外れる（平均 = 合計 / 件数） | src/services/unit_tests/aggregation.rs | 1430 |
+| `should_leave_out_both_the_expense_and_its_refund_when_header_groups_are_summed` | ヘッダー単位の集計は、キャンセル済みの支出も返金も合算しない | src/services/unit_tests/aggregation.rs | 1451 |
+| `should_keep_the_account_total_and_drop_the_pair_from_the_count_when_grouped_by_account` | 口座別集計では組を件数から外し、支払元口座の合計は変わらない（組は相殺で 0） | src/services/unit_tests/aggregation.rs | 1466 |
 
-**合計**: 27件
+**合計**: 30件
 
 ### services/period.rs
 
@@ -796,7 +815,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **477件** |
+| **インラインテスト** | **496件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -814,14 +833,14 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 68 |
-| services/aggregation.rs | 27 |
+| services/transaction.rs | 84 |
+| services/aggregation.rs | 30 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **総計** | **500件** |
+| **総計** | **519件** |
 
 ---
 

@@ -307,6 +307,39 @@ Record and manage income, expenses, and transfers.
 - Can filter by date range, type, category, etc.
 - Sort by date, amount, etc.
 
+### Cancelling a Transaction
+
+Use this when a purchase is cancelled and the money is paid back. The cancelled expense and its refund are left out of the totals.
+
+1. In the transaction list, click **"Edit"** on the cancelled expense
+2. Click **"Register Cancellation"**
+3. Enter the refund date and click **"Register"**
+
+The app creates the refund (an income) itself. It has the same amount as the expense and goes back into the account the expense was paid from. In the list, the expense is marked **"Cancelled"** and the refund **"Refund"**.
+
+- **Which transactions**: an expense that is not scheduled and was paid from an account
+- **No partial refunds**: a cancellation always covers the whole transaction
+- **Refund date**: cannot be before the date of the expense
+- **Locked fields**: a cancelled expense and its refund cannot change their amount, category, accounts or scheduled setting (the date and memo can be changed)
+- **Undoing a cancellation**: delete the refund; the expense is counted in the totals again
+- **Deleting the expense**: deleting a cancelled expense also deletes its refund
+
+#### How it shows in the totals and the account balance
+
+The cancelled expense and its refund are left out of every total (the dashboard charts and the aggregation screen). They leave the count as well as the amount, so averages stay right.
+
+The account balance keeps both. The money goes out of and back into the same account, so together they add up to 0.
+
+When the refund comes in a later month than the expense, each month looks like this:
+
+| | Account balance | Monthly income − expenses |
+|---|---|---|
+| Month of the expense | Goes down | No change |
+| Month of the refund | Goes up | No change |
+| Overall | 0 | 0 |
+
+Month by month, the money really was out of the account until the refund came, so the balance shows it. Overall, the two add up to 0. Both views are correct.
+
 ---
 
 ## Aggregation Features
@@ -337,6 +370,10 @@ Analyze income and expenses by period.
 - Balance (Income - Expenses)
 - Breakdown by category
 - Graph display (if available)
+
+**Note**:
+- The totals cover only the transactions recorded in the period. An account's initial balance is not counted, because it is what the account held when you started recording, not money that moved in the period. The account balance does include it.
+- A cancelled expense and its refund are left out of the totals, both their amounts and their count ([Cancelling a Transaction](#cancelling-a-transaction)).
 
 ---
 

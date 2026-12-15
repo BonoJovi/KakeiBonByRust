@@ -518,6 +518,7 @@ async fn setup_transaction_db() -> SqlitePool {
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_CASH,
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_BANK,
         sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE,
+        sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_CATEGORY2,

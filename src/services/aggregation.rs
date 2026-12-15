@@ -705,6 +705,11 @@ pub fn build_where_clause(user_id: i64, filter: &AggregationFilter) -> (String, 
         conditions.push("th.IS_SCHEDULED = 0".to_string());
     }
 
+    // Leave out both rows of every cancelled pair (an expense cancelled as a
+    // whole and its refund). Filtered row by row here, so a group's count
+    // and amounts always drop together.
+    conditions.push(crate::sql_queries::AGGREGATION_EXCLUDE_CANCELLED.to_string());
+
     // Add amount filter if present
     if let Some(ref amount) = filter.amount {
         if amount.has_condition() {
@@ -1116,6 +1121,8 @@ fn build_account_aggregation_query(request: &AggregationRequest) -> (String, Vec
     if !request.filter.include_scheduled {
         additional_conditions.push("th.IS_SCHEDULED = 0".to_string());
     }
+    // Cancelled pairs drop out row by row, as in `build_where_clause`.
+    additional_conditions.push(crate::sql_queries::AGGREGATION_EXCLUDE_CANCELLED.to_string());
     if let Some(ref amount) = request.filter.amount {
         if amount.has_condition() {
             let (sql, more) = amount.to_sql_parts();
