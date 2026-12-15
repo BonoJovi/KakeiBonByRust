@@ -3,7 +3,7 @@
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
 **Last Updated**: 2026-12-15 JST  
-**Total Tests**: 790 (jest suites; 121 test files, per `npm test`)
+**Total Tests**: 802 (jest suites; 122 test files, per `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the current-password field, renames when the new password is left blank, and otherwise sets the new password with `reset_general_user_password` (checked first, the encrypted-data refusal explained; latent-audit L23); editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (33)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (592 tests)
+### Feature-Specific Tests (604 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -90,6 +90,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/account-management-code-max-length.test.js** - Boots the real account master page: on add, the account code shows a "n / 50" counter and is cut at 50 characters, a 51-character code is stopped before `add_account` with `validation.max_length`, and a 50-character code is sent; on edit, the read-only code has no counter and an existing code longer than 50 characters is sent to `update_account` unchanged (4)
 - **pages/transaction-management-disabled-account.test.js** - Boots the real transaction page: editing a transaction whose account is disabled keeps that account selected (shown with the disabled label) and saves it, while a new transaction is not offered the disabled account (latent-audit M7) (2)
 - **pages/transaction-management-category1-has-details.test.js** - Boots the real transaction page: when the backend refuses to change the category1 of a transaction with details (`category1_has_details`), the screen shows `transaction_mgmt.category1_has_details` and keeps the modal open (latent-audit M2) (1)
+- **pages/transaction-management-cancellation.test.js** - Boots the real transaction page with a plain expense, a cancelled expense and its refund: the list marks the pair, the edit window offers "Register cancellation" for an actual expense and calls `cancel_transaction` with the refund date, refuses with i18n toasts (refund before the expense, unsaved changes), explains a pair and locks its amount / category / accounts / scheduled flag, keeps the locked total when the tax settings change, starts the refund date at the current minute but not before the expense, and the delete confirmation says what deleting either one does (12)
 - **modal-open-awaits-onopen.test.js** - `Modal.open()` returns a promise that settles only after an async `onOpen` has finished (and at once for a synchronous one), so callers can fill the form in afterwards (latent-audit L6) (2)
 - **pages/transaction-management-restore-draft.test.js** - Boots the real transaction page with a saved new-transaction draft: the restored date, shop and memo survive the modal's own initialisation (latent-audit L6) (1)
 - **pages/transaction-management-shop-roundtrip-draft.test.js** - Boots the real transaction page through the Manage-shops round trip: a new transaction keeps its scheduled flag, an edited one keeps its rounding, account and cleared memo, and a category1 cleared in edit mode stays cleared (latent-audit scan2-T4) (3)
@@ -155,7 +156,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **592** |
+| **Feature-Specific Tests** | **604** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | custom-validity.test.js | 11 |
@@ -228,6 +229,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/account-management-code-max-length.test.js | 4 |
 | pages/transaction-management-disabled-account.test.js | 2 |
 | pages/transaction-management-category1-has-details.test.js | 1 |
+| pages/transaction-management-cancellation.test.js | 12 |
 | modal-open-awaits-onopen.test.js | 2 |
 | pages/transaction-management-restore-draft.test.js | 1 |
 | pages/transaction-management-shop-roundtrip-draft.test.js | 3 |
@@ -275,7 +277,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **790** |
+| **Total (jest)** | **802** |
 
 Grand total is Screen + Feature + Aggregation.
 

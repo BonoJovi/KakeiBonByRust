@@ -747,6 +747,7 @@ async fn setup_aggregation_test_db() -> sqlx::SqlitePool {
             TAX_INCLUDED_TYPE INTEGER NOT NULL DEFAULT 1,
             IS_SCHEDULED INTEGER NOT NULL DEFAULT 0
         )",
+        crate::sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
         "CREATE TABLE TRANSACTIONS_DETAIL (
             USER_ID INTEGER NOT NULL,
             TRANSACTION_ID INTEGER NOT NULL,
@@ -1371,4 +1372,119 @@ fn test_account_query_applies_category_filter_to_all_union_branches() {
         "the category filter must be bound once per UNION branch: {:?}",
         binds
     );
+}
+
+// =============================================================================
+// Cancelled pairs (an expense cancelled as a whole + its refund)
+//
+// Both rows of a pair are left out of every aggregation, row by row in WHERE,
+// so a group's count and amounts always drop together and the average stays
+// total / count. Account balances keep them (not tested here).
+// =============================================================================
+
+async fn insert_cancel_header(
+    pool: &sqlx::SqlitePool,
+    category1: &str,
+    from: &str,
+    to: &str,
+    date: &str,
+    total: i64,
+) -> i64 {
+    use sqlx::Row;
+    sqlx::query(
+        "INSERT INTO TRANSACTIONS_HEADER \
+         (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, \
+          TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, IS_SCHEDULED) \
+         VALUES (1, ?, ?, ?, ?, ?, 0, 1, 0) RETURNING TRANSACTION_ID",
+    )
+    .bind(category1)
+    .bind(from)
+    .bind(to)
+    .bind(date)
+    .bind(total)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .get::<i64, _>("TRANSACTION_ID")
+}
+
+async fn pair_as_cancelled(pool: &sqlx::SqlitePool, expense_id: i64, refund_id: i64) {
+    sqlx::query(crate::sql_queries::TRANSACTION_CANCELLATION_INSERT)
+        .bind(1_i64)
+        .bind(expense_id)
+        .bind(refund_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn run(pool: &sqlx::SqlitePool, request: &AggregationRequest) -> Vec<AggregationResult> {
+    let (sql, binds) = build_query(request, "ja");
+    bind_all(sqlx::query_as::<_, AggregationResult>(&sql), binds)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn should_drop_the_cancelled_expense_from_its_category_with_count_and_amount_together_when_a_pair_exists() {
+    let pool = setup_aggregation_test_db().await;
+    let kept = insert_test_header(&pool, 1, 0, 1, 500).await;
+    insert_detail(&pool, 1, kept, 1, "FOOD", 500, 0, Some(500)).await;
+    let cancelled = insert_test_header(&pool, 1, 0, 1, 3000).await;
+    insert_detail(&pool, 1, cancelled, 1, "FOOD", 3000, 0, Some(3000)).await;
+    // Refunded the next month: the June figures must not count the expense.
+    let refund = insert_cancel_header(&pool, "INCOME", "NONE", "CASH", "2024-07-05", 3000).await;
+    pair_as_cancelled(&pool, cancelled, refund).await;
+
+    let results = run(&pool, &june_2024_request(GroupBy::Category2)).await;
+
+    assert_eq!(results.len(), 1, "{:?}", results);
+    let food = &results[0];
+    assert_eq!(food.group_key, "EXPENSE/FOOD");
+    assert_eq!(food.total_amount, -500);
+    assert_eq!(food.count, 1, "the cancelled expense must leave the count too");
+    assert_eq!(food.avg_amount, -500, "average = total / count");
+}
+
+#[tokio::test]
+async fn should_leave_out_both_the_expense_and_its_refund_when_header_groups_are_summed() {
+    let pool = setup_aggregation_test_db().await;
+    insert_cancel_header(&pool, "EXPENSE", "CASH", "BANK", "2024-06-10", 800).await;
+    let cancelled = insert_cancel_header(&pool, "EXPENSE", "CASH", "BANK", "2024-06-10", 3000).await;
+    let refund = insert_cancel_header(&pool, "INCOME", "NONE", "CASH", "2024-06-10", 3000).await;
+    pair_as_cancelled(&pool, cancelled, refund).await;
+
+    let results = run(&pool, &june_2024_request(GroupBy::Date)).await;
+
+    assert_eq!(results.len(), 1, "{:?}", results);
+    assert_eq!(results[0].total_amount, -800, "neither -3000 nor the +3000 refund may be summed");
+    assert_eq!(results[0].count, 1);
+}
+
+#[tokio::test]
+async fn should_keep_the_account_total_and_drop_the_pair_from_the_count_when_grouped_by_account() {
+    let pool = setup_aggregation_test_db().await;
+    sqlx::query(
+        "CREATE TABLE ACCOUNTS (USER_ID INTEGER NOT NULL, ACCOUNT_CODE TEXT NOT NULL, \
+         ACCOUNT_NAME TEXT, PRIMARY KEY (USER_ID, ACCOUNT_CODE))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME) VALUES (1, 'CASH', 'Cash')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    insert_cancel_header(&pool, "EXPENSE", "CASH", "BANK", "2024-06-10", 500).await;
+    let cancelled = insert_cancel_header(&pool, "EXPENSE", "CASH", "BANK", "2024-06-11", 3000).await;
+    let refund = insert_cancel_header(&pool, "INCOME", "NONE", "CASH", "2024-06-20", 3000).await;
+    pair_as_cancelled(&pool, cancelled, refund).await;
+
+    let results = run(&pool, &june_2024_request(GroupBy::Account)).await;
+
+    let cash = results.iter().find(|r| r.group_key == "CASH").expect("CASH row");
+    assert_eq!(cash.total_amount, -500, "the pair nets to 0 on the paying account");
+    assert_eq!(cash.count, 1);
+    assert_eq!(cash.avg_amount, -500);
 }
