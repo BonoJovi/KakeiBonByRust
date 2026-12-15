@@ -2824,3 +2824,31 @@ mod csp_tests {
         assert!(inline_event_handlers(r#"<p class="icon">Phone on desk</p>"#).is_empty());
     }
 }
+
+#[cfg(test)]
+mod capability_tests {
+    // Devin security review #1: `core:default` let the webview call the
+    // core window / tray / image / menu / path / event APIs, which the app
+    // does not use. Injected script could, for example, write a tray icon
+    // PNG into any folder. The pages only call the app's own commands,
+    // which need no capability, so the main window gets no permissions.
+
+    fn capability() -> serde_json::Value {
+        serde_json::from_str(include_str!("../capabilities/default.json"))
+            .expect("capabilities/default.json should be valid JSON")
+    }
+
+    #[test]
+    fn should_grant_no_core_permission_when_the_main_window_capability_is_read() {
+        let cap = capability();
+        let permissions = cap["permissions"]
+            .as_array()
+            .expect("permissions should be an array");
+        assert!(
+            permissions.is_empty(),
+            "the main window needs no permissions; found {:?}",
+            permissions
+        );
+        assert_eq!(cap["windows"], serde_json::json!(["main"]));
+    }
+}

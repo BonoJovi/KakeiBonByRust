@@ -1,11 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "No core plugin permissions. The pages only call the app's own commands through invoke, which do not need a capability; the window, tray, image, menu, path and event APIs stay refused, so injected script cannot reach them.",
   "windows": [
     "main"
   ],
-  "permissions": [
-    "core:default"
-  ]
+  "permissions": []
 }
