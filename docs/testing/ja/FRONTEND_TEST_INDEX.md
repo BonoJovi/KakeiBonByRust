@@ -3,7 +3,7 @@
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-15 JST  
-**総テスト数**: 802件 (jest suite 122 ファイル、`npm test` 実測)
+**総テスト数**: 809件 (jest suite 123 ファイル、`npm test` 実測)
 
 ---
 
@@ -69,6 +69,7 @@
   - [pages/dashboard-balance-header.test.js](#pagesdashboard-balance-headertestjs)
   - [pages/transaction-list-none-account-label.test.js](#pagestransaction-list-none-account-labeltestjs)
   - [pages/transaction-list-account-missing.test.js](#pagestransaction-list-account-missingtestjs)
+  - [pages/transaction-list-summary.test.js](#pagestransaction-list-summarytestjs)
   - [pages/transaction-detail-none-account-label.test.js](#pagestransaction-detail-none-account-labeltestjs)
   - [pages/dashboard-balance-sign.test.js](#pagesdashboard-balance-signtestjs)
   - [pages/dashboard-default-period.test.js](#pagesdashboard-default-periodtestjs)
@@ -1145,6 +1146,26 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should show the account-required message when confirming a scheduled row is refused for its account` | こうした予定の行で「確定」を押し、バックエンドが `account_required` で断ったときは `transaction_mgmt.account_required` のトーストを出す |
 
 **ファイル**: tests/frontend/pages/transaction-list-account-missing.test.js
+
+---
+
+### pages/transaction-list-summary.test.js
+
+一覧の2行目（摘要）のテスト。ヘッダーのメモはほとんど書かれないため、先頭明細の品名を表示し、明細が複数なら etc. を付ける。
+
+**テスト数**: 7件
+
+| テスト | 説明 |
+|--------|------|
+| `should label the column as the description when the list is shown` | 見出しを「摘要」（`transaction_mgmt.summary_label`）にする |
+| `should show the item name alone when the transaction has one detail` | 明細1件なら品名だけを表示 |
+| `should add etc. after the first item name when the transaction has several details` | 明細が複数なら先頭の品名の後に etc. を付ける |
+| `should show the memo when the transaction has no details` | 明細がなければメモを表示 |
+| `should show a dash when the transaction has neither details nor a memo` | 明細もメモもなければ「-」 |
+| `should cut a long item name to 20 characters and keep etc. when it is long` | 長い品名は 20 文字で切り、etc. は残す（ツールチップは全文） |
+| `should prefer the item name over the memo when the transaction has both` | 品名とメモの両方があれば品名を優先 |
+
+**ファイル**: tests/frontend/pages/transaction-list-summary.test.js
 
 ---
 
@@ -2242,7 +2263,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **604件** |
+| **機能別テスト** | **611件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | custom-validity.test.js | 11 |
@@ -2298,6 +2319,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/dashboard-balance-header.test.js | 1 |
 | pages/transaction-list-none-account-label.test.js | 1 |
 | pages/transaction-list-account-missing.test.js | 8 |
+| pages/transaction-list-summary.test.js | 7 |
 | pages/transaction-detail-none-account-label.test.js | 1 |
 | pages/dashboard-balance-sign.test.js | 3 |
 | pages/dashboard-default-period.test.js | 1 |
@@ -2363,7 +2385,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **802件** |
+| **総計 (jest)** | **809件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

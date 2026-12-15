@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-15 JST  
-**Total Tests**: 519 (delta-tracked; the full authoritative count from `cargo test --lib` is 787, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 522 (delta-tracked; the full authoritative count from `cargo test --lib` is 790, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -657,8 +657,11 @@ Transaction management service tests.
 | `should_undo_the_cancellation_and_keep_the_expense_when_the_refund_is_deleted` | Deleting the refund undoes the cancellation; the expense stays and is editable again | src/services/unit_tests/transaction_cancellation.rs | 295 |
 | `should_delete_the_refund_too_when_the_cancelled_expense_is_deleted` | Deleting a cancelled expense deletes its refund too | src/services/unit_tests/transaction_cancellation.rs | 314 |
 | `should_leave_both_totals_when_the_bulk_recalc_reaches_a_cancelled_pair` | The bulk recalc skips both rows of a pair | src/services/unit_tests/transaction_cancellation.rs | 332 |
+| `should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details` | The list returns the first detail's item name (DETAIL_ID order) and the detail count | src/services/unit_tests/transaction_list_summary.rs | 26 |
+| `should_return_no_item_name_and_zero_when_a_transaction_has_no_details` | A transaction without details has no item name and a count of 0 | src/services/unit_tests/transaction_list_summary.rs | 44 |
+| `should_not_take_another_header_detail_when_two_transactions_have_details` | Each row takes the item name of its own details | src/services/unit_tests/transaction_list_summary.rs | 59 |
 
-**Total**: 84 tests
+**Total**: 87 tests
 
 ### services/aggregation.rs
 
@@ -815,7 +818,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **496** |
+| **Inline Tests** | **499** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -833,14 +836,14 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 84 |
+| services/transaction.rs | 87 |
 | services/aggregation.rs | 30 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **Total** | **519** |
+| **Total** | **522** |
 
 ---
 

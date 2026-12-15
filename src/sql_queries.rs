@@ -1018,6 +1018,13 @@ SELECT
     a1.ACCOUNT_NAME as FROM_ACCOUNT_NAME,
     a2.ACCOUNT_NAME as TO_ACCOUNT_NAME,
     m.MEMO_TEXT,
+    -- The list's description: the item name of the first detail (the
+    -- detail screen's order) and how many details there are.
+    (SELECT fd.ITEM_NAME FROM TRANSACTIONS_DETAIL fd
+      WHERE fd.TRANSACTION_ID = t.TRANSACTION_ID AND fd.USER_ID = t.USER_ID
+      ORDER BY fd.DETAIL_ID LIMIT 1) as FIRST_ITEM_NAME,
+    (SELECT COUNT(*) FROM TRANSACTIONS_DETAIL cd
+      WHERE cd.TRANSACTION_ID = t.TRANSACTION_ID AND cd.USER_ID = t.USER_ID) as DETAIL_COUNT,
     CASE
         WHEN EXISTS (SELECT 1 FROM TRANSACTION_CANCELLATIONS tc
                      WHERE tc.EXPENSE_TRANSACTION_ID = t.TRANSACTION_ID) THEN 'expense'

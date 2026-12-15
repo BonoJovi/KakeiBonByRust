@@ -928,3 +928,8 @@ async fn latent_m1_invalid_is_scheduled_is_rejected() {
 // module's schema and HOME sandbox helpers.
 #[path = "../unit_tests/transaction_cancellation.rs"]
 mod cancellation;
+
+// The transaction list's description (first detail's item name + count)
+// shares this module's schema helpers.
+#[path = "../unit_tests/transaction_list_summary.rs"]
+mod list_summary;

@@ -200,6 +200,12 @@ pub struct Transaction {
     /// `"expense"` / `"refund"` in a cancelled pair, `None` otherwise.
     #[sqlx(rename = "CANCEL_ROLE")]
     pub cancel_role: Option<String>,
+    /// Item name of the first detail (lowest DETAIL_ID), shown as the
+    /// list's description; None when the transaction has no details.
+    #[sqlx(rename = "FIRST_ITEM_NAME")]
+    pub first_item_name: Option<String>,
+    #[sqlx(rename = "DETAIL_COUNT")]
+    pub detail_count: i64,
 }
 
 /// Transaction list response with pagination

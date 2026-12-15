@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-15 JST  
-**総テスト数**: 519件 (差分反映後。`cargo test --lib` の権威的総数は 787 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 522件 (差分反映後。`cargo test --lib` の権威的総数は 790 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -657,8 +657,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_undo_the_cancellation_and_keep_the_expense_when_the_refund_is_deleted` | 返金を削除するとキャンセルが取り消され、支出は残り再び編集できる | src/services/unit_tests/transaction_cancellation.rs | 295 |
 | `should_delete_the_refund_too_when_the_cancelled_expense_is_deleted` | キャンセル済みの支出を削除すると返金も削除される | src/services/unit_tests/transaction_cancellation.rs | 314 |
 | `should_leave_both_totals_when_the_bulk_recalc_reaches_a_cancelled_pair` | 一括再計算は組の2件を飛ばす | src/services/unit_tests/transaction_cancellation.rs | 332 |
+| `should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details` | 一覧が先頭明細（DETAIL_ID 順）の品名と明細件数を返す | src/services/unit_tests/transaction_list_summary.rs | 26 |
+| `should_return_no_item_name_and_zero_when_a_transaction_has_no_details` | 明細のない取引は品名なし・件数 0 | src/services/unit_tests/transaction_list_summary.rs | 44 |
+| `should_not_take_another_header_detail_when_two_transactions_have_details` | 各行は自分の明細の品名を取る | src/services/unit_tests/transaction_list_summary.rs | 59 |
 
-**合計**: 84件
+**合計**: 87件
 
 ### services/aggregation.rs
 
@@ -815,7 +818,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **496件** |
+| **インラインテスト** | **499件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -833,14 +836,14 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 84 |
+| services/transaction.rs | 87 |
 | services/aggregation.rs | 30 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **総計** | **519件** |
+| **総計** | **522件** |
 
 ---
 
