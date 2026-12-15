@@ -2,8 +2,8 @@
 
 This document provides a complete index of all backend tests implemented in Rust.
 
-**Last Updated**: 2026-12-15 JST  
-**Total Tests**: 522 (delta-tracked; the full authoritative count from `cargo test --lib` is 790, and a follow-up pass will backfill the remaining pre-existing gap)
+**Last Updated**: 2026-12-16 JST  
+**Total Tests**: 524 (delta-tracked; the full authoritative count from `cargo test --lib` is 792, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -806,8 +806,10 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | `should_not_allow_every_inline_script_when_the_csp_is_read` | The CSP `script-src` in tauri.conf.json keeps `'self'` and no longer contains `'unsafe-inline'`; Tauri adds the hash of each inline `<script>` (the importmap) when it embeds the pages (latent-audit L32) | src/lib.rs | 2750 |
 | `should_have_no_inline_event_handler_when_the_pages_are_read` | No page in res/*.html has an inline event handler attribute (`onclick=` etc.), which the CSP would block now that `'unsafe-inline'` is gone (latent-audit L32) | src/lib.rs | 2762 |
 | `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | The page check finds `on<name>=` after a space, a tab or a newline (case-insensitive) and ignores ordinary text such as "Phone on desk" (latent-audit L32) | src/lib.rs | 2800 |
+| `should_leave_the_window_alone_when_it_is_maximized_or_fullscreen` | The window fit (run on every page load) does nothing while the window is maximized or fullscreen, so a maximized window no longer drops back to its default size on a screen change | src/lib.rs | 2831 |
+| `should_fit_the_window_when_it_is_neither_maximized_nor_fullscreen` | A normal window is still fitted to the monitor | src/lib.rs | 2838 |
 
-**Total**: 13 tests
+**Total**: 15 tests
 
 ---
 
@@ -818,7 +820,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **499** |
+| **Inline Tests** | **501** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -842,8 +844,8 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 13 |
-| **Total** | **522** |
+| lib.rs | 15 |
+| **Total** | **524** |
 
 ---
 
