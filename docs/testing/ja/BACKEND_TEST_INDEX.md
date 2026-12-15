@@ -2,8 +2,8 @@
 
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-09 JST  
-**総テスト数**: 500件 (差分反映後。`cargo test --lib` の権威的総数は 768 で、既存の未反映分は別 PR でバックフィル予定)
+**最終更新**: 2026-12-15 JST  
+**総テスト数**: 503件 (差分反映後。`cargo test --lib` の権威的総数は 771 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -641,8 +641,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_l8_update_header_rejects_malformed_datetime` | 不正・実在しない日時でのヘッダー更新を拒否 (潜在監査 L8) | src/services/latent_audit/transaction.rs | 853 |
 | `latent_l3_failed_detail_update_rolls_back_memo_change` | 明細更新が失敗したらメモの変更も戻る (メモ処理を同じトランザクションで実行、潜在監査 L3) | src/services/latent_audit/transaction.rs | 747 |
 | `latent_l3_in_place_memo_update_is_trimmed` | メモの上書き更新は前後の空白を除いた内容で保存し、重複排除と一致させる (潜在監査 L3) | src/services/latent_audit/transaction.rs | 775 |
+| `should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details` | 一覧が先頭明細（DETAIL_ID 順）の品名と明細件数を返す | src/services/unit_tests/transaction_list_summary.rs | 26 |
+| `should_return_no_item_name_and_zero_when_a_transaction_has_no_details` | 明細のない取引は品名なし・件数 0 | src/services/unit_tests/transaction_list_summary.rs | 44 |
+| `should_not_take_another_header_detail_when_two_transactions_have_details` | 各行は自分の明細の品名を取る | src/services/unit_tests/transaction_list_summary.rs | 59 |
 
-**合計**: 68件
+**合計**: 71件
 
 ### services/aggregation.rs
 
@@ -796,7 +799,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **477件** |
+| **インラインテスト** | **480件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -814,14 +817,14 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 68 |
+| services/transaction.rs | 71 |
 | services/aggregation.rs | 27 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **総計** | **500件** |
+| **総計** | **503件** |
 
 ---
 

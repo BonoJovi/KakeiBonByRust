@@ -922,3 +922,8 @@ async fn latent_m1_invalid_is_scheduled_is_rejected() {
     let header = service.get_transaction_header(USER, txn_id).await.unwrap();
     assert_eq!(header.is_scheduled, 0, "a rejected update must not change the flag");
 }
+
+// The transaction list's description (first detail's item name + count)
+// shares this module's schema helpers.
+#[path = "../unit_tests/transaction_list_summary.rs"]
+mod list_summary;

@@ -142,3 +142,11 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 VALUES
 (2463, 'transaction_mgmt.category1_has_details', 'en', 'The category cannot be changed while the transaction has details. Delete the details first.', 'transaction_mgmt', 'Toast when changing the category1 of a header that has details (latent-audit M2)', datetime('now')),
 (2464, 'transaction_mgmt.category1_has_details', 'ja', '明細がある取引は大分類を変更できません。明細を削除してから変更してください。', 'transaction_mgmt', '明細があるヘッダーの大分類変更を拒否したときのトースト (潜在監査 M2)', datetime('now'));
+
+-- Transaction list description (first detail's item name)
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
+VALUES
+(2563, 'transaction_mgmt.summary_label', 'en', 'Description', 'transaction_mgmt', 'List column: item name of the first detail', datetime('now')),
+(2564, 'transaction_mgmt.summary_label', 'ja', '摘要', 'transaction_mgmt', '一覧の列：先頭の明細の品名', datetime('now')),
+(2565, 'transaction_mgmt.summary_etc', 'en', 'etc.', 'transaction_mgmt', 'After the description when the transaction has more than one detail', datetime('now')),
+(2566, 'transaction_mgmt.summary_etc', 'ja', 'etc.', 'transaction_mgmt', '明細が複数あるとき摘要の後ろに付ける', datetime('now'));

@@ -488,18 +488,16 @@ function createTransactionItem(transaction) {
     amountDiv.textContent = formatAmount(transaction.total_amount);
     contentWrapper.appendChild(amountDiv);
     
-    // Memo (max 20 characters, show full text on hover)
+    // Description (摘要): the item name of the first detail, so a row can be
+    // told apart without opening it. " etc." says there are more details.
+    // A transaction without details falls back to its memo.
+    // Up to 20 characters; the full text shows on hover.
     const memoDiv = document.createElement('div');
     memoDiv.className = 'transaction-memo';
-    if (transaction.memo_text) {
-        const memoText = transaction.memo_text;
-        // Always set title for tooltip (useful when window is narrow)
-        memoDiv.title = memoText;
-        if (memoText.length > 20) {
-            memoDiv.textContent = memoText.substring(0, 20) + '...';
-        } else {
-            memoDiv.textContent = memoText;
-        }
+    const summary = transactionSummary(transaction);
+    if (summary) {
+        memoDiv.title = summary.full;
+        memoDiv.textContent = summary.text;
     } else {
         memoDiv.textContent = '-';
     }
@@ -541,6 +539,27 @@ function createTransactionItem(transaction) {
     item.appendChild(actionsDiv);
     
     return item;
+}
+
+const SUMMARY_MAX_CHARS = 20;
+
+/**
+ * The list row's description: the first detail's item name, followed by
+ * " etc." when the transaction has more than one detail; the memo when it
+ * has no details. Returns { text, full } (text cut to SUMMARY_MAX_CHARS
+ * characters) or null when there is nothing to show.
+ */
+function transactionSummary(transaction) {
+    const base = transaction.first_item_name || transaction.memo_text || '';
+    if (!base) return null;
+    const chars = [...base];
+    const cut = chars.length > SUMMARY_MAX_CHARS
+        ? chars.slice(0, SUMMARY_MAX_CHARS).join('') + '...'
+        : base;
+    const more = transaction.first_item_name && transaction.detail_count > 1
+        ? ' ' + i18n.t('transaction_mgmt.summary_etc')
+        : '';
+    return { text: cut + more, full: base + more };
 }
 
 function getCategoryLabel(category1Code) {

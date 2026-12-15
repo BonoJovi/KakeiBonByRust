@@ -2,8 +2,8 @@
 
 This document provides a complete index of all backend tests implemented in Rust.
 
-**Last Updated**: 2026-12-09 JST  
-**Total Tests**: 500 (delta-tracked; the full authoritative count from `cargo test --lib` is 768, and a follow-up pass will backfill the remaining pre-existing gap)
+**Last Updated**: 2026-12-15 JST  
+**Total Tests**: 503 (delta-tracked; the full authoritative count from `cargo test --lib` is 771, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -641,8 +641,11 @@ Transaction management service tests.
 | `latent_l8_update_header_rejects_malformed_datetime` | Updating a header with a malformed / impossible datetime is rejected (latent-audit L8) | src/services/latent_audit/transaction.rs | 853 |
 | `latent_l3_failed_detail_update_rolls_back_memo_change` | A detail update that fails rolls back its memo change too (memo handling runs in the same transaction) (latent-audit L3) | src/services/latent_audit/transaction.rs | 747 |
 | `latent_l3_in_place_memo_update_is_trimmed` | An in-place memo update stores the trimmed text, matching memo dedup (latent-audit L3) | src/services/latent_audit/transaction.rs | 775 |
+| `should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details` | The list returns the first detail's item name (DETAIL_ID order) and the detail count | src/services/unit_tests/transaction_list_summary.rs | 26 |
+| `should_return_no_item_name_and_zero_when_a_transaction_has_no_details` | A transaction without details has no item name and a count of 0 | src/services/unit_tests/transaction_list_summary.rs | 44 |
+| `should_not_take_another_header_detail_when_two_transactions_have_details` | Each row takes the item name of its own details | src/services/unit_tests/transaction_list_summary.rs | 59 |
 
-**Total**: 68 tests
+**Total**: 71 tests
 
 ### services/aggregation.rs
 
@@ -796,7 +799,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **477** |
+| **Inline Tests** | **480** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -814,14 +817,14 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/manufacturer.rs | 17 |
 | services/product.rs | 28 |
 | services/shop.rs | 19 |
-| services/transaction.rs | 68 |
+| services/transaction.rs | 71 |
 | services/aggregation.rs | 27 |
 | services/period.rs | 3 |
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 13 |
-| **Total** | **500** |
+| **Total** | **503** |
 
 ---
 

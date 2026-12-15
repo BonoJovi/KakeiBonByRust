@@ -192,6 +192,12 @@ pub struct Transaction {
     pub to_account_name: Option<String>,
     #[sqlx(rename = "MEMO_TEXT")]
     pub memo_text: Option<String>,
+    /// Item name of the first detail (lowest DETAIL_ID), shown as the
+    /// list's description; None when the transaction has no details.
+    #[sqlx(rename = "FIRST_ITEM_NAME")]
+    pub first_item_name: Option<String>,
+    #[sqlx(rename = "DETAIL_COUNT")]
+    pub detail_count: i64,
 }
 
 /// Transaction list response with pagination

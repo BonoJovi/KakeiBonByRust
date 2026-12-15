@@ -3,7 +3,7 @@
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
 **Last Updated**: 2026-12-15 JST  
-**Total Tests**: 790 (jest suites; 121 test files, per `npm test`)
+**Total Tests**: 797 (jest suites; 122 test files, per `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the current-password field, renames when the new password is left blank, and otherwise sets the new password with `reset_general_user_password` (checked first, the encrypted-data refusal explained; latent-audit L23); editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (33)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (592 tests)
+### Feature-Specific Tests (599 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -73,6 +73,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/dashboard-balance-header.test.js** - The dashboard's Account Balances column header uses its own key that resolves to 残高 / Balance after `dbaccess.sql` is applied, instead of `dashboard.balance` (収支, the chart label) (latent-audit scan2-C3) (1)
 - **pages/transaction-list-none-account-label.test.js** - Boots the real transaction list: a row whose account is NONE shows `common.unspecified` instead of the stored name 指定なし (latent-audit scan2-M8) (1)
 - **pages/transaction-list-account-missing.test.js** - Boots the real transaction list: a row whose category needs an account left "Unspecified" (EXPENSE: From, INCOME: To, TRANSFER: both), saved before the account check, shows `⚠ transaction_mgmt.account_missing_label` on the missing side and `transaction_mgmt.account_missing_hint` under the accounts; rows with the needed account, and the unused side, keep the plain labels; confirming such a scheduled row that the backend refuses with `account_required` shows `transaction_mgmt.account_required` (8)
+- **pages/transaction-list-summary.test.js** - Boots the real transaction page: the list's second line is the description (摘要) — the first detail's item name, with "etc." when there are more details, the memo when there are none, "-" when neither, cut to 20 characters with the full text on hover (7)
 - **pages/transaction-detail-none-account-label.test.js** - Boots the real transaction detail screen: the header's account shows `common.unspecified` for the NONE account instead of the stored name 指定なし (latent-audit scan2-M8) (1)
 - **pages/dashboard-balance-sign.test.js** - Boots the real dashboard: the trend chart's Balance tooltip keeps the minus sign ("-¥30,000"), the axis ticks show the full signed amount without K / M abbreviations, and the account balances read "-¥1,234" (latent-audit scan2-A2) (3)
 - **pages/dashboard-default-period.test.js** - Boots the real dashboard with start day 25 on 2026-09-10: it opens on the August period that contains today, not the future September period, and loads that month (latent-audit scan2-A3) (1)
@@ -155,7 +156,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **592** |
+| **Feature-Specific Tests** | **599** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | custom-validity.test.js | 11 |
@@ -211,6 +212,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/dashboard-balance-header.test.js | 1 |
 | pages/transaction-list-none-account-label.test.js | 1 |
 | pages/transaction-list-account-missing.test.js | 8 |
+| pages/transaction-list-summary.test.js | 7 |
 | pages/transaction-detail-none-account-label.test.js | 1 |
 | pages/dashboard-balance-sign.test.js | 3 |
 | pages/dashboard-default-period.test.js | 1 |
@@ -275,7 +277,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **790** |
+| **Total (jest)** | **797** |
 
 Grand total is Screen + Feature + Aggregation.
 
