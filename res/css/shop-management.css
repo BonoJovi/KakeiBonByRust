@@ -35,6 +35,12 @@ body {
     flex-shrink: 0;
 }
 
+.back-to-transaction-btn {
+    margin-bottom: 12px;
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+
 .section {
     background: white;
     border-radius: 8px;

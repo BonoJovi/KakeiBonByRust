@@ -2,8 +2,8 @@
 
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-10 JST  
-**総テスト数**: 777件 (jest suite 118 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-15 JST  
+**総テスト数**: 779件 (jest suite 120 ファイル、`npm test` 実測)
 
 ---
 
@@ -76,6 +76,8 @@
   - [pages/product-management-page.test.js](#pagesproduct-management-pagetestjs)
   - [pages/product-management-link-draft.test.js](#pagesproduct-management-link-drafttestjs)
   - [pages/shop-management-disabled.test.js](#pagesshop-management-disabledtestjs)
+  - [pages/shop-management-side-trip-back.test.js](#pagesshop-management-side-trip-backtestjs)
+  - [pages/shop-management-no-side-trip-back.test.js](#pagesshop-management-no-side-trip-backtestjs)
   - [pages/transaction-management-disabled-shop.test.js](#pagestransaction-management-disabled-shoptestjs)
   - [pages/account-management-disabled.test.js](#pagesaccount-management-disabledtestjs)
   - [pages/account-management-save-error-keeps-form.test.js](#pagesaccount-management-save-error-keeps-formtestjs)
@@ -1244,6 +1246,34 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/shop-management-side-trip-back.test.js
+
+入出金ウィンドウの「店舗管理」から店舗マスタへ寄り道したときの戻るボタン。これまで戻る手段は、店舗の保存成功と、メニューの「管理 → 入出金管理」だけだった。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should show the back button and go to the transaction page when it is clicked on the side trip` | 呼び出し元が入出金管理 (`transaction_mgmt`) のとき「← 入出金入力に戻る」ボタンを表示し、押すと入出金管理へ移る (入出金ウィンドウは保存済みの状態から復元される) |
+
+**ファイル**: tests/frontend/pages/shop-management-side-trip-back.test.js
+
+---
+
+### pages/shop-management-no-side-trip-back.test.js
+
+メニューから店舗マスタを開いたとき (寄り道ではないとき) は戻り先がないので、戻るボタンを出さない。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should hide the back button when the page is not opened from the transaction window` | 寄り道でなければ「← 入出金入力に戻る」ボタンは非表示 |
+
+**ファイル**: tests/frontend/pages/shop-management-no-side-trip-back.test.js
+
+---
+
 ### pages/transaction-management-disabled-shop.test.js
 
 入出金画面で無効な店舗を使った取引の回帰テスト (潜在監査 M7)。選択肢に無効な店舗が無く「未指定」に落ち、保存で店舗が消えていた。
@@ -2161,7 +2191,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **機能別テスト** | **579件** |
+| **機能別テスト** | **581件** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -2224,6 +2254,8 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/product-management-page.test.js | 1 |
 | pages/product-management-link-draft.test.js | 5 |
 | pages/shop-management-disabled.test.js | 4 |
+| pages/shop-management-side-trip-back.test.js | 1 |
+| pages/shop-management-no-side-trip-back.test.js | 1 |
 | pages/transaction-management-disabled-shop.test.js | 2 |
 | pages/account-management-disabled.test.js | 4 |
 | pages/account-management-save-error-keeps-form.test.js | 2 |
@@ -2278,7 +2310,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **777件** |
+| **総計 (jest)** | **779件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 
