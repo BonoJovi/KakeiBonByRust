@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
 import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
 import { setupIndicators } from './indicators.js';
@@ -843,24 +844,6 @@ async function handleUserDelete(userId) {
         }
         throw error;
     }
-}
-
-function setupCustomValidationMessages() {
-    // Set custom validation messages for required fields
-    const requiredInputs = document.querySelectorAll('input[required], select[required], textarea[required]');
-    
-    requiredInputs.forEach(input => {
-        input.addEventListener('invalid', function(e) {
-            if (this.validity.valueMissing) {
-                this.setCustomValidity(i18n.t('validation.required'));
-            }
-        });
-        
-        // Clear custom validity on input
-        input.addEventListener('input', function() {
-            this.setCustomValidity('');
-        });
-    });
 }
 
 function showMessage(elementId, message, type) {

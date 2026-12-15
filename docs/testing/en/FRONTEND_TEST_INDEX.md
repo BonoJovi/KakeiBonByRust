@@ -3,7 +3,7 @@
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
 **Last Updated**: 2026-12-15 JST  
-**Total Tests**: 779 (jest suites; 120 test files, per `npm test`)
+**Total Tests**: 790 (jest suites; 121 test files, per `npm test`)
 
 ---
 
@@ -16,10 +16,11 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the current-password field, renames when the new password is left blank, and otherwise sets the new password with `reset_general_user_password` (checked first, the encrypted-data refusal explained; latent-audit L23); editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (33)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (581 tests)
+### Feature-Specific Tests (592 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
+- **custom-validity.test.js** - Native form-validation bubbles in the UI language (`res/js/custom-validity.js`): below `min`, above `max`, a fraction (`step`), an empty required field, an unreadable number and a partly filled date / date-time each get their i18n message (with the min / max value filled in; other field types with bad input keep the WebView message); the message is cleared when the value changes and replaced on the next check; a negative total amount in the real transaction form gets the min message (11)
 - **tax-calc.test.js** - Tax calculation utility tests (12)
 - **pages/transaction-detail-draft-storage.test.js** - Imports the real detail page module and calls its exported `persistDraft` / `consumeDraft` / `clearDraft` (the detail draft kept in sessionStorage for the detail → product master round trip): a stored draft reads back unchanged, nothing stored reads as null, malformed JSON reads as null and is removed, clear removes the draft, a second persist overwrites the first, and an edit-mode draft keeps `detail_id` and `selected_product_id` (6)
 - **pages/transaction-detail-product-link.test.js** - Boots the real detail page: picking a product suggestion sets the hidden product id and picking another replaces it; typing after a pick drops the id, so the detail is saved with `productId` null; editing a product-linked detail restores its id, a free-text detail has none, and a row without a `product_id` field is saved with `productId` null; reopening the window clears the id and the list; the list shows the newest answer with no item active (Enter picks nothing); an answer that arrives after the window was reopened is not shown (9)
@@ -154,9 +155,10 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **581** |
+| **Feature-Specific Tests** | **592** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
+| custom-validity.test.js | 11 |
 | tax-calc.test.js | 12 |
 | pages/transaction-detail-draft-storage.test.js | 6 |
 | pages/transaction-detail-product-link.test.js | 9 |
@@ -273,7 +275,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **779** |
+| **Total (jest)** | **790** |
 
 Grand total is Screen + Feature + Aggregation.
 
