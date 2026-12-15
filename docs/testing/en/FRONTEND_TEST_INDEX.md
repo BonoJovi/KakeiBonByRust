@@ -2,8 +2,8 @@
 
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
-**Last Updated**: 2026-12-10 JST  
-**Total Tests**: 777 (jest suites; 118 test files, per `npm test`)
+**Last Updated**: 2026-12-15 JST  
+**Total Tests**: 779 (jest suites; 120 test files, per `npm test`)
 
 ---
 
@@ -16,7 +16,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/user-management-admin-validation.test.js** - Boots the real user management page (admin session): adding a user refuses a blank name under the field and a mismatched, too short (code points) password in the form message, and sends `create_general_user` with the trimmed name; the Save button does not submit without a password; editing another user hides the current-password field, renames when the new password is left blank, and otherwise sets the new password with `reset_general_user_password` (checked first, the encrypted-data refusal explained; latent-audit L23); editing the admin's own row runs the shared self-edit checks, which must never call `update_admin_user_info` and save through `update_admin_user_with_reencryption` (33)
 - **pages/user-management-self-edit-validation.test.js** - Boots the real user management page (general-user session) and runs the shared self-edit checks on the user's own row, which must never call `update_general_user_info` and save through `update_general_user_with_reencryption` (16)
 
-### Feature-Specific Tests (579 tests)
+### Feature-Specific Tests (581 tests)
 
 - **transaction-detail-tax-calculation.test.js** - Tax calculation tests on the real helpers in `detail-tax-calc.js` (tax rates, 1 yen, the maximum amount, rounding types, exact splits of a tax-included amount, a round trip); a typed tax-included price is always kept, with the tax carved out of it when no exact tax-excluded split exists (latent-audit scan2-T2) (33)
 - **toast.test.js** - Toast notification tests (14)
@@ -80,6 +80,8 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/product-management-page.test.js** - Boots the real product master page: editing a product whose manufacturer is disabled keeps `manufacturer_id` on save (latent-audit M5) (1)
 - **pages/product-management-link-draft.test.js** - Boots the real product master page from the detail → product-master jump (`?return_to=`): after adding a product, the detail draft is linked only to the product whose name matches exactly, never to another search candidate (latent-audit L17); without a detail draft none is created, an empty search leaves the draft alone, and linking keeps every non-product field (5)
 - **pages/shop-management-disabled.test.js** - Boots the real shop master page: "show disabled" lists disabled shops with the disabled label, a late response from a quick double toggle does not overwrite the newer list, and the add / edit form's "disabled" checkbox is shown and sent as `isDisabled` (latent-audit M7) (4)
+- **pages/shop-management-side-trip-back.test.js** - Boots the real shop master page on the side trip from the transaction window (session source screen `transaction_mgmt`): the "Back to transaction entry" button is shown and moves to the transaction page, which restores its window from the saved modal state (1)
+- **pages/shop-management-no-side-trip-back.test.js** - Boots the real shop master page without the side trip: the "Back to transaction entry" button stays hidden (1)
 - **pages/transaction-management-disabled-shop.test.js** - Boots the real transaction page: editing a transaction whose shop is disabled keeps that shop selected (shown with the disabled label) and saves it, while a new transaction is not offered the disabled shop (latent-audit M7) (2)
 - **pages/account-management-disabled.test.js** - Boots the real account master page: "show disabled" lists disabled accounts with the disabled label (NONE never listed), a late response from a quick double toggle does not overwrite the newer list, and the add / edit form's "disabled" checkbox is shown and sent as `isDisabled` (latent-audit M7) (4)
 - **pages/account-management-save-error-keeps-form.test.js** - Boots the real account master page: a save rejected by the backend (`duplicate_code`) or stopped by the form checks (whitespace-only name) keeps the modal open with the typed input (latent-audit scan2-M4) (2)
@@ -152,7 +154,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/index-setup-validation.test.js | 34 |
 | pages/user-management-admin-validation.test.js | 33 |
 | pages/user-management-self-edit-validation.test.js | 16 |
-| **Feature-Specific Tests** | **579** |
+| **Feature-Specific Tests** | **581** |
 | transaction-detail-tax-calculation.test.js | 33 |
 | toast.test.js | 14 |
 | tax-calc.test.js | 12 |
@@ -215,6 +217,8 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/product-management-page.test.js | 1 |
 | pages/product-management-link-draft.test.js | 5 |
 | pages/shop-management-disabled.test.js | 4 |
+| pages/shop-management-side-trip-back.test.js | 1 |
+| pages/shop-management-no-side-trip-back.test.js | 1 |
 | pages/transaction-management-disabled-shop.test.js | 2 |
 | pages/account-management-disabled.test.js | 4 |
 | pages/account-management-save-error-keeps-form.test.js | 2 |
@@ -269,7 +273,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **777** |
+| **Total (jest)** | **779** |
 
 Grand total is Screen + Feature + Aggregation.
 
