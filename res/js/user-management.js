@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupCustomValidationMessages } from './custom-validity.js';
+import { escapeHtml } from './escape-html.js';
 import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
@@ -10,6 +12,7 @@ import { createMenuBar, handleLogout, handleQuit } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { invalidatePeriodSettingsCache } from './period.js';
 import { fitWindowToScreen } from './window-fit.js';
+import { formatUtcAsLocalDateTime } from './format-local-date.js';
 import { showToast } from './toast.js';
 import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
 
@@ -104,6 +107,7 @@ function initModals() {
             const passwordInput = document.getElementById('password');
             const passwordConfirmInput = document.getElementById('password-confirm');
             const usernameInput = document.getElementById('username');
+            const passwordResetHint = document.getElementById('password-reset-hint');
 
             // Clear password fields on every open so a previous session's
             // typed value can't leak into the next edit. The inline
@@ -120,6 +124,7 @@ function initModals() {
 
             if (mode === 'add') {
                 title.textContent = i18n.t('user_mgmt.add_user');
+                passwordResetHint.style.display = 'none';
                 // New users have no encrypted data yet, so the "current
                 // password" prompt would be meaningless — hide it.
                 oldPasswordGroup.style.display = 'none';
@@ -143,10 +148,18 @@ function initModals() {
                 // reject. Self-edit keeps the full three-input shape.
                 const isSelfEdit = currentSessionUser
                     && data.userId === currentSessionUser.user_id;
-                const passwordFieldsDisplay = isSelfEdit ? 'block' : 'none';
-                oldPasswordGroup.style.display = passwordFieldsDisplay;
-                passwordGroup.style.display = passwordFieldsDisplay;
-                passwordConfirmGroup.style.display = passwordFieldsDisplay;
+                // Latent-audit L23 — the administrator may set a new
+                // password for another (general) user who forgot theirs.
+                // The current password is not asked: the backend refuses
+                // the reset if that user has encrypted data, which only the
+                // old password could decrypt. Left blank, the save renames.
+                const isPasswordReset = !isSelfEdit && isSessionAdmin()
+                    && data.role === ROLE_USER;
+                oldPasswordGroup.style.display = isSelfEdit ? 'block' : 'none';
+                const newPasswordDisplay = (isSelfEdit || isPasswordReset) ? 'block' : 'none';
+                passwordGroup.style.display = newPasswordDisplay;
+                passwordConfirmGroup.style.display = newPasswordDisplay;
+                passwordResetHint.style.display = isPasswordReset ? 'block' : 'none';
                 oldPasswordInput.required = false;
                 passwordInput.required = false;
                 passwordConfirmInput.required = false;
@@ -407,6 +420,18 @@ async function handleLanguageChange(langCode) {
 function setupModalEventHandlers() {
     const addUserBtn = document.getElementById('add-user-btn');
     addUserBtn?.addEventListener('click', openAddUserModal);
+    // Only an admin can create users (create_general_user is admin-only);
+    // a general user pressing the button just got a raw English error
+    // (latent-audit L30).
+    // The footer holds only this button, so it is hidden too; its divider
+    // line alone suggested that something should be shown there. An inline
+    // style is used because `.section-footer { display: flex }` in the page
+    // CSS would override the `hidden` attribute.
+    if (addUserBtn && !isSessionAdmin()) {
+        addUserBtn.hidden = true;
+        const footer = addUserBtn.closest('.section-footer');
+        if (footer) footer.style.display = 'none';
+    }
 
     const periodSettingsBtn = document.getElementById('open-period-settings-btn');
     periodSettingsBtn?.addEventListener('click', () => periodSettingsModal.open('edit', {}));
@@ -486,6 +511,16 @@ async function loadUsers() {
     }
 }
 
+/** Whether `userId` is the logged-in user's own row. */
+function isSelfEdit(userId) {
+    return Boolean(userId) && currentSessionUser?.user_id === userId;
+}
+
+/** Whether the logged-in user is the admin (admin-only actions). */
+function isSessionAdmin() {
+    return currentSessionUser?.role === ROLE_ADMIN;
+}
+
 function createUserRow(user) {
     const row = document.createElement('tr');
     
@@ -498,7 +533,10 @@ function createUserRow(user) {
     const editText = i18n.t('user_mgmt.edit');
     const deleteText = i18n.t('user_mgmt.delete');
     
-    const deleteButton = isAdmin ? '' : 
+    // Deleting a user is admin-only, and the admin row itself is never
+    // deletable; a general user saw a delete button on their own row that
+    // only led to a raw English error (latent-audit L30).
+    const deleteButton = (isAdmin || !isSessionAdmin()) ? '' :
         `<button class="btn-small btn-delete" data-user-id="${user.user_id}">${deleteText}</button>`;
     
     row.innerHTML = `
@@ -531,7 +569,7 @@ function openAddUserModal() {
 
 function openEditUserModal(user) {
     showMessage('form-message', '', '');
-    userModal.open('edit', { userId: user.user_id, username: user.name });
+    userModal.open('edit', { userId: user.user_id, username: user.name, role: user.role });
 }
 
 function closeUserModal() {
@@ -547,18 +585,39 @@ async function handleUserSave() {
 
     clearValidationError(usernameInput);
 
+    // Validation — required. A whitespace-only name trims to '' and the
+    // login form could never submit it (latent-audit M13; the Rust side
+    // rejects it too).
+    if (!username) {
+        showValidationError(usernameInput, i18n.t('validation.required'));
+        throw new Error('Validation error: username required');
+    }
+
     // Validation — max length (mirrors Rust defense in src/services/user_management.rs)
     if ([...username].length > MAX_NAME_LEN) {
         showMaxLengthError(usernameInput, i18n.t('user_mgmt.username'), MAX_NAME_LEN);
         throw new Error('Validation error: username too long');
     }
 
-    if (password && password !== passwordConfirm) {
+    // A confirmation typed without a password is a mismatch too; it used
+    // to be ignored, and the save went ahead as a rename.
+    if ((password || passwordConfirm) && password !== passwordConfirm) {
         showMessage('form-message', i18n.t('error.password_mismatch'), 'error');
         throw new Error('Password mismatch');
     }
 
-    if (password && password.length < 16) {
+    // A whitespace-only password is rejected by the backend as "Password
+    // cannot be empty!"; catch it here with the password message
+    // (latent-audit L24).
+    if (password && password.trim() === '') {
+        showMessage('form-message', i18n.t('error.password_empty'), 'error');
+        throw new Error('Password empty');
+    }
+
+    // Count characters (code points) like the backend's chars().count(),
+    // not UTF-16 units: 8 emoji are 16 units but only 8 characters
+    // (latent-audit L31).
+    if (password && [...password].length < 16) {
         showMessage('form-message', i18n.t('error.password_too_short'), 'error');
         throw new Error('Password too short');
     }
@@ -568,10 +627,11 @@ async function handleUserSave() {
     // every encrypted field with the old key before re-encrypting with
     // the new one. Without this guard the frontend could send the new
     // hash while every ciphertext still needs the old key, orphaning
-    // the data forever (see change_password_in_tx). Only enforced in
-    // edit mode — add mode has no encrypted data yet and no old
-    // password to check against.
-    if (editingUserId && password && !oldPassword) {
+    // the data forever (see change_password_in_tx). Renaming oneself
+    // needs it too: the backend checks it against the stored password
+    // before renaming. Not asked when an admin renames someone else or
+    // sets a new password for them (latent-audit L23), or in add mode.
+    if (isSelfEdit(editingUserId) && !oldPassword) {
         showMessage('form-message', i18n.t('error.current_password_required'), 'error');
         throw new Error('Current password required');
     }
@@ -592,12 +652,39 @@ async function handleUserSave() {
         // there instead of dropping the generic classifier's toast.
         // Handled before mapMasterErrorCode because the shared
         // classifier has no concept of the current-password input.
+        // Latent-audit L23 — the user has encrypted data that a new
+        // password set by the administrator would make unreadable.
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.PASSWORD_RESET_ENCRYPTED_DATA) {
+            showMessage('form-message', i18n.t('user_mgmt.reset_password_encrypted_data'), 'error');
+            throw error;
+        }
+
         if (error && typeof error === 'object'
             && error.code === API_ERROR_CODES.OLD_PASSWORD_INCORRECT) {
             const oldPasswordInput = document.getElementById('old-password');
             showValidationError(oldPasswordInput, i18n.t('error.old_password_incorrect'));
             showMessage('form-message', '', '');
             throw error;
+        }
+
+        // Password / username validation from the backend. The shared
+        // classifier maps any 'cannot be empty' to `user_mgmt.empty_name`,
+        // an undefined key shown raw under the username field — even for
+        // "Password cannot be empty!" (latent-audit L24). Route these by
+        // their leading label instead.
+        if (error && typeof error === 'object' && error.code === API_ERROR_CODES.VALIDATION) {
+            const message = String(error.message || '');
+            if (message.startsWith('Password')) {
+                const key = message.includes('at least') ? 'error.password_too_short' : 'error.password_empty';
+                showMessage('form-message', i18n.t(key), 'error');
+                throw error;
+            }
+            if (message.startsWith('Username') && message.includes('cannot be empty')) {
+                showMessage('form-message', '', '');
+                showValidationError(usernameInput, i18n.t('validation.required'));
+                throw error;
+            }
         }
 
         // Backend not_found means the edit target was deleted between
@@ -686,7 +773,7 @@ async function updateUser(userId, username, password, oldPassword) {
     // rename-only vs. password-only paths share one shape.
     const nextUsername = username !== user.name ? username : null;
 
-    if (password) {
+    if (isSelfEdit(userId)) {
         // Password change: route through the `_with_reencryption`
         // command so re-encrypting every ENCRYPTED_FIELDS row and
         // updating USERS.PAW commit as one atomic step. The `_info`
@@ -695,10 +782,12 @@ async function updateUser(userId, username, password, oldPassword) {
         // self-only — an admin editing someone else's row cannot
         // derive the target's encryption key, so the frontend must
         // not offer this path for cross-user edits (Fable-5 #19).
+        // Editing oneself always goes through the command that checks
+        // the current password; newPassword null means rename only.
         const params = {
             oldPassword,
             username: nextUsername,
-            newPassword: password,
+            newPassword: password || null,
         };
         if (user.role === ROLE_ADMIN) {
             await invoke('update_admin_user_with_reencryption', params);
@@ -706,13 +795,19 @@ async function updateUser(userId, username, password, oldPassword) {
             await invoke('update_general_user_with_reencryption', params);
         }
     } else {
-        // Rename-only path. `userId` addresses the target explicitly
+        // An admin renaming someone else, or setting a new password for a
+        // general user who forgot theirs. `userId` addresses the target explicitly
         // so an admin editing someone else lands on that user's row
         // instead of silently being pointed back at the session user
-        // (Fable-5 #19). Backend authorises: self-edit is always
-        // allowed, cross-user edits require an admin session.
+        // (Fable-5 #19). The backend allows this only for an admin
+        // renaming someone else; renaming oneself needs the current
+        // password and goes through the branch above.
         const params = { userId, username: nextUsername };
-        if (user.role === ROLE_ADMIN) {
+        if (password && user.role !== ROLE_ADMIN) {
+            // A new password for a user who forgot theirs (latent-audit
+            // L23); a rename in the same form is saved with it.
+            await invoke('reset_general_user_password', { ...params, newPassword: password });
+        } else if (user.role === ROLE_ADMIN) {
             await invoke('update_admin_user_info', params);
         } else {
             await invoke('update_general_user_info', params);
@@ -738,33 +833,17 @@ async function handleUserDelete(userId) {
         showToast(i18n.t('user_mgmt.user_deleted'), { variant: 'success' });
         await loadUsers();
     } catch (error) {
-        // admin_protected → dedicated wording; anything else → generic
-        // failure message with a properly-unwrapped body.
+        // admin_protected / last_general_user → dedicated wording; anything
+        // else → generic failure message with a properly-unwrapped body.
         if (error && typeof error === 'object' && error.code === API_ERROR_CODES.ADMIN_PROTECTED) {
             showToast(i18n.t('user_mgmt.admin_protected'), { variant: 'error' });
+        } else if (error && typeof error === 'object' && error.code === API_ERROR_CODES.LAST_GENERAL_USER) {
+            showToast(i18n.t('user_mgmt.last_general_user'), { variant: 'error' });
         } else {
             showToast(i18n.t('error.delete_user_failed') + ': ' + formatApiError(error), { variant: 'error' });
         }
         throw error;
     }
-}
-
-function setupCustomValidationMessages() {
-    // Set custom validation messages for required fields
-    const requiredInputs = document.querySelectorAll('input[required], select[required], textarea[required]');
-    
-    requiredInputs.forEach(input => {
-        input.addEventListener('invalid', function(e) {
-            if (this.validity.valueMissing) {
-                this.setCustomValidity(i18n.t('validation.required'));
-            }
-        });
-        
-        // Clear custom validity on input
-        input.addEventListener('input', function() {
-            this.setCustomValidity('');
-        });
-    });
 }
 
 function showMessage(elementId, message, type) {
@@ -779,13 +858,8 @@ function showMessage(elementId, message, type) {
     }
 }
 
+// Stored timestamps are UTC; show them in the user's local time.
 function formatDateTime(dateTimeStr) {
     if (!dateTimeStr) return '-';
-    return dateTimeStr.replace('T', ' ').substring(0, 19);
-}
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return escapeHtml(formatUtcAsLocalDateTime(dateTimeStr));
 }

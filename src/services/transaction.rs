@@ -159,6 +159,11 @@ pub struct TransactionHeaderWithInfo {
     pub is_scheduled: i64,
     pub entry_dt: String,
     pub update_dt: Option<String>,
+    /// `"expense"` (this expense was cancelled) or `"refund"` (this income is
+    /// the refund of a cancelled expense); `None` outside a cancelled pair.
+    pub cancel_role: Option<String>,
+    /// The date of the other transaction of the pair, when in one.
+    pub cancel_partner_date: Option<String>,
 }
 
 /// Transaction data structure for list display (header-based)
@@ -192,6 +197,15 @@ pub struct Transaction {
     pub to_account_name: Option<String>,
     #[sqlx(rename = "MEMO_TEXT")]
     pub memo_text: Option<String>,
+    /// `"expense"` / `"refund"` in a cancelled pair, `None` otherwise.
+    #[sqlx(rename = "CANCEL_ROLE")]
+    pub cancel_role: Option<String>,
+    /// Item name of the first detail (lowest DETAIL_ID), shown as the
+    /// list's description; None when the transaction has no details.
+    #[sqlx(rename = "FIRST_ITEM_NAME")]
+    pub first_item_name: Option<String>,
+    #[sqlx(rename = "DETAIL_COUNT")]
+    pub detail_count: i64,
 }
 
 /// Transaction list response with pagination
@@ -222,6 +236,24 @@ pub enum TransactionError {
     /// with an i18n key, instead of leaking the raw English message
     /// through `formatApiError` on a ja-JP UI.
     TransferSameAccount,
+    /// Latent-audit M2 — the update changes the header's category1 while
+    /// the transaction has details. Their category2/3 belong to the old
+    /// category1, so the change is refused (mapped to the
+    /// `category1_has_details` code) instead of leaving header and details
+    /// disagreeing on income / expense.
+    Category1HasDetails,
+    /// The account the category needs is the NONE account; see
+    /// `missing_required_account`. Mapped to the `account_required` code.
+    AccountRequired,
+    /// Cancel refused: not an actual (non-scheduled) expense, or already in
+    /// a cancelled pair (as the expense or as a refund).
+    CancellationNotAllowed,
+    /// Cancel refused: the refund date is before the expense date.
+    CancellationDateBeforeExpense,
+    /// Edit refused: it would change the amount, category1, accounts or
+    /// scheduled flag of a transaction in a cancelled pair, or put the
+    /// refund before the expense.
+    CancellationLocked,
 }
 
 impl std::fmt::Display for TransactionError {
@@ -232,6 +264,21 @@ impl std::fmt::Display for TransactionError {
             TransactionError::NotFound => write!(f, "Transaction not found"),
             TransactionError::TransferSameAccount => {
                 write!(f, "Transfer source and destination accounts must be different")
+            }
+            TransactionError::Category1HasDetails => {
+                write!(f, "Category cannot be changed while the transaction has details")
+            }
+            TransactionError::AccountRequired => {
+                write!(f, "An account is required for this category")
+            }
+            TransactionError::CancellationNotAllowed => {
+                write!(f, "Only an actual expense that is not cancelled yet can be cancelled")
+            }
+            TransactionError::CancellationDateBeforeExpense => {
+                write!(f, "The refund date cannot be before the expense date")
+            }
+            TransactionError::CancellationLocked => {
+                write!(f, "A cancelled transaction or its refund cannot be changed this way")
             }
         }
     }
@@ -269,7 +316,29 @@ impl From<TransactionError> for ApiError {
             TransactionError::ValidationError(msg) => ApiError::validation(msg),
             TransactionError::DatabaseError(msg) => ApiError::database(msg),
             TransactionError::TransferSameAccount => ApiError::transfer_same_account(),
+            TransactionError::Category1HasDetails => ApiError::category1_has_details(),
+            TransactionError::AccountRequired => ApiError::account_required(),
+            TransactionError::CancellationNotAllowed => ApiError::cancellation_not_allowed(),
+            TransactionError::CancellationDateBeforeExpense => {
+                ApiError::cancellation_date_before_expense()
+            }
+            TransactionError::CancellationLocked => ApiError::cancellation_locked(),
         }
+    }
+}
+
+/// Whether the account the category needs is left as the NONE account: an
+/// EXPENSE needs FROM, an INCOME needs TO and a TRANSFER needs both. Such a
+/// row counts as an expense or income but moves no account balance, since
+/// the dashboard hides NONE. Shared with the recurring rule write path.
+pub(crate) fn missing_required_account(category1_code: &str, from: &str, to: &str) -> bool {
+    let from_missing = from == consts::NONE_ACCOUNT_CODE;
+    let to_missing = to == consts::NONE_ACCOUNT_CODE;
+    match category1_code {
+        "EXPENSE" => from_missing,
+        "INCOME" => to_missing,
+        "TRANSFER" => from_missing || to_missing,
+        _ => false,
     }
 }
 
@@ -277,6 +346,20 @@ impl From<TransactionError> for ApiError {
 fn validate_memo_length(memo_text: &str) -> Result<(), TransactionError> {
     validation::validate_max_chars("Memo", memo_text, consts::MAX_MEMO_LEN)
         .map_err(TransactionError::ValidationError)
+}
+
+/// A detail always carries its header's category1: its category2/3 belong
+/// to it, and aggregation groups details by it (latent-audit M2).
+fn ensure_detail_category1_matches(
+    detail_category1: &str,
+    header_category1: &str,
+) -> Result<(), TransactionError> {
+    if detail_category1 != header_category1 {
+        return Err(TransactionError::ValidationError(
+            "Detail category must match the transaction's category".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// TRANSACTIONS_DETAIL.ITEM_NAME length guard.
@@ -340,6 +423,40 @@ pub struct RecalcChangeEntry {
     pub change_type: String,
 }
 
+/// The header columns a bulk recalc may change, as one comparable tuple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct RecalcHeaderState {
+    total_amount: i64,
+    tax_rounding_type: i64,
+    tax_included_type: i64,
+}
+
+/// One header the recalc changed: the state it found and the state it wrote.
+#[derive(Debug, Serialize, Deserialize)]
+struct RecalcJournalEntry {
+    transaction_id: i64,
+    before: RecalcHeaderState,
+    after: RecalcHeaderState,
+}
+
+/// Change journal written next to the recalc backup
+/// (`<backup>.changes.json`). `restore_totals_from_backup` replays it in
+/// reverse: only the headers the recalc actually changed are reverted — all
+/// three columns — and only while they still hold the value the recalc
+/// wrote, so edits made after the recalc survive (latent-audit M9).
+#[derive(Debug, Serialize, Deserialize)]
+struct RecalcJournal {
+    user_id: i64,
+    changes: Vec<RecalcJournalEntry>,
+}
+
+/// Path of the change journal that belongs to a recalc backup file.
+fn recalc_journal_path(backup_path: &std::path::Path) -> std::path::PathBuf {
+    let mut name = backup_path.as_os_str().to_os_string();
+    name.push(".changes.json");
+    std::path::PathBuf::from(name)
+}
+
 /// Result of `restore_totals_from_backup`. Reports how many header rows
 /// actually had their `TOTAL_AMOUNT` reverted to the backup value.
 #[derive(Debug, Serialize, Deserialize)]
@@ -360,79 +477,125 @@ pub struct DetailForRecalc {
     pub tax_rate: i64,
 }
 
-/// Compute the recommended `TOTAL_AMOUNT` for a transaction header from its
-/// detail rows and the header's `TAX_ROUNDING_TYPE`.
+/// Validate a transaction datetime as a real `YYYY-MM-DD HH:MM:SS` value
+/// (latent-audit L8). Only the length used to be checked, so strings such as
+/// "2024-13-45 99:99:99" were stored and broke the date-string comparisons
+/// the list filters rely on.
+fn validate_transaction_datetime(value: &str) -> Result<(), TransactionError> {
+    let well_formed = value.len() == 19
+        && chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").is_ok();
+    if well_formed {
+        Ok(())
+    } else {
+        Err(TransactionError::ValidationError(
+            "Invalid datetime format. Use YYYY-MM-DD HH:MM:SS".to_string(),
+        ))
+    }
+}
+
+/// Whether an optional SHOP_ID / PRODUCT_ID reference is usable by
+/// `user_id`: `None`, or a row owned by that user. The FKs only check that
+/// some row exists, so without this another user's shop / product could be
+/// linked, and its name then shown on this user's rows (latent-audit L2).
+/// `exists_sql` is `SHOP_EXISTS_FOR_USER` or `PRODUCT_EXISTS_FOR_USER`.
+pub(crate) async fn owned_by_user(
+    pool: &SqlitePool,
+    exists_sql: &str,
+    user_id: i64,
+    id: Option<i64>,
+) -> Result<bool, sqlx::Error> {
+    let Some(id) = id else {
+        return Ok(true);
+    };
+    let found: Option<i64> = sqlx::query_scalar(exists_sql)
+        .bind(id)
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// Round an amount expressed in 1/100ths of a yen back to whole yen under
+/// the given `TAX_ROUNDING_TYPE`. All inputs are non-negative (AMOUNT and
+/// TAX_RATE are validated `>= 0`), so integer division is floor.
 ///
-/// The shape mirrors `build_detail_query` in `services::aggregation`, so the
-/// header total a saved transaction carries always matches what the
-/// dashboard would re-derive by walking the details:
-///
-/// 1. Each detail is classified as either *already tax-included* (when
-///    `TAX_RATE = 0` or `AMOUNT == AMOUNT_INCLUDING_TAX`) or *needs gross-up*.
-/// 2. For each tax rate present, the pre-tax amounts are summed before the
-///    gross-up factor is applied — never the other way around — and the
-///    rounding rule is applied exactly once per `(rate, rounding_type)` slice
-///    to avoid the per-detail rounding error that v1.x carried.
-/// 3. The integer slices are summed to produce the header total.
-///
-/// `tax_rounding_type` follows the existing constants:
 /// - `0` → floor (`TAX_ROUND_DOWN`)
 /// - `1` → half-away-from-zero (`TAX_ROUND_HALF_UP`)
 /// - `2` → ceil (`TAX_ROUND_UP`)
-/// Anything else falls back to floor, matching the SQL `ELSE` arm.
+///
+/// Anything else falls back to floor, matching the SQL `ELSE` arm in
+/// `services::aggregation::build_detail_query`.
+fn round_hundredths(hundredths: i64, tax_rounding_type: i64) -> i64 {
+    match tax_rounding_type {
+        consts::TAX_ROUND_DOWN => hundredths / 100,
+        consts::TAX_ROUND_HALF_UP => (hundredths + 50) / 100,
+        consts::TAX_ROUND_UP => (hundredths + 99) / 100,
+        _ => hundredths / 100,
+    }
+}
+
+/// The tax-included amount of one detail row.
+///
+/// `AMOUNT` is always tax-excluded (owner decision 2026-09-26), so the
+/// tax-included figure is `AMOUNT_INCLUDING_TAX`. When that column is
+/// missing — `NULL`, or the `0` empty-input sentinel on a non-zero row —
+/// it is derived from `AMOUNT` and `TAX_RATE` under the header's rounding
+/// mode. The startup migration backfills legacy rows, so the fallback only
+/// covers rows written later through the `Option` API.
+fn detail_included_amount(detail: &DetailForRecalc, tax_rounding_type: i64) -> i64 {
+    match detail.amount_including_tax {
+        Some(included) if !(included == 0 && detail.amount > 0) => included,
+        _ => detail.amount + round_hundredths(detail.amount * detail.tax_rate, tax_rounding_type),
+    }
+}
+
+/// Compute the recommended `TOTAL_AMOUNT` of a **tax-excluded** header from
+/// its detail rows and the header's `TAX_ROUNDING_TYPE`.
+///
+/// `AMOUNT` is always tax-excluded, so for each tax rate present the
+/// amounts are summed first and grossed up by `(100 + rate) / 100` second,
+/// with the rounding rule applied exactly once per rate — never per detail,
+/// which is the accumulation error v1.x carried. The integer slices are then
+/// summed. The shape mirrors the pre-tax branch of `build_detail_query` in
+/// `services::aggregation`.
+///
+/// There is deliberately no "`AMOUNT == AMOUNT_INCLUDING_TAX` means already
+/// included" short-circuit: a small row whose tax rounds to 0 yen would match
+/// it and silently skip the gross-up (latent-audit L1).
 pub fn calculate_recommended_total(
     details: &[DetailForRecalc],
     tax_rounding_type: i64,
 ) -> i64 {
     use std::collections::HashMap;
 
-    // (already_included_sum, pretax_sum) keyed by tax_rate
-    let mut by_rate: HashMap<i64, (i64, i64)> = HashMap::new();
-
+    let mut pretax_by_rate: HashMap<i64, i64> = HashMap::new();
     for d in details {
-        let is_already_included = d.tax_rate == 0
-            || d.amount_including_tax.map_or(false, |inc| inc == d.amount);
-
-        let entry = by_rate.entry(d.tax_rate).or_insert((0, 0));
-        if is_already_included {
-            entry.0 += d.amount;
-        } else {
-            entry.1 += d.amount;
-        }
+        *pretax_by_rate.entry(d.tax_rate).or_insert(0) += d.amount;
     }
 
-    let mut total: i64 = 0;
-    for (rate, (already, pretax)) in by_rate {
-        // pretax * (100 + rate) is the un-rounded grossed amount in 1/100ths
-        // of a yen; rounding it back to whole yen depends on the chosen mode.
-        let grossed = pretax * (100 + rate);
-        let pretax_grossed = match tax_rounding_type {
-            consts::TAX_ROUND_DOWN => grossed / 100,            // floor (positive only)
-            consts::TAX_ROUND_HALF_UP => (grossed + 50) / 100,  // half-away-from-zero, positive
-            consts::TAX_ROUND_UP => (grossed + 99) / 100,       // ceil, positive
-            _ => grossed / 100,
-        };
-        total += already + pretax_grossed;
-    }
-
-    total
+    pretax_by_rate
+        .into_iter()
+        .map(|(rate, pretax)| round_hundredths(pretax * (100 + rate), tax_rounding_type))
+        .sum()
 }
 
 /// Compute the header total under an explicit `(tax_rounding, tax_included)`
-/// pair. The "tax-included" branch takes the SUM verbatim — no gross-up, no
-/// rounding — because in that mode the user has declared the per-detail
-/// AMOUNT values are already inclusive of tax. The "tax-excluded" branch
-/// delegates to `calculate_recommended_total`, which still honours the
-/// per-detail `AMOUNT == AMOUNT_INCLUDING_TAX` short-circuit so a single
-/// already-included row inside an otherwise-excluded ledger does not get
-/// grossed up a second time.
+/// pair.
+///
+/// - Tax-included header: the per-row tax-included amounts are summed
+///   verbatim (see `detail_included_amount`), since each row's price already
+///   carries its own tax.
+/// - Tax-excluded header: delegates to `calculate_recommended_total`.
 pub fn calculate_recommended_total_with_settings(
     details: &[DetailForRecalc],
     tax_rounding_type: i64,
     tax_included_type: i64,
 ) -> i64 {
     if tax_included_type == consts::TAX_INCLUDED {
-        details.iter().map(|d| d.amount).sum()
+        details
+            .iter()
+            .map(|d| detail_included_amount(d, tax_rounding_type))
+            .sum()
     } else {
         calculate_recommended_total(details, tax_rounding_type)
     }
@@ -464,8 +627,8 @@ pub fn calculate_recommended_total_with_settings(
 ///   1. tax-excluded + floor       (TAX_ROUND_DOWN)
 ///   2. tax-excluded + half-up     (TAX_ROUND_HALF_UP)
 ///   3. tax-excluded + ceil        (TAX_ROUND_UP)
-///   4. tax-included               (the rounding column is irrelevant in
-///      this mode because no rounding ever happens; we report it back as
+///   4. tax-included               (the rounding column only matters for
+///      rows missing `AMOUNT_INCLUDING_TAX`; we report it back as
 ///      `TAX_ROUND_DOWN` so the caller has a stable value to write)
 fn find_matching_pattern(
     details: &[DetailForRecalc],
@@ -510,10 +673,11 @@ impl TransactionService {
         request: SaveTransactionRequest,
     ) -> Result<i64, TransactionError> {
         // Validate datetime format (YYYY-MM-DD HH:MM:SS)
-        if request.transaction_date.len() != 19 {
-            return Err(TransactionError::ValidationError(
-                "Invalid datetime format. Use YYYY-MM-DD HH:MM:SS".to_string(),
-            ));
+        validate_transaction_datetime(&request.transaction_date)?;
+
+        // The shop must belong to this user (latent-audit L2).
+        if !owned_by_user(&self.pool, sql_queries::SHOP_EXISTS_FOR_USER, user_id, request.shop_id).await? {
+            return Err(TransactionError::ValidationError("Shop not found".to_string()));
         }
 
         // Validate amount (0 is allowed)
@@ -547,6 +711,15 @@ impl TransactionService {
             ));
         }
 
+        // IS_SCHEDULED is a 0/1 flag. CodeRabbit on #144 — any other value
+        // (e.g. 2) would be stored verbatim, and since the regular list only
+        // shows IS_SCHEDULED = 0 rows, the transaction would vanish from it.
+        if !matches!(request.is_scheduled, None | Some(0) | Some(1)) {
+            return Err(TransactionError::ValidationError(
+                "Invalid scheduled flag".to_string(),
+            ));
+        }
+
         // Fable-5 review #20 — TRANSFER with the same FROM and TO
         // account is meaningless (net movement is zero) and used to
         // sneak through both entry points. The dashboard-side
@@ -556,6 +729,13 @@ impl TransactionService {
         // account balance by the transfer amount. Reject the write
         // outright; the CASE was made symmetric in the same PR as a
         // second line of defence for legacy rows.
+        if missing_required_account(
+            &request.category1_code,
+            &request.from_account_code,
+            &request.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
         if request.category1_code == "TRANSFER"
             && request.from_account_code == request.to_account_code
         {
@@ -656,7 +836,8 @@ impl TransactionService {
         }
     }
 
-    /// Get transactions with filters and pagination
+    /// Get transactions with filters and pagination. `lang_code` picks the
+    /// CATEGORY1 display name (latent-scan2 M8).
     pub async fn get_transactions(
         &self,
         user_id: i64,
@@ -671,6 +852,7 @@ impl TransactionService {
         include_scheduled: bool,
         page: i64,
         per_page: i64,
+        lang_code: &str,
     ) -> Result<TransactionListResponse, TransactionError> {
         // Clamp pagination input: per_page = 0 would divide by zero below and
         // negative values would produce a negative OFFSET.
@@ -794,7 +976,7 @@ impl TransactionService {
             sql_queries::TRANSACTION_LIST_ORDER
         );
         
-        let mut stmt = sqlx::query_as::<_, Transaction>(&query);
+        let mut stmt = sqlx::query_as::<_, Transaction>(&query).bind(lang_code);
         for param in &params {
             stmt = stmt.bind(param);
         }
@@ -811,23 +993,137 @@ impl TransactionService {
         })
     }
 
-    /// Delete a transaction
+    /// Delete a transaction.
+    ///
+    /// In a cancelled pair: deleting the refund undoes the cancellation (the
+    /// pair row goes with it, by FK cascade, and the expense counts again).
+    /// Deleting the expense also deletes its refund, which the app created
+    /// for it and which would otherwise stay behind as a plain income.
     pub async fn delete_transaction(
         &self,
         user_id: i64,
         transaction_id: i64,
     ) -> Result<(), TransactionError> {
+        let mut tx = self.pool.begin().await?;
+
+        let pair = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(transaction_id)
+            .bind(transaction_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let refund_to_delete = pair.and_then(|row| {
+            let expense_id: i64 = row.get("EXPENSE_TRANSACTION_ID");
+            let refund_id: i64 = row.get("REFUND_TRANSACTION_ID");
+            (expense_id == transaction_id).then_some(refund_id)
+        });
+
         let result = sqlx::query(sql_queries::TRANSACTION_DELETE)
             .bind(user_id)
             .bind(transaction_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
         if result.rows_affected() == 0 {
             return Err(TransactionError::NotFound);
         }
 
+        if let Some(refund_id) = refund_to_delete {
+            sqlx::query(sql_queries::TRANSACTION_DELETE)
+                .bind(user_id)
+                .bind(refund_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await?;
         Ok(())
+    }
+
+    /// The cancelled pair `transaction_id` belongs to, as
+    /// `(expense id, refund id)`, if any.
+    async fn find_cancellation(
+        &self,
+        user_id: i64,
+        transaction_id: i64,
+    ) -> Result<Option<(i64, i64)>, TransactionError> {
+        let row = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(transaction_id)
+            .bind(transaction_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|r| (r.get("EXPENSE_TRANSACTION_ID"), r.get("REFUND_TRANSACTION_ID"))))
+    }
+
+    /// Cancel an actual expense as a whole: create the refund (an INCOME of
+    /// the same total, into the account the expense was paid from, on
+    /// `refund_date`) and record the pair. Both rows then drop out of every
+    /// aggregation; account balances keep them, where they net to 0.
+    /// Partial refunds are not supported. Returns the refund's transaction id.
+    pub async fn cancel_transaction(
+        &self,
+        user_id: i64,
+        expense_transaction_id: i64,
+        refund_date: &str,
+    ) -> Result<i64, TransactionError> {
+        validate_transaction_datetime(refund_date)?;
+
+        let mut tx = self.pool.begin().await?;
+
+        let expense = sqlx::query_as::<_, TransactionHeader>(sql_queries::TRANSACTION_HEADER_GET_BY_ID)
+            .bind(expense_transaction_id)
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(TransactionError::NotFound)?;
+
+        if expense.category1_code != "EXPENSE"
+            || expense.is_scheduled != 0
+            || expense.from_account_code == consts::NONE_ACCOUNT_CODE
+        {
+            return Err(TransactionError::CancellationNotAllowed);
+        }
+        let in_pair = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(expense_transaction_id)
+            .bind(expense_transaction_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some();
+        if in_pair {
+            return Err(TransactionError::CancellationNotAllowed);
+        }
+        // Both are "YYYY-MM-DD HH:MM:SS", so the text order is the time order.
+        if refund_date < expense.transaction_date.as_str() {
+            return Err(TransactionError::CancellationDateBeforeExpense);
+        }
+
+        let refund = sqlx::query(sql_queries::TRANSACTION_HEADER_INSERT)
+            .bind(user_id)
+            .bind(expense.shop_id)
+            .bind(refund_date)
+            .bind("INCOME")
+            .bind(consts::NONE_ACCOUNT_CODE)
+            .bind(&expense.from_account_code)
+            .bind(expense.total_amount)
+            .bind(expense.tax_rounding_type)
+            .bind(expense.tax_included_type)
+            .bind(None::<i64>)
+            .bind(0_i64)
+            .execute(&mut *tx)
+            .await?;
+        let refund_id = refund.last_insert_rowid();
+
+        sqlx::query(sql_queries::TRANSACTION_CANCELLATION_INSERT)
+            .bind(user_id)
+            .bind(expense_transaction_id)
+            .bind(refund_id)
+            .execute(&mut *tx)
+            .await?;
+
+        tx.commit().await?;
+        Ok(refund_id)
     }
 
     /// Confirm a scheduled transaction (set IS_SCHEDULED from 1 to 0)
@@ -836,6 +1132,19 @@ impl TransactionService {
         user_id: i64,
         transaction_id: i64,
     ) -> Result<(), TransactionError> {
+        // A scheduled header saved before the account check can lack the
+        // account its category needs; confirming it would make an actual
+        // transaction that moves no account balance. The user chooses the
+        // account with Edit first.
+        let header = self.get_transaction_header(user_id, transaction_id).await?;
+        if missing_required_account(
+            &header.category1_code,
+            &header.from_account_code,
+            &header.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
+
         let result = sqlx::query(sql_queries::TRANSACTION_HEADER_CONFIRM_SCHEDULED)
             .bind(transaction_id)
             .bind(user_id)
@@ -917,12 +1226,21 @@ impl TransactionService {
     /// reference (typically shared > 1 for updates, or leftover > 0 after
     /// the caller already released its reference).
     async fn memo_usage_count(&self, memo_id: i64) -> Result<i64, TransactionError> {
+        Self::memo_usage_count_on(&self.pool, memo_id).await
+    }
+
+    /// [`memo_usage_count`] on any executor, so a caller can count inside its
+    /// own transaction.
+    async fn memo_usage_count_on<'e, E>(executor: E, memo_id: i64) -> Result<i64, TransactionError>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
         let count: i64 = sqlx::query_scalar(sql_queries::MEMO_COUNT_USAGE)
             .bind(memo_id)
             .bind(memo_id)
             .bind(memo_id)
             .bind(memo_id)
-            .fetch_one(&self.pool)
+            .fetch_one(executor)
             .await?;
         Ok(count)
     }
@@ -987,10 +1305,11 @@ impl TransactionService {
         request: SaveTransactionRequest,
     ) -> Result<(), TransactionError> {
         // Validate datetime format (YYYY-MM-DD HH:MM:SS)
-        if request.transaction_date.len() != 19 {
-            return Err(TransactionError::ValidationError(
-                "Invalid datetime format. Use YYYY-MM-DD HH:MM:SS".to_string(),
-            ));
+        validate_transaction_datetime(&request.transaction_date)?;
+
+        // The shop must belong to this user (latent-audit L2).
+        if !owned_by_user(&self.pool, sql_queries::SHOP_EXISTS_FOR_USER, user_id, request.shop_id).await? {
+            return Err(TransactionError::ValidationError("Shop not found".to_string()));
         }
 
         // Validate amount (0 is allowed)
@@ -1024,6 +1343,15 @@ impl TransactionService {
             ));
         }
 
+        // IS_SCHEDULED is a 0/1 flag. CodeRabbit on #144 — any other value
+        // (e.g. 2) would be stored verbatim, and since the regular list only
+        // shows IS_SCHEDULED = 0 rows, the transaction would vanish from it.
+        if !matches!(request.is_scheduled, None | Some(0) | Some(1)) {
+            return Err(TransactionError::ValidationError(
+                "Invalid scheduled flag".to_string(),
+            ));
+        }
+
         // Fable-5 review #20 — TRANSFER with the same FROM and TO
         // account is meaningless (net movement is zero) and used to
         // sneak through both entry points. The dashboard-side
@@ -1033,6 +1361,13 @@ impl TransactionService {
         // account balance by the transfer amount. Reject the write
         // outright; the CASE was made symmetric in the same PR as a
         // second line of defence for legacy rows.
+        if missing_required_account(
+            &request.category1_code,
+            &request.from_account_code,
+            &request.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
         if request.category1_code == "TRANSFER"
             && request.from_account_code == request.to_account_code
         {
@@ -1041,6 +1376,50 @@ impl TransactionService {
 
         // Get current transaction header to check current memo_id
         let current_header = self.get_transaction_header(user_id, transaction_id).await?;
+
+        // A transaction in a cancelled pair keeps what makes it a whole
+        // refund of the other: the same total, its category, the account
+        // the money left and came back to, actual (not scheduled), and the
+        // refund not before the expense. Memo, shop, tax settings and a date
+        // that keeps that order can still change.
+        if let Some((expense_id, refund_id)) =
+            self.find_cancellation(user_id, transaction_id).await?
+        {
+            let locked_field_changed = request.total_amount != current_header.total_amount
+                || request.category1_code != current_header.category1_code
+                || request.from_account_code != current_header.from_account_code
+                || request.to_account_code != current_header.to_account_code
+                || request.is_scheduled.unwrap_or(current_header.is_scheduled)
+                    != current_header.is_scheduled;
+            if locked_field_changed {
+                return Err(TransactionError::CancellationLocked);
+            }
+            let partner_id = if transaction_id == expense_id { refund_id } else { expense_id };
+            let partner = self.get_transaction_header(user_id, partner_id).await?;
+            let (expense_date, refund_date) = if transaction_id == expense_id {
+                (request.transaction_date.as_str(), partner.transaction_date.as_str())
+            } else {
+                (partner.transaction_date.as_str(), request.transaction_date.as_str())
+            };
+            if refund_date < expense_date {
+                return Err(TransactionError::CancellationLocked);
+            }
+        }
+
+
+        // The details' category2/3 belong to the header's category1, so it
+        // cannot change while there are details (latent-audit M2). Checked
+        // before the memo is written, so a refused update leaves no memo row.
+        if request.category1_code != current_header.category1_code {
+            let has_details: bool =
+                sqlx::query_scalar(sql_queries::TRANSACTION_HAS_DETAILS)
+                    .bind(transaction_id)
+                    .fetch_one(&self.pool)
+                    .await?;
+            if has_details {
+                return Err(TransactionError::Category1HasDetails);
+            }
+        }
 
         // Get or create memo_id (handles shared memo_id case)
         let memo_id = self
@@ -1058,6 +1437,7 @@ impl TransactionService {
             .bind(request.tax_rounding_type)
             .bind(request.tax_included_type)
             .bind(memo_id)
+            .bind(request.is_scheduled)
             .bind(transaction_id)
             .bind(user_id)
             .execute(&self.pool)
@@ -1116,18 +1496,25 @@ impl TransactionService {
                 is_scheduled: row.get("IS_SCHEDULED"),
                 entry_dt: row.get("ENTRY_DT"),
                 update_dt: row.get("UPDATE_DT"),
+                cancel_role: row.get("CANCEL_ROLE"),
+                cancel_partner_date: row.get("CANCEL_PARTNER_DATE"),
             }),
             None => Err(TransactionError::NotFound),
         }
     }
 
-    /// Get transaction details by transaction ID
+    /// Get transaction details by transaction ID. Category names follow
+    /// `lang_code` and renames (latent-scan2 M3).
     pub async fn get_transaction_details(
         &self,
         user_id: i64,
         transaction_id: i64,
+        lang_code: &str,
     ) -> Result<Vec<TransactionDetailWithInfo>, TransactionError> {
         let rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_WITH_INFO)
+            .bind(lang_code)
+            .bind(lang_code)
+            .bind(lang_code)
             .bind(transaction_id)
             .bind(user_id)
             .fetch_all(&self.pool)
@@ -1200,6 +1587,11 @@ impl TransactionService {
             ));
         }
 
+        // The linked product must belong to this user (latent-audit L2).
+        if !owned_by_user(&self.pool, sql_queries::PRODUCT_EXISTS_FOR_USER, user_id, request.product_id).await? {
+            return Err(TransactionError::ValidationError("Product not found".to_string()));
+        }
+
         // Verify the parent header exists AND belongs to this user. The FK
         // on TRANSACTIONS_DETAIL.TRANSACTION_ID only checks that some header
         // row exists — it does not enforce ownership. Without this guard, a
@@ -1210,16 +1602,18 @@ impl TransactionService {
         // `fetch_optional` on the existing detail row (see below); this
         // brings `add` to the same standard so the three CRUD paths are
         // symmetric. Runs before MEMO_INSERT so a rejected add cannot leave
-        // an orphaned MEMOS row behind.
-        let parent_exists: Option<i64> =
-            sqlx::query_scalar(sql_queries::TRANSACTION_HEADER_EXISTS_FOR_USER)
+        // an orphaned MEMOS row behind. Read on the pool rather than inside
+        // the tx below: a read before the tx's first write would make that
+        // write fail with SQLITE_BUSY_SNAPSHOT if another write landed in
+        // between.
+        let header_category1: String =
+            sqlx::query_scalar(sql_queries::TRANSACTION_HEADER_CATEGORY1_FOR_USER)
                 .bind(transaction_id)
                 .bind(user_id)
                 .fetch_optional(&self.pool)
-                .await?;
-        if parent_exists.is_none() {
-            return Err(TransactionError::NotFound);
-        }
+                .await?
+                .ok_or(TransactionError::NotFound)?;
+        ensure_detail_category1_matches(&request.category1_code, &header_category1)?;
 
         // Fable-5 review #7 — the two writes below (MEMO insert +
         // TRANSACTIONS_DETAIL insert) used to run on separate pool
@@ -1303,16 +1697,37 @@ impl TransactionService {
             ));
         }
 
+        // The linked product must belong to this user (latent-audit L2).
+        if !owned_by_user(&self.pool, sql_queries::PRODUCT_EXISTS_FOR_USER, user_id, request.product_id).await? {
+            return Err(TransactionError::ValidationError("Product not found".to_string()));
+        }
+
+        // Everything below — the memo resolution / in-place update, the
+        // detail update and the old memo's cleanup — runs in one transaction.
+        // The memo used to be updated on the pool first, so a detail update
+        // that then failed (FK error, concurrent delete) left the memo text
+        // changed anyway (latent-audit L3).
+        let mut tx = self.pool.begin().await?;
+
         // Get existing detail to check memo_id
         let existing: Option<TransactionDetail> = sqlx::query_as(
             sql_queries::TRANSACTION_DETAIL_GET_BY_ID
         )
         .bind(detail_id)
         .bind(user_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
         let existing_detail = existing.ok_or(TransactionError::NotFound)?;
+
+        let header_category1: String =
+            sqlx::query_scalar(sql_queries::TRANSACTION_HEADER_CATEGORY1_FOR_USER)
+                .bind(existing_detail.transaction_id)
+                .bind(user_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(TransactionError::NotFound)?;
+        ensure_detail_category1_matches(&request.category1_code, &header_category1)?;
 
         // Handle memo update. The old code mutated / deleted the referenced
         // memo row directly, which corrupts any header or sibling detail that
@@ -1325,28 +1740,32 @@ impl TransactionService {
         // (PRAGMA foreign_keys = ON), so the delete must run only once the
         // reference has been released.
         let (memo_id, deferred_memo_delete) = if let Some(text) = &request.memo {
-            if !text.trim().is_empty() {
+            // Stored trimmed, like every other memo write: MEMO_FIND_BY_TEXT
+            // dedups on the trimmed text, so an untrimmed in-place update
+            // could create duplicate memo rows (latent-audit L3).
+            let text = text.trim();
+            if !text.is_empty() {
                 validate_memo_length(text)?;
 
                 let resolved = if let Some(old_memo_id) = existing_detail.memo_id {
-                    let shared = self.memo_usage_count(old_memo_id).await? > 1;
+                    let shared = Self::memo_usage_count_on(&mut *tx, old_memo_id).await? > 1;
                     if shared {
                         // Old memo has other references — must not mutate it.
                         // Point this detail at a fresh/reused memo instead.
-                        self.get_or_create_memo_id(user_id, Some(text)).await?
+                        Self::get_or_create_memo_id_in_tx(&mut tx, user_id, Some(text)).await?
                     } else {
                         // Only this detail uses the old memo — safe in place.
                         sqlx::query(sql_queries::MEMO_UPDATE)
                             .bind(text)
                             .bind(old_memo_id)
-                            .execute(&self.pool)
+                            .execute(&mut *tx)
                             .await?;
                         Some(old_memo_id)
                     }
                 } else {
                     // No prior memo — find-or-create to avoid duplicate rows
                     // when the same text already lives in MEMOS.
-                    self.get_or_create_memo_id(user_id, Some(text)).await?
+                    Self::get_or_create_memo_id_in_tx(&mut tx, user_id, Some(text)).await?
                 };
                 (resolved, None)
             } else {
@@ -1372,7 +1791,7 @@ impl TransactionService {
             .bind(memo_id)
             .bind(detail_id)
             .bind(user_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
         if result.rows_affected() == 0 {
@@ -1383,13 +1802,15 @@ impl TransactionService {
         // clean up the old memo row if the user cleared the memo text and
         // nothing else still points at it.
         if let Some(old_memo_id) = deferred_memo_delete {
-            if self.memo_usage_count(old_memo_id).await? == 0 {
+            if Self::memo_usage_count_on(&mut *tx, old_memo_id).await? == 0 {
                 sqlx::query(sql_queries::MEMO_DELETE)
                     .bind(old_memo_id)
-                    .execute(&self.pool)
+                    .execute(&mut *tx)
                     .await?;
             }
         }
+
+        tx.commit().await?;
 
         Ok(())
     }
@@ -1442,21 +1863,32 @@ impl TransactionService {
     }
 
     /// Compute what `TOTAL_AMOUNT` should be for a transaction header given
-    /// its current details and saved `TAX_ROUNDING_TYPE`. The frontend calls
+    /// its current details and saved `TAX_ROUNDING_TYPE` / `TAX_INCLUDED_TYPE`. The frontend calls
     /// this after a detail edit to find out whether the header total it has
     /// cached is still correct, and prompts the user before overwriting it.
+    ///
+    /// Returns `None` when the header has no details: there is nothing to
+    /// recommend, and a `0` would prompt the user to wipe a total entered
+    /// directly on the header (latent-audit H4).
     pub async fn compute_recommended_total(
         &self,
         user_id: i64,
         transaction_id: i64,
-    ) -> Result<i64, TransactionError> {
-        let header_row = sqlx::query(sql_queries::TRANSACTION_HEADER_GET_ROUNDING_TYPE)
+    ) -> Result<Option<i64>, TransactionError> {
+        let header_row = sqlx::query(sql_queries::TRANSACTION_HEADER_GET_TAX_SETTINGS)
             .bind(transaction_id)
             .bind(user_id)
             .fetch_optional(&self.pool)
             .await?
             .ok_or(TransactionError::NotFound)?;
         let rounding_type: i64 = header_row.get("TAX_ROUNDING_TYPE");
+        let included_type: i64 = header_row.get("TAX_INCLUDED_TYPE");
+
+        // A cancelled expense and its refund keep their total (the refund is
+        // the whole amount), so there is no other total to offer.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            return Ok(None);
+        }
 
         let detail_rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_FOR_RECALC)
             .bind(transaction_id)
@@ -1473,7 +1905,15 @@ impl TransactionService {
             })
             .collect();
 
-        Ok(calculate_recommended_total(&details, rounding_type))
+        if details.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(calculate_recommended_total_with_settings(
+            &details,
+            rounding_type,
+            included_type,
+        )))
     }
 
     /// Recompute every transaction header's `TOTAL_AMOUNT` for `user_id`
@@ -1497,11 +1937,20 @@ impl TransactionService {
         let dir = main_path.parent().ok_or_else(|| {
             TransactionError::DatabaseError("DB path has no parent directory".to_string())
         })?;
-        let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
-        let backup_path = dir.join(format!(
-            "KakeiBonDB.sqlite3.backup_before_recalc_{}",
-            timestamp
-        ));
+        // Each run gets its own backup (and therefore its own change
+        // journal): millisecond precision plus a numeric suffix when a file
+        // with that name already exists. Two runs in the same second used to
+        // share one path, so the second overwrote the first run's backup and
+        // journal and the first rollback restored nothing (CodeRabbit on
+        // #147).
+        let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
+        let base_name = format!("KakeiBonDB.sqlite3.backup_before_recalc_{}", timestamp);
+        let mut backup_path = dir.join(&base_name);
+        let mut suffix = 2;
+        while backup_path.exists() || recalc_journal_path(&backup_path).exists() {
+            backup_path = dir.join(format!("{}_{}", base_name, suffix));
+            suffix += 1;
+        }
         std::fs::copy(&main_path, &backup_path).map_err(|e| {
             TransactionError::DatabaseError(format!(
                 "Failed to copy DB to backup path {:?}: {}",
@@ -1546,11 +1995,23 @@ impl TransactionService {
             });
         }
 
+        // A cancelled pair keeps equal totals on both sides, so the recalc
+        // leaves both of its headers as they are.
+        let cancelled_ids: std::collections::HashSet<i64> =
+            sqlx::query_scalar(sql_queries::TRANSACTION_CANCELLATION_IDS_FOR_USER)
+                .bind(user_id)
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .collect();
+
         let total_headers = header_rows.len() as i64;
         let mut settings_corrected = 0i64;
         let mut total_overwritten = 0i64;
         let mut skipped = 0i64;
         let mut changes: Vec<RecalcChangeEntry> = Vec::new();
+        let mut journal: Vec<RecalcJournalEntry> = Vec::new();
 
         for header_row in header_rows {
             let txn_id: i64 = header_row.get("TRANSACTION_ID");
@@ -1563,6 +2024,20 @@ impl TransactionService {
             // release memory as we go); a header with no detail rows
             // yields an empty Vec, matching the prior fetch behaviour.
             let details = details_by_txn.remove(&txn_id).unwrap_or_default();
+
+            if cancelled_ids.contains(&txn_id) {
+                skipped += 1;
+                continue;
+            }
+
+            // A header without details (e.g. a salary entered as a bare
+            // total) has nothing to recompute from: every pattern yields 0,
+            // which would overwrite the user's TOTAL_AMOUNT with 0
+            // (latent-audit H4). Leave it untouched.
+            if details.is_empty() {
+                skipped += 1;
+                continue;
+            }
             let detail_amounts: Vec<i64> = details.iter().map(|d| d.amount).collect();
 
             // First, prefer to keep the user-entered TOTAL_AMOUNT verbatim by
@@ -1603,6 +2078,19 @@ impl TransactionService {
                         tax_included_type_after: included_after,
                         change_type: "settings_corrected".to_string(),
                     });
+                    journal.push(RecalcJournalEntry {
+                        transaction_id: txn_id,
+                        before: RecalcHeaderState {
+                            total_amount: total_before,
+                            tax_rounding_type: rounding_before,
+                            tax_included_type: included_before,
+                        },
+                        after: RecalcHeaderState {
+                            total_amount: total_before,
+                            tax_rounding_type: rounding_after,
+                            tax_included_type: included_after,
+                        },
+                    });
                 }
                 None => {
                     let total_after = calculate_recommended_total_with_settings(
@@ -1633,10 +2121,34 @@ impl TransactionService {
                             tax_included_type_after: included_before,
                             change_type: "total_overwritten".to_string(),
                         });
+                        journal.push(RecalcJournalEntry {
+                            transaction_id: txn_id,
+                            before: RecalcHeaderState {
+                                total_amount: total_before,
+                                tax_rounding_type: rounding_before,
+                                tax_included_type: included_before,
+                            },
+                            after: RecalcHeaderState {
+                                total_amount: total_after,
+                                tax_rounding_type: rounding_before,
+                                tax_included_type: included_before,
+                            },
+                        });
                     }
                 }
             }
         }
+
+        // Write the change journal before committing: if the commit then
+        // fails, the journal is stale but harmless (restore only reverts
+        // rows that still hold the journaled "after" state).
+        let journal = RecalcJournal { user_id, changes: journal };
+        let journal_json = serde_json::to_string(&journal).map_err(|e| {
+            TransactionError::DatabaseError(format!("Failed to serialize recalc journal: {}", e))
+        })?;
+        std::fs::write(recalc_journal_path(&backup_path), journal_json).map_err(|e| {
+            TransactionError::DatabaseError(format!("Failed to write recalc journal: {}", e))
+        })?;
 
         tx.commit().await?;
 
@@ -1650,11 +2162,16 @@ impl TransactionService {
         })
     }
 
-    /// Restore the `TOTAL_AMOUNT` column on every header for `user_id` from a
-    /// backup file produced by `recalculate_all_transaction_totals`. We
-    /// deliberately touch *only* `TOTAL_AMOUNT` — leaving details, memos and
-    /// the rest of the schema untouched — so a rollback cannot accidentally
-    /// erase any data the user has entered since the recalculation ran.
+    /// Roll back a `recalculate_all_transaction_totals` run, using the change
+    /// journal written next to its backup (`<backup>.changes.json`).
+    ///
+    /// Only the headers the recalc changed are touched, and for each of them
+    /// the three columns it may have changed (`TOTAL_AMOUNT`,
+    /// `TAX_ROUNDING_TYPE`, `TAX_INCLUDED_TYPE`) are reverted together — and
+    /// only while the row still holds exactly what the recalc wrote, so a
+    /// rollback never erases an edit made after the recalculation ran
+    /// (latent-audit M9). The backup DB file itself stays untouched as a
+    /// full copy for manual recovery.
     pub async fn restore_totals_from_backup(
         &self,
         user_id: i64,
@@ -1694,42 +2211,42 @@ impl TransactionService {
             )));
         }
 
-        // ATTACH/UPDATE/DETACH must all run on the *same* SQLite connection
-        // — `recalc_backup` only exists on the connection that ATTACHed it.
-        // A pool-level `execute` would hand each statement out on a possibly
-        // different connection, so we explicitly acquire one and pin every
-        // statement to it.
-        let mut conn = self.pool.acquire().await?;
+        let journal_path = recalc_journal_path(backup);
+        let journal_json = std::fs::read_to_string(&journal_path).map_err(|_| {
+            TransactionError::ValidationError(format!(
+                "Recalc change journal not found for backup: {}",
+                backup_path
+            ))
+        })?;
+        let journal: RecalcJournal = serde_json::from_str(&journal_json).map_err(|e| {
+            TransactionError::ValidationError(format!("Invalid recalc change journal: {}", e))
+        })?;
+        if journal.user_id != user_id {
+            return Err(TransactionError::ValidationError(
+                "Backup belongs to a different user".to_string(),
+            ));
+        }
 
-        let attach_sql = format!(
-            "ATTACH DATABASE '{}' AS recalc_backup",
-            backup_path.replace('\'', "''")
-        );
-        sqlx::query(&attach_sql).execute(&mut *conn).await?;
-
-        let result = sqlx::query(
-            "UPDATE TRANSACTIONS_HEADER \
-             SET TOTAL_AMOUNT = ( \
-                 SELECT b.TOTAL_AMOUNT FROM recalc_backup.TRANSACTIONS_HEADER b \
-                 WHERE b.TRANSACTION_ID = TRANSACTIONS_HEADER.TRANSACTION_ID \
-                   AND b.USER_ID = TRANSACTIONS_HEADER.USER_ID \
-             ), UPDATE_DT = datetime('now') \
-             WHERE USER_ID = ? \
-               AND EXISTS ( \
-                   SELECT 1 FROM recalc_backup.TRANSACTIONS_HEADER b \
-                   WHERE b.TRANSACTION_ID = TRANSACTIONS_HEADER.TRANSACTION_ID \
-                     AND b.USER_ID = TRANSACTIONS_HEADER.USER_ID \
-               )",
-        )
-        .bind(user_id)
-        .execute(&mut *conn)
-        .await?;
-
-        let restored = result.rows_affected() as i64;
-
-        sqlx::query("DETACH DATABASE recalc_backup")
-            .execute(&mut *conn)
-            .await?;
+        // Revert only the headers the recalc changed, all three columns, and
+        // only while each still holds exactly what the recalc wrote. A header
+        // edited after the recalc keeps the user's edit (latent-audit M9).
+        let mut tx = self.pool.begin().await?;
+        let mut restored = 0i64;
+        for entry in &journal.changes {
+            let result = sqlx::query(sql_queries::TRANSACTION_HEADER_REVERT_RECALC)
+                .bind(entry.before.total_amount)
+                .bind(entry.before.tax_rounding_type)
+                .bind(entry.before.tax_included_type)
+                .bind(entry.transaction_id)
+                .bind(user_id)
+                .bind(entry.after.total_amount)
+                .bind(entry.after.tax_rounding_type)
+                .bind(entry.after.tax_included_type)
+                .execute(&mut *tx)
+                .await?;
+            restored += result.rows_affected() as i64;
+        }
+        tx.commit().await?;
 
         Ok(RestoreSummary { restored })
     }
@@ -1747,6 +2264,14 @@ impl TransactionService {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
+        }
+
+        // The total of a cancelled pair stays equal on both sides.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            let current = self.get_transaction_header(user_id, transaction_id).await?;
+            if current.total_amount != new_total {
+                return Err(TransactionError::CancellationLocked);
+            }
         }
 
         let result = sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TOTAL_ONLY)
@@ -1821,14 +2346,19 @@ mod tests {
     }
 
     #[test]
-    fn test_calculate_recommended_total_tax_included_detail_passes_through() {
-        // amount == amount_including_tax with non-zero rate is tax-included
-        // input — we must NOT gross it up a second time.
-        let details = vec![detail(216, Some(216), 8)];
-        assert_eq!(
-            calculate_recommended_total(&details, consts::TAX_ROUND_DOWN),
-            216
-        );
+    fn test_calculate_recommended_total_uses_amount_not_amount_including_tax() {
+        // AMOUNT is always tax-excluded, so a tax-excluded header grosses up
+        // AMOUNT regardless of what AMOUNT_INCLUDING_TAX holds: 200 × 1.08 = 216
+        // whether the column is populated, NULL, or equal to AMOUNT.
+        for including in [Some(216), None, Some(200)] {
+            let details = vec![detail(200, including, 8)];
+            assert_eq!(
+                calculate_recommended_total(&details, consts::TAX_ROUND_DOWN),
+                216,
+                "amount_including_tax = {:?}",
+                including
+            );
+        }
     }
 
     #[test]
@@ -1869,14 +2399,23 @@ mod tests {
     }
 
     #[test]
-    fn test_calculate_recommended_total_mixed_included_and_pretax_same_rate() {
-        // Within one tax rate, an already-tax-included detail (300) sits next
-        // to a pre-tax detail (1000). The pre-tax bucket grosses up to 1080,
-        // the tax-included bucket passes through, total = 1380.
-        let details = vec![detail(1000, Some(1080), 8), detail(300, Some(300), 8)];
+    fn test_calculate_recommended_total_with_settings_included_derives_missing_rows() {
+        // Tax-included header: each row contributes AMOUNT_INCLUDING_TAX.
+        // A row missing it (NULL, or the 0 sentinel on a non-zero AMOUNT)
+        // derives it from AMOUNT + TAX_RATE under the header rounding:
+        // 1080 (stored) + 1000 × 1.10 = 1100 + 300 × 1.08 = 324 → 2504.
+        let details = vec![
+            detail(1000, Some(1080), 8),
+            detail(1000, None, 10),
+            detail(300, Some(0), 8),
+        ];
         assert_eq!(
-            calculate_recommended_total(&details, consts::TAX_ROUND_DOWN),
-            1380
+            calculate_recommended_total_with_settings(
+                &details,
+                consts::TAX_ROUND_DOWN,
+                consts::TAX_INCLUDED
+            ),
+            2504
         );
     }
 
@@ -1939,19 +2478,22 @@ mod tests {
     /// list — the same behaviour the old code had for every input.
     #[test]
     fn test_find_matching_pattern_falls_back_to_priority_when_preferred_mismatches() {
-        // 100円 × 8% → floor(108) = 108 (matches FLOOR+EXCLUDED),
-        // half-up rounds to 108 as well and ceil to 108, so the
-        // priority-ordered fallback lands on FLOOR+EXCLUDED first.
-        // Store the header as INCLUDED (which would sum to 100 verbatim,
-        // not 108) so the preferred check misses.
-        let details = vec![DetailForRecalc {
-            amount: 100,
-            amount_including_tax: Some(0),
-            tax_rate: 8,
-        }];
+        // 333円 × 2 @8%: tax-included sums the per-row prices 359 + 359 = 718,
+        // while tax-excluded grosses up 666 × 1.08 = 719.28 → FLOOR/HALF_UP 719,
+        // CEIL 720. Target 719 with the header stored as HALF_UP + INCLUDED
+        // (→ 718) misses the preferred check, and the priority-ordered
+        // fallback lands on FLOOR + EXCLUDED first.
+        let details = vec![
+            DetailForRecalc {
+                amount: 333,
+                amount_including_tax: Some(359),
+                tax_rate: 8,
+            };
+            2
+        ];
         let preferred = (consts::TAX_ROUND_HALF_UP, consts::TAX_INCLUDED);
         assert_eq!(
-            find_matching_pattern(&details, 108, preferred),
+            find_matching_pattern(&details, 719, preferred),
             Some((consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED)),
             "fallback must pick the first PATTERNS entry that fits"
         );
@@ -2029,6 +2571,10 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        sqlx::query(sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE)
+            .execute(&pool)
+            .await
+            .unwrap();
 
         // Create SHOPS table
         sqlx::query(sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE)
@@ -2059,6 +2605,15 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+
+        // Category name tables joined by the list / detail queries
+        for stmt in [
+            sql_queries::TEST_TRANSACTION_CREATE_CATEGORY1_I18N_TABLE,
+            sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_I18N_TABLE,
+            sql_queries::TEST_TRANSACTION_CREATE_CATEGORY3_I18N_TABLE,
+        ] {
+            sqlx::query(stmt).execute(&pool).await.unwrap();
+        }
 
         // Create MANUFACTURERS and PRODUCTS tables (v2.6.0: needed for the
         // LEFT JOIN in TRANSACTION_DETAIL_GET_WITH_INFO; tests don't populate
@@ -2323,7 +2878,7 @@ mod tests {
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
         // Verify via get_transaction_details
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].item_name, "Bread");
@@ -2355,7 +2910,7 @@ mod tests {
         };
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].amount_including_tax, None);
@@ -2382,7 +2937,7 @@ mod tests {
         service.add_transaction_detail(2, transaction_id, request1).await.unwrap();
         service.add_transaction_detail(2, transaction_id, request2).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 2);
         assert_eq!(details[0].item_name, "Item A");
         assert_eq!(details[1].item_name, "Item B");
@@ -2415,7 +2970,7 @@ mod tests {
         assert!(result.is_ok(), "update_transaction_detail failed: {:?}", result.err());
 
         // Verify updated values
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].item_name, "Updated Rice");
         assert_eq!(details[0].amount, 600);
@@ -2435,7 +2990,7 @@ mod tests {
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
         // Verify it exists
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
 
         // Delete
@@ -2443,7 +2998,7 @@ mod tests {
         assert!(result.is_ok(), "delete_transaction_detail failed: {:?}", result.err());
 
         // Verify it's gone
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 0);
     }
 
@@ -2462,7 +3017,7 @@ mod tests {
         // Delete (should also delete the memo)
         service.delete_transaction_detail(2, detail_id).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 0);
     }
 
@@ -2575,7 +3130,7 @@ mod tests {
         let service = TransactionService::new(pool);
         let transaction_id = create_test_header(&service).await;
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 0);
     }
 
@@ -2589,7 +3144,7 @@ mod tests {
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
         // Different user (user_id=999) should not see the detail
-        let details = service.get_transaction_details(999, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(999, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 0);
 
         // Different user should not be able to update
@@ -2706,7 +3261,7 @@ mod tests {
         };
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].category1_code, "EXPENSE");
@@ -2737,7 +3292,7 @@ mod tests {
         };
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].category2_code, Some("FOOD".to_string()));
@@ -2784,7 +3339,7 @@ mod tests {
         };
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].memo_text, None, "empty string memo should result in no memo");
@@ -2826,7 +3381,7 @@ mod tests {
         };
         service.update_transaction_detail(2, detail_id, update).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details[0].memo_text, Some("New memo".to_string()));
     }
 
@@ -2851,7 +3406,7 @@ mod tests {
         };
         service.update_transaction_detail(2, detail_id, update).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details[0].memo_text, Some("Changed".to_string()));
     }
 
@@ -2876,7 +3431,7 @@ mod tests {
         };
         service.update_transaction_detail(2, detail_id, update).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details[0].memo_text, None);
     }
 
@@ -2902,7 +3457,7 @@ mod tests {
         };
         service.update_transaction_detail(2, detail_id, update).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details[0].item_name, "Updated name");
         assert_eq!(details[0].memo_text, Some("Keep this".to_string()));
     }
@@ -3342,6 +3897,86 @@ mod tests {
         );
     }
 
+    /// A header whose category needs an account (EXPENSE: FROM, INCOME: TO,
+    /// TRANSFER: both) was saved with that side left as the NONE account.
+    /// The dashboard hides NONE, so the amount was counted as an expense or
+    /// income but moved no account balance.
+    fn account_request(category1: &str, from: &str, to: &str) -> SaveTransactionRequest {
+        SaveTransactionRequest {
+            shop_id: None,
+            category1_code: category1.to_string(),
+            from_account_code: from.to_string(),
+            to_account_code: to.to_string(),
+            transaction_date: "2024-01-01 10:00:00".to_string(),
+            total_amount: 1000,
+            tax_rounding_type: consts::TAX_ROUND_DOWN,
+            tax_included_type: consts::TAX_EXCLUDED,
+            memo: None,
+            is_scheduled: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_save_header_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+
+        for (category1, from, to) in [
+            ("EXPENSE", "NONE", "NONE"),
+            ("INCOME", "NONE", "NONE"),
+            ("TRANSFER", "NONE", "BANK"),
+            ("TRANSFER", "CASH", "NONE"),
+        ] {
+            let result = service
+                .save_transaction_header(2, account_request(category1, from, to))
+                .await;
+            let code = result.err().map(|e| ApiError::from(e).code);
+            assert_eq!(
+                code.as_deref(),
+                Some("account_required"),
+                "{} with FROM={} TO={} must be refused with account_required",
+                category1, from, to
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_update_header_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+        let transaction_id = create_test_header(&service).await;
+
+        for (category1, from, to) in [
+            ("EXPENSE", "NONE", "BANK"),
+            ("INCOME", "CASH", "NONE"),
+            ("TRANSFER", "NONE", "BANK"),
+        ] {
+            let result = service
+                .update_transaction_header(2, transaction_id, account_request(category1, from, to))
+                .await;
+            let code = result.err().map(|e| ApiError::from(e).code);
+            assert_eq!(
+                code.as_deref(),
+                Some("account_required"),
+                "{} with FROM={} TO={} must be refused on update with account_required",
+                category1, from, to
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_update_header_accepts_income_when_only_to_account_is_given() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+        let transaction_id = create_test_header(&service).await;
+
+        // Only the TO side is required for an income; FROM stays NONE.
+        let result = service
+            .update_transaction_header(2, transaction_id, account_request("INCOME", "NONE", "BANK"))
+            .await;
+        assert!(result.is_ok(), "an income with a TO account must be saved, got {:?}", result);
+    }
+
     /// Fable-5 review #6 — `save_transaction_header` used to run the
     /// MEMO insert and the TRANSACTION_HEADER insert on separate pool
     /// connections. If the HEADER insert tripped an FK, the MEMO row
@@ -3539,6 +4174,44 @@ mod tests {
         assert_eq!(header.is_scheduled, 0);
     }
 
+    /// A scheduled header saved before the account check (#238) can lack the
+    /// account its category needs. Confirming it must not turn it into an
+    /// actual transaction that moves no account balance; the user is asked
+    /// to choose the account first (`account_required`).
+    #[tokio::test]
+    async fn test_confirm_scheduled_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool.clone());
+
+        let request = SaveTransactionRequest {
+            shop_id: None,
+            category1_code: "EXPENSE".to_string(),
+            from_account_code: "CASH".to_string(),
+            to_account_code: "NONE".to_string(),
+            transaction_date: "2024-02-01 10:00:00".to_string(),
+            total_amount: 5000,
+            tax_rounding_type: consts::TAX_ROUND_DOWN,
+            tax_included_type: consts::TAX_EXCLUDED,
+            memo: None,
+            is_scheduled: Some(1),
+        };
+        let transaction_id = service.save_transaction_header(2, request).await.unwrap();
+        sqlx::query(sql_queries::TEST_TRANSACTION_HEADER_SET_ACCOUNTS)
+            .bind("NONE")
+            .bind("NONE")
+            .bind(transaction_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let result = service.confirm_scheduled_transaction(2, transaction_id).await;
+        let code = result.err().map(|e| ApiError::from(e).code);
+        assert_eq!(code.as_deref(), Some("account_required"));
+
+        let header = service.get_transaction_header(2, transaction_id).await.unwrap();
+        assert_eq!(header.is_scheduled, 1, "the refused header must stay scheduled");
+    }
+
     #[tokio::test]
     async fn test_confirm_already_actual_transaction_fails() {
         let pool = setup_test_db().await;
@@ -3609,14 +4282,14 @@ mod tests {
 
         // No filter: both transactions returned.
         let all = service
-            .get_transactions(2, None, None, None, None, None, None, None, None, false, 1, 50)
+            .get_transactions(2, None, None, None, None, None, None, None, None, false, 1, 50, "ja")
             .await
             .unwrap();
         assert_eq!(all.total_count, 2);
 
         // CATEGORY2 = FOOD: only header A.
         let food = service
-            .get_transactions(2, None, None, Some("EXPENSE"), Some("FOOD"), None, None, None, None, false, 1, 50)
+            .get_transactions(2, None, None, Some("EXPENSE"), Some("FOOD"), None, None, None, None, false, 1, 50, "ja")
             .await
             .unwrap();
         assert_eq!(food.total_count, 1);
@@ -3624,7 +4297,7 @@ mod tests {
 
         // CATEGORY2 = OTHER: only header B.
         let other = service
-            .get_transactions(2, None, None, Some("EXPENSE"), Some("OTHER"), None, None, None, None, false, 1, 50)
+            .get_transactions(2, None, None, Some("EXPENSE"), Some("OTHER"), None, None, None, None, false, 1, 50, "ja")
             .await
             .unwrap();
         assert_eq!(other.total_count, 1);
@@ -3645,6 +4318,7 @@ mod tests {
                 false,
                 1,
                 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3653,7 +4327,7 @@ mod tests {
 
         // Empty-string filter must be treated as "no filter".
         let empty = service
-            .get_transactions(2, None, None, Some(""), Some(""), Some(""), None, None, None, false, 1, 50)
+            .get_transactions(2, None, None, Some(""), Some(""), Some(""), None, None, None, false, 1, 50, "ja")
             .await
             .unwrap();
         assert_eq!(empty.total_count, 2);
@@ -3698,6 +4372,7 @@ mod tests {
                 Some("2024-05-15"),
                 None, None, None, None, None, None,
                 false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3711,6 +4386,7 @@ mod tests {
                 Some("2024-05-15"),
                 None, None, None, None, None, None,
                 false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3724,6 +4400,7 @@ mod tests {
                 Some("2024-05-15 12:00:00"),
                 None, None, None, None, None, None,
                 false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3791,6 +4468,7 @@ mod tests {
             .get_transactions(
                 2, None, None, None, None, None, None, None,
                 Some("牛乳"), false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3802,6 +4480,7 @@ mod tests {
             .get_transactions(
                 2, None, None, None, None, None, None, None,
                 Some("特売"), false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3813,6 +4492,7 @@ mod tests {
             .get_transactions(
                 2, None, None, None, None, None, None, None,
                 Some("ダミー"), false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3823,6 +4503,7 @@ mod tests {
             .get_transactions(
                 2, None, None, None, None, None, None, None,
                 Some("   "), false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3834,6 +4515,7 @@ mod tests {
             .get_transactions(
                 2, None, None, None, None, None, None, None,
                 Some("%"), false, 1, 50,
+                "ja",
             )
             .await
             .unwrap();
@@ -3877,13 +4559,13 @@ mod tests {
 
         // Default: exclude scheduled
         let result = service.get_transactions(
-            2, None, None, None, None, None, None, None, None, false, 1, 50
+            2, None, None, None, None, None, None, None, None, false, 1, 50, "ja"
         ).await.unwrap();
         assert_eq!(result.total_count, 1);
 
         // Include scheduled
         let result = service.get_transactions(
-            2, None, None, None, None, None, None, None, None, true, 1, 50
+            2, None, None, None, None, None, None, None, None, true, 1, 50, "ja"
         ).await.unwrap();
         assert_eq!(result.total_count, 2);
     }
@@ -4003,7 +4685,7 @@ mod tests {
         request.product_id = Some(product_id);
         let detail_id = service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].detail_id, detail_id);
         assert_eq!(details[0].product_id, Some(product_id));
@@ -4021,7 +4703,7 @@ mod tests {
         let request = basic_detail_request();
         service.add_transaction_detail(2, transaction_id, request).await.unwrap();
 
-        let details = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let details = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(details.len(), 1);
         assert_eq!(details[0].product_id, None);
         assert_eq!(details[0].product_name, None);
@@ -4042,14 +4724,14 @@ mod tests {
         let mut linked = basic_detail_request();
         linked.product_id = Some(product_id);
         service.update_transaction_detail(2, detail_id, linked).await.unwrap();
-        let after_link = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let after_link = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(after_link[0].product_id, Some(product_id));
 
         // Demote back to free text (user typed over the master link)
         let mut unlinked = basic_detail_request();
         unlinked.product_id = None;
         service.update_transaction_detail(2, detail_id, unlinked).await.unwrap();
-        let after_unlink = service.get_transaction_details(2, transaction_id).await.unwrap();
+        let after_unlink = service.get_transaction_details(2, transaction_id, "ja").await.unwrap();
         assert_eq!(after_unlink[0].product_id, None);
     }
 
@@ -4069,7 +4751,7 @@ mod tests {
             .await
             .unwrap();
         let shared_memo_id = service
-            .get_transaction_details(2, header_a_id)
+            .get_transaction_details(2, header_a_id, "ja")
             .await
             .unwrap()[0]
             .memo_id
@@ -4130,7 +4812,7 @@ mod tests {
 
         // Detail A's memo must have been redirected to a fresh row.
         let details_a_after = service
-            .get_transaction_details(2, header_a_id)
+            .get_transaction_details(2, header_a_id, "ja")
             .await
             .unwrap();
         assert_eq!(details_a_after[0].memo_text.as_deref(), Some("changed_by_detail"));
@@ -4179,7 +4861,7 @@ mod tests {
             .await
             .unwrap();
         let original_memo_id = service
-            .get_transaction_details(2, header_id)
+            .get_transaction_details(2, header_id, "ja")
             .await
             .unwrap()[0]
             .memo_id
@@ -4189,7 +4871,7 @@ mod tests {
         edit.memo = Some("second".to_string());
         service.update_transaction_detail(2, detail_id, edit).await.unwrap();
 
-        let after = service.get_transaction_details(2, header_id).await.unwrap();
+        let after = service.get_transaction_details(2, header_id, "ja").await.unwrap();
         assert_eq!(after[0].memo_text.as_deref(), Some("second"));
         assert_eq!(after[0].memo_id, Some(original_memo_id));
     }
@@ -4209,7 +4891,7 @@ mod tests {
             .await
             .unwrap();
         let memo_id = service
-            .get_transaction_details(2, header_id)
+            .get_transaction_details(2, header_id, "ja")
             .await
             .unwrap()[0]
             .memo_id
@@ -4295,7 +4977,7 @@ mod tests {
             .await
             .unwrap();
         let shared_memo_id = service
-            .get_transaction_details(2, header_id)
+            .get_transaction_details(2, header_id, "ja")
             .await
             .unwrap()[0]
             .memo_id
@@ -4318,7 +5000,7 @@ mod tests {
         assert_eq!(rule_memo.as_deref(), Some("shared_with_recurring"));
 
         // Detail has been redirected to a fresh memo.
-        let after = service.get_transaction_details(2, header_id).await.unwrap();
+        let after = service.get_transaction_details(2, header_id, "ja").await.unwrap();
         assert_eq!(after[0].memo_text.as_deref(), Some("edited_via_detail"));
         assert_ne!(after[0].memo_id.unwrap(), shared_memo_id);
     }
@@ -4340,7 +5022,7 @@ mod tests {
             .await
             .unwrap();
         let shared_memo_id = service
-            .get_transaction_details(2, header_id)
+            .get_transaction_details(2, header_id, "ja")
             .await
             .unwrap()[0]
             .memo_id
@@ -4385,7 +5067,7 @@ mod tests {
             .await
             .expect("clearing memo must not violate the MEMOS foreign key");
 
-        let after = service.get_transaction_details(2, header_id).await.unwrap();
+        let after = service.get_transaction_details(2, header_id, "ja").await.unwrap();
         assert!(after[0].memo_id.is_none());
         assert!(after[0].memo_text.is_none());
     }
@@ -4681,3 +5363,7 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+#[path = "latent_audit/transaction.rs"]
+mod latent_audit;

@@ -29,12 +29,6 @@ pub const AUTH_COUNT_USERS: &str = "SELECT COUNT(*) as count FROM USERS";
 
 pub const AUTH_COUNT_USERS_BY_ROLE: &str = "SELECT COUNT(*) as count FROM USERS WHERE ROLE = ?";
 
-pub const AUTH_GET_USER_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = 1";
-
-pub const AUTH_GET_PASSWORD_BY_ID: &str = "SELECT PAW FROM USERS WHERE USER_ID = 1";
-
-pub const AUTH_GET_ROLE_BY_ID: &str = "SELECT ROLE FROM USERS WHERE USER_ID = 1";
-
 // ============================================================================
 // User Management Service Queries
 // ============================================================================
@@ -92,6 +86,31 @@ pub const USER_GET_PASSWORD_BY_ID: &str = "SELECT PAW FROM USERS WHERE USER_ID =
 
 pub const USER_DELETE: &str = "DELETE FROM USERS WHERE USER_ID = ?";
 
+/// Delete one user's rows from the per-user category tables, leaf → root.
+/// These tables have no FK to USERS, so a USERS delete does not cascade to
+/// them; `delete_general_user` runs these explicitly (latent-audit M3).
+/// Leaf-first order keeps every child's FK to its parent satisfied.
+pub const USER_DELETE_CATEGORIES: [&str; 6] = [
+    "DELETE FROM CATEGORY3_I18N WHERE USER_ID = ?",
+    "DELETE FROM CATEGORY3 WHERE USER_ID = ?",
+    "DELETE FROM CATEGORY2_I18N WHERE USER_ID = ?",
+    "DELETE FROM CATEGORY2 WHERE USER_ID = ?",
+    "DELETE FROM CATEGORY1_I18N WHERE USER_ID = ?",
+    "DELETE FROM CATEGORY1 WHERE USER_ID = ?",
+];
+
+/// Startup cleanup: remove category rows whose user no longer exists, left
+/// by user deletes before latent-audit M3 was fixed. USER_ID is assigned as
+/// MAX + 1, so a later user could otherwise reuse the id and inherit them.
+pub const ORPHAN_USER_CATEGORIES_DELETE: [&str; 6] = [
+    "DELETE FROM CATEGORY3_I18N WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+    "DELETE FROM CATEGORY3 WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+    "DELETE FROM CATEGORY2_I18N WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+    "DELETE FROM CATEGORY2 WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+    "DELETE FROM CATEGORY1_I18N WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+    "DELETE FROM CATEGORY1 WHERE USER_ID NOT IN (SELECT USER_ID FROM USERS)",
+];
+
 pub const USER_GET_PERIOD_SETTINGS: &str = r#"
 SELECT MONTH_PERIOD_START_DAY, YEAR_PERIOD_START_MONTH, YEAR_PERIOD_START_DAY,
        COALESCE(MONTH_PERIOD_HOLIDAY_SHIFT, 0)
@@ -112,13 +131,38 @@ WHERE USER_ID = ?
 // Encryption Service Queries
 // ============================================================================
 
-pub const ENCRYPTION_LIST_FIELDS: &str = r#"
-SELECT FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE 
-FROM ENCRYPTED_FIELDS 
+pub const ENCRYPTION_GET_NEXT_FIELD_ID: &str = "SELECT COALESCE(MAX(FIELD_ID), 0) + 1 as next_id FROM ENCRYPTED_FIELDS";
+
+/// Declared type of a column (latent-audit L27). The table name is bound as
+/// the table-valued pragma's argument; no row means the table or column
+/// does not exist.
+pub const ENCRYPTION_GET_COLUMN_TYPE: &str =
+    "SELECT UPPER(type) FROM pragma_table_info(?) WHERE name = ? COLLATE NOCASE";
+
+/// Kind of a main-schema table ('table', 'view', 'virtual', 'shadow') and
+/// whether it is WITHOUT ROWID (latent-audit L27). No row means it does not
+/// exist.
+pub const ENCRYPTION_GET_TABLE_KIND: &str =
+    "SELECT type, wr FROM pragma_table_list(?) WHERE schema = 'main'";
+
+/// Active encrypted fields (ENCRYPTED_FIELDS rows with IS_ACTIVE = 1).
+pub const ENCRYPTION_GET_ACTIVE_FIELDS: &str = r#"
+SELECT FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE
+FROM ENCRYPTED_FIELDS
 WHERE IS_ACTIVE = 1
+ORDER BY TABLE_NAME, COLUMN_NAME
 "#;
 
-pub const ENCRYPTION_GET_NEXT_FIELD_ID: &str = "SELECT COALESCE(MAX(FIELD_ID), 0) + 1 as next_id FROM ENCRYPTED_FIELDS";
+/// Whether the user has a non-NULL value in one encrypted field
+/// (latent-audit L23). Identifiers cannot be bound, so the caller must
+/// validate `table_name` and `column_name` with `validate_sql_identifier`
+/// before calling this. The user ID is bound as the only parameter.
+pub fn encryption_user_has_value(table_name: &str, column_name: &str) -> String {
+    format!(
+        "SELECT EXISTS (SELECT 1 FROM {} WHERE USER_ID = ? AND {} IS NOT NULL)",
+        table_name, column_name
+    )
+}
 
 pub const ENCRYPTION_INSERT_FIELD: &str = r#"
 INSERT INTO ENCRYPTED_FIELDS (FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE, ENTRY_DT) 
@@ -147,6 +191,27 @@ FROM I18N_RESOURCES
 WHERE LANG_CODE = ?
 "#;
 
+/// How an i18n seed statement in res/sql/dbaccess.sql starts.
+pub const I18N_SEED_INSERT_PREFIX: &str = "INSERT OR IGNORE INTO I18N_RESOURCES";
+
+/// What `Database::initialize` runs in place of `I18N_SEED_INSERT_PREFIX`.
+pub const I18N_SEED_UPSERT_PREFIX: &str = "INSERT INTO I18N_RESOURCES";
+
+/// Appended to every i18n seed statement (latent-audit L33). INSERT OR IGNORE
+/// never changed a row that was already there, so a wording fixed in
+/// dbaccess.sql did not reach an existing database. Now:
+/// - the same key and language: the wording is brought up to date (only when
+///   it differs, so a normal startup writes nothing);
+/// - only the RESOURCE_ID is taken by another key: skipped, as before, so a
+///   different key's row is never overwritten.
+pub const I18N_SEED_UPSERT_SUFFIX: &str = r#"
+ON CONFLICT(RESOURCE_KEY, LANG_CODE) DO UPDATE SET
+    RESOURCE_VALUE = excluded.RESOURCE_VALUE,
+    UPDATE_DT = datetime('now')
+WHERE RESOURCE_VALUE IS NOT excluded.RESOURCE_VALUE
+ON CONFLICT DO NOTHING
+"#;
+
 pub const I18N_GET_AVAILABLE_LANGUAGES: &str = r#"
 SELECT DISTINCT LANG_CODE 
 FROM I18N_RESOURCES 
@@ -156,8 +221,6 @@ ORDER BY LANG_CODE
 // ============================================================================
 // Category Service Queries
 // ============================================================================
-
-pub const CATEGORY_COUNT_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY1 WHERE USER_ID = ?";
 
 // PR4 (Fable-5 #24): category.rs count queries used for either a
 // "already populated?" guard or as the incremental suffix for the next
@@ -281,10 +344,23 @@ WHERE c.USER_ID = ?
 ORDER BY c.CATEGORY1_CODE, c.CATEGORY2_CODE, c.IS_DISABLED, c.DISPLAY_ORDER
 "#;
 
+/// Only matches a currently *disabled* CATEGORY2, so `rows_affected() == 1`
+/// means "hidden → shown" — the only case in which its CATEGORY3 children
+/// are re-enabled too (CodeRabbit on #146). Zero rows means already enabled
+/// or missing; check with CATEGORY2_GET_ORDER to tell them apart.
 pub const CATEGORY2_ENABLE: &str = r#"
 UPDATE CATEGORY2
 SET IS_DISABLED = 0, UPDATE_DT = datetime('now')
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND IS_DISABLED = 1
+"#;
+
+/// Re-enable every CATEGORY3 under a CATEGORY2 — the counterpart of
+/// CATEGORY3_DISABLE_BY_CATEGORY2, run when the CATEGORY2 is shown again
+/// (latent-audit M8).
+pub const CATEGORY3_ENABLE_BY_CATEGORY2: &str = r#"
+UPDATE CATEGORY3
+SET IS_DISABLED = 0, UPDATE_DT = datetime('now')
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND IS_DISABLED = 1
 "#;
 
 pub const CATEGORY3_ENABLE: &str = r#"
@@ -347,32 +423,10 @@ WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
 AND CATEGORY3_CODE != ? AND LANG_CODE = ? AND CATEGORY3_NAME_I18N = ?
 "#;
 
-pub const CATEGORY2_CHECK_DUPLICATE_CODE: &str = r#"
-SELECT COUNT(*) as count FROM CATEGORY2 
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
-"#;
-
-pub const CATEGORY3_CHECK_DUPLICATE_CODE: &str = r#"
-SELECT COUNT(*) as count FROM CATEGORY3 
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND CATEGORY3_CODE = ?
-"#;
-
-pub const CATEGORY2_UPDATE: &str = r#"
-UPDATE CATEGORY2 
-SET CATEGORY2_NAME = ?, UPDATE_DT = datetime('now') 
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
-"#;
-
 pub const CATEGORY2_I18N_UPDATE: &str = r#"
 UPDATE CATEGORY2_I18N 
 SET CATEGORY2_NAME_I18N = ?, UPDATE_DT = datetime('now') 
 WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND LANG_CODE = ?
-"#;
-
-pub const CATEGORY3_UPDATE: &str = r#"
-UPDATE CATEGORY3 
-SET CATEGORY3_NAME = ?, UPDATE_DT = datetime('now') 
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND CATEGORY3_CODE = ?
 "#;
 
 pub const CATEGORY3_I18N_UPDATE: &str = r#"
@@ -427,6 +481,20 @@ WHERE c.USER_ID = ? AND c.CATEGORY1_CODE = ? AND c.CATEGORY2_CODE = ? AND c.CATE
 // Category Order Management Queries
 // ============================================================================
 
+/// Does the user have this CATEGORY1? Checked before generating a child
+/// code from it (latent-audit L20). Binds: (user_id, category1_code).
+pub const CATEGORY1_EXISTS: &str = r#"
+SELECT 1 FROM CATEGORY1 WHERE USER_ID = ? AND CATEGORY1_CODE = ? LIMIT 1
+"#;
+
+/// Is this CATEGORY3 code already used anywhere in the user's tree, under
+/// any parent? Generated codes must be unique per user because the
+/// transaction search filters on the CATEGORY3 code alone (latent-audit L20).
+/// Binds: (user_id, category3_code).
+pub const CATEGORY3_CODE_EXISTS_FOR_USER: &str = r#"
+SELECT 1 FROM CATEGORY3 WHERE USER_ID = ? AND CATEGORY3_CODE = ? LIMIT 1
+"#;
+
 pub const CATEGORY2_GET_ORDER: &str = r#"
 SELECT DISPLAY_ORDER FROM CATEGORY2 
 WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
@@ -437,9 +505,20 @@ UPDATE CATEGORY2 SET DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
 "#;
 
-pub const CATEGORY2_GET_SIBLING_BY_ORDER: &str = r#"
-SELECT CATEGORY2_CODE FROM CATEGORY2
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND DISPLAY_ORDER = ?
+/// The nearest visible sibling before / after a CATEGORY2, which "↑" / "↓"
+/// swaps with. Hidden siblings are skipped: swapping with one changes
+/// nothing on screen (scan2-M5). Binds: (user_id, category1_code, order).
+/// Returns (CATEGORY2_CODE, DISPLAY_ORDER).
+pub const CATEGORY2_GET_PREV_VISIBLE_SIBLING: &str = r#"
+SELECT CATEGORY2_CODE, DISPLAY_ORDER FROM CATEGORY2
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND IS_DISABLED = 0 AND DISPLAY_ORDER < ?
+ORDER BY DISPLAY_ORDER DESC LIMIT 1
+"#;
+
+pub const CATEGORY2_GET_NEXT_VISIBLE_SIBLING: &str = r#"
+SELECT CATEGORY2_CODE, DISPLAY_ORDER FROM CATEGORY2
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND IS_DISABLED = 0 AND DISPLAY_ORDER > ?
+ORDER BY DISPLAY_ORDER ASC LIMIT 1
 "#;
 
 pub const CATEGORY3_GET_ORDER: &str = r#"
@@ -452,9 +531,19 @@ UPDATE CATEGORY3 SET DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND CATEGORY3_CODE = ?
 "#;
 
-pub const CATEGORY3_GET_SIBLING_BY_ORDER: &str = r#"
-SELECT CATEGORY3_CODE FROM CATEGORY3
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND DISPLAY_ORDER = ?
+/// The nearest visible sibling before / after a CATEGORY3 (see
+/// CATEGORY2_GET_PREV_VISIBLE_SIBLING). Binds: (user_id, category1_code,
+/// category2_code, order). Returns (CATEGORY3_CODE, DISPLAY_ORDER).
+pub const CATEGORY3_GET_PREV_VISIBLE_SIBLING: &str = r#"
+SELECT CATEGORY3_CODE, DISPLAY_ORDER FROM CATEGORY3
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND IS_DISABLED = 0 AND DISPLAY_ORDER < ?
+ORDER BY DISPLAY_ORDER DESC LIMIT 1
+"#;
+
+pub const CATEGORY3_GET_NEXT_VISIBLE_SIBLING: &str = r#"
+SELECT CATEGORY3_CODE, DISPLAY_ORDER FROM CATEGORY3
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ? AND IS_DISABLED = 0 AND DISPLAY_ORDER > ?
+ORDER BY DISPLAY_ORDER ASC LIMIT 1
 "#;
 
 pub const CATEGORY2_DELETE_LOGICAL: &str = r#"
@@ -499,6 +588,14 @@ WHERE USER_ID = ? AND IS_DISABLED = 0
 ORDER BY DISPLAY_ORDER, ACCOUNT_CODE
 "#;
 
+pub const ACCOUNT_LIST_BY_USER_INCLUDING_DISABLED: &str = r#"
+SELECT ACCOUNT_ID, USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE,
+       INITIAL_BALANCE, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT, UPDATE_DT
+FROM ACCOUNTS
+WHERE USER_ID = ?
+ORDER BY DISPLAY_ORDER, ACCOUNT_CODE
+"#;
+
 pub const ACCOUNT_GET_BY_CODE: &str = r#"
 SELECT ACCOUNT_ID, USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE, 
        INITIAL_BALANCE, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT, UPDATE_DT
@@ -512,36 +609,36 @@ FROM ACCOUNTS
 WHERE USER_ID = ? AND ACCOUNT_CODE = ? AND IS_DISABLED = 0
 "#;
 
-pub const ACCOUNT_INSERT: &str = r#"
-INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE, 
-                      INITIAL_BALANCE, DISPLAY_ORDER, ENTRY_DT)
-VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
-"#;
-
+/// Adds an account, or reuses the row of a disabled account with the same
+/// code (UNIQUE(USER_ID, ACCOUNT_CODE) covers disabled rows too), taking
+/// the new name, template, balance and disabled flag.
+/// Binds: (user_id, code, name, template, initial_balance, display_order,
+/// is_disabled).
 pub const ACCOUNT_UPSERT: &str = r#"
 INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE, 
                       INITIAL_BALANCE, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT)
-VALUES (?, ?, ?, ?, ?, ?, 0, datetime('now'))
+VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
 ON CONFLICT(USER_ID, ACCOUNT_CODE) 
 DO UPDATE SET 
     ACCOUNT_NAME = excluded.ACCOUNT_NAME,
     TEMPLATE_CODE = excluded.TEMPLATE_CODE,
     INITIAL_BALANCE = excluded.INITIAL_BALANCE,
     DISPLAY_ORDER = excluded.DISPLAY_ORDER,
-    IS_DISABLED = 0,
+    IS_DISABLED = excluded.IS_DISABLED,
     UPDATE_DT = datetime('now')
 "#;
 
 pub const ACCOUNT_UPDATE: &str = r#"
 UPDATE ACCOUNTS 
 SET ACCOUNT_NAME = ?, TEMPLATE_CODE = ?, INITIAL_BALANCE = ?, 
-    DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
+    DISPLAY_ORDER = ?, IS_DISABLED = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND ACCOUNT_CODE = ?
 "#;
 
-pub const ACCOUNT_DELETE_LOGICAL: &str = r#"
-UPDATE ACCOUNTS
-SET IS_DISABLED = 1, UPDATE_DT = datetime('now')
+/// Physical delete; only run after ACCOUNT_CHECK_IN_USE finds no reference
+/// (latent-audit M7).
+pub const ACCOUNT_DELETE: &str = r#"
+DELETE FROM ACCOUNTS
 WHERE USER_ID = ? AND ACCOUNT_CODE = ?
 "#;
 
@@ -592,14 +689,8 @@ FROM ACCOUNT_TEMPLATES
 WHERE TEMPLATE_CODE = 'NONE'
 "#;
 
-pub const ACCOUNT_LIST_ALL: &str = r#"
-SELECT ACCOUNT_ID, USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE,
-       INITIAL_BALANCE, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT, UPDATE_DT
-FROM ACCOUNTS
-ORDER BY USER_ID, DISPLAY_ORDER
-"#;
-
-/// Running balance of every active account for `user_id`, counted up to and
+/// Running balance of every active account for `user_id` (plus disabled
+/// ones whose balance is not zero), counted up to and
 /// including `?` (as_of_date, `YYYY-MM-DD`). Applies actualised
 /// transactions only (`IS_SCHEDULED = 0`):
 ///   + INCOME  with TO_ACCOUNT   = a.ACCOUNT_CODE
@@ -640,7 +731,8 @@ SELECT
                         AND th.FROM_ACCOUNT_CODE = a.ACCOUNT_CODE
                    THEN -th.TOTAL_AMOUNT ELSE 0 END
         ), 0) AS BALANCE,
-    a.DISPLAY_ORDER
+    a.DISPLAY_ORDER,
+    a.IS_DISABLED
 FROM ACCOUNTS a
 LEFT JOIN TRANSACTIONS_HEADER th
     ON th.USER_ID = a.USER_ID
@@ -648,8 +740,11 @@ LEFT JOIN TRANSACTIONS_HEADER th
    AND DATE(th.TRANSACTION_DATE) <= DATE(?)
    AND ( th.FROM_ACCOUNT_CODE = a.ACCOUNT_CODE
       OR th.TO_ACCOUNT_CODE   = a.ACCOUNT_CODE )
-WHERE a.USER_ID = ? AND a.IS_DISABLED = 0
-GROUP BY a.ACCOUNT_CODE, a.ACCOUNT_NAME, a.INITIAL_BALANCE, a.DISPLAY_ORDER
+WHERE a.USER_ID = ?
+GROUP BY a.ACCOUNT_CODE, a.ACCOUNT_NAME, a.INITIAL_BALANCE, a.DISPLAY_ORDER, a.IS_DISABLED
+-- A disabled account that still holds money stays listed, so its balance
+-- does not silently drop out of the dashboard (latent-audit M7).
+HAVING a.IS_DISABLED = 0 OR BALANCE <> 0
 ORDER BY a.DISPLAY_ORDER
 "#;
 
@@ -665,12 +760,16 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 // Test-Only Queries (用于测试代码)
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_AUTH_GET_USER_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = 1";
 
+#[cfg(test)]
 pub const TEST_AUTH_GET_PASSWORD_BY_ID: &str = "SELECT PAW FROM USERS WHERE USER_ID = 1";
 
+#[cfg(test)]
 pub const TEST_AUTH_GET_ROLE_BY_ID: &str = "SELECT ROLE FROM USERS WHERE USER_ID = 1";
 
+#[cfg(test)]
 pub const TEST_CREATE_USERS_TABLE: &str = r#"
 CREATE TABLE USERS (
     USER_ID INTEGER PRIMARY KEY,
@@ -683,15 +782,20 @@ CREATE TABLE USERS (
 "#;
 
 // Test queries for category service
+#[cfg(test)]
 pub const TEST_CATEGORY_GET_CATEGORY2_NAME: &str = "SELECT CATEGORY2_NAME FROM CATEGORY2 WHERE USER_ID = ? AND CATEGORY2_CODE = ?";
 
+#[cfg(test)]
 pub const TEST_CATEGORY_GET_CATEGORY2_I18N_NAME: &str = "SELECT CATEGORY2_NAME_I18N FROM CATEGORY2_I18N WHERE USER_ID = ? AND CATEGORY2_CODE = ? AND LANG_CODE = ?";
 
+#[cfg(test)]
 pub const TEST_CATEGORY_GET_FIRST_CATEGORY2_CODE: &str = "SELECT CATEGORY2_CODE FROM CATEGORY2 WHERE USER_ID = ? LIMIT 1";
 
+#[cfg(test)]
 pub const TEST_CATEGORY_GET_CATEGORY3_NAME: &str = "SELECT CATEGORY3_NAME FROM CATEGORY3 WHERE USER_ID = ? AND CATEGORY3_CODE = ?";
 
 // Test queries for account service
+#[cfg(test)]
 pub const TEST_ACCOUNT_CREATE_TEMPLATES_TABLE: &str = r#"
 CREATE TABLE ACCOUNT_TEMPLATES (
     TEMPLATE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -703,6 +807,7 @@ CREATE TABLE ACCOUNT_TEMPLATES (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_ACCOUNT_CREATE_ACCOUNTS_TABLE: &str = r#"
 CREATE TABLE ACCOUNTS (
     ACCOUNT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -721,6 +826,7 @@ CREATE TABLE ACCOUNTS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_ACCOUNT_INSERT_TEMPLATES: &str = r#"
 INSERT INTO ACCOUNT_TEMPLATES (TEMPLATE_CODE, TEMPLATE_NAME_JA, TEMPLATE_NAME_EN, DISPLAY_ORDER)
 VALUES 
@@ -728,8 +834,10 @@ VALUES
 ('BANK', '銀行口座', 'Bank Account', 2)
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_USER_ADMIN: &str = "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (1, 'admin', 'dummy', 0, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_INSERT_USER_GENERAL: &str = "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (2, 'testuser', 'dummy', 1, datetime('now'))";
 
 /// Auto-increment USERS INSERT for test helpers that need a per-user
@@ -739,17 +847,23 @@ pub const TEST_INSERT_USER_GENERAL: &str = "INSERT INTO USERS (USER_ID, NAME, PA
 /// helpers in `test_helpers.rs` used to duplicate this INSERT verbatim
 /// (CodeRabbit review on #123). Bind order: NAME, PAW, ROLE,
 /// ENCRYPTION_SALT, ENTRY_DT.
+#[cfg(test)]
 pub const TEST_INSERT_USER_WITH_SALT: &str =
     "INSERT INTO USERS (NAME, PAW, ROLE, ENCRYPTION_SALT, ENTRY_DT) VALUES (?, ?, ?, ?, ?)";
 
+#[cfg(test)]
 pub const TEST_CATEGORY2_GET_DISPLAY_ORDER: &str = "SELECT DISPLAY_ORDER FROM CATEGORY2 WHERE USER_ID = ? AND CATEGORY2_CODE = ?";
 
+#[cfg(test)]
 pub const TEST_CATEGORY3_GET_DISPLAY_ORDER: &str = "SELECT DISPLAY_ORDER FROM CATEGORY3 WHERE USER_ID = ? AND CATEGORY3_CODE = ?";
 
+#[cfg(test)]
 pub const TEST_CATEGORY2_COUNT: &str = "SELECT COUNT(*) FROM CATEGORY2 WHERE USER_ID = ?";
 
+#[cfg(test)]
 pub const TEST_CATEGORY3_COUNT: &str = "SELECT COUNT(*) FROM CATEGORY3 WHERE USER_ID = ?";
 
+#[cfg(test)]
 pub const TEST_CREATE_CATEGORY2_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS CATEGORY2 (
     USER_ID INTEGER NOT NULL,
@@ -765,6 +879,7 @@ CREATE TABLE IF NOT EXISTS CATEGORY2 (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_CREATE_CATEGORY3_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS CATEGORY3 (
     USER_ID INTEGER NOT NULL,
@@ -781,6 +896,7 @@ CREATE TABLE IF NOT EXISTS CATEGORY3 (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_CREATE_CATEGORY1_TABLE: &str = r#"
 CREATE TABLE CATEGORY1 (
     USER_ID INTEGER NOT NULL,
@@ -793,20 +909,26 @@ CREATE TABLE CATEGORY1 (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_TEST_USER: &str = "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (1, 'testuser', 'hash', 0, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_INSERT_CATEGORY1: &str = "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, CATEGORY1_NAME, ENTRY_DT) VALUES (1, 'INCOME', '収入', datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_INSERT_CATEGORY2: &str = "INSERT INTO CATEGORY2 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY2_NAME, DISPLAY_ORDER, ENTRY_DT) VALUES (1, 'INCOME', 'SALARY', '給料', 0, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_INSERT_CATEGORY3: &str = "INSERT INTO CATEGORY3 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE, CATEGORY3_NAME, DISPLAY_ORDER, ENTRY_DT) VALUES (1, 'INCOME', 'SALARY', 'MONTHLY', '月給', 0, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTION_HEADER: &str = r#"
 INSERT INTO TRANSACTIONS_HEADER
 (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, TOTAL_AMOUNT, ENTRY_DT)
 VALUES (1, 'INCOME', 'NONE', 'NONE', datetime('now'), 1000, datetime('now'))
 "#;
 
+#[cfg(test)]
 pub const TEST_CREATE_OLD_TRANSACTIONS_DETAIL_TABLE: &str = r#"
 CREATE TABLE TRANSACTIONS_DETAIL (
     DETAIL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -826,12 +948,14 @@ CREATE TABLE TRANSACTIONS_DETAIL (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTION_DETAIL: &str = r#"
 INSERT INTO TRANSACTIONS_DETAIL
 (TRANSACTION_ID, CATEGORY2_CODE, CATEGORY3_CODE, ITEM_NAME, AMOUNT, ENTRY_DT)
 VALUES (1, 'SALARY', 'MONTHLY', 'Test Item', 1000, datetime('now'))
 "#;
 
+#[cfg(test)]
 pub const TEST_SELECT_MIGRATED_TRANSACTION_DETAIL: &str = "SELECT DETAIL_ID, TRANSACTION_ID, USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE, ITEM_NAME, AMOUNT FROM TRANSACTIONS_DETAIL WHERE DETAIL_ID = 1";
 
 // ============================================================================
@@ -853,10 +977,13 @@ VALUES (?, ?, ?, ?, ?)
 // ============================================================================
 
 // Test data setup queries
+#[cfg(test)]
 pub const TEST_CATEGORY_INSERT_CATEGORY1: &str = "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER, CATEGORY1_NAME, IS_DISABLED, ENTRY_DT) VALUES (?, ?, ?, ?, ?, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_CATEGORY_INSERT_CATEGORY1_I18N: &str = "INSERT INTO CATEGORY1_I18N (USER_ID, CATEGORY1_CODE, LANG_CODE, CATEGORY1_NAME_I18N, ENTRY_DT) VALUES (?, ?, ?, ?, datetime('now'))";
 
+#[cfg(test)]
 pub const TEST_USER_GET_PASSWORD_BY_ID: &str = "SELECT PAW FROM USERS WHERE USER_ID = ?";
 
 // ============================================================================
@@ -880,17 +1007,34 @@ WHERE USER_ID = ? AND TRANSACTION_ID = ?
 // Transaction list queries (base queries - WHERE clause is built dynamically)
 pub const TRANSACTION_COUNT_BASE: &str = "SELECT COUNT(*) FROM TRANSACTIONS_HEADER t WHERE ";
 
+// The first `?` is the display language (CATEGORY1_I18N join, latent-scan2
+// M8); bind it before the dynamic WHERE parameters.
 pub const TRANSACTION_LIST_BASE: &str = r#"
 SELECT
     t.TRANSACTION_ID, t.USER_ID, t.SHOP_ID, t.TRANSACTION_DATE,
     t.CATEGORY1_CODE, t.FROM_ACCOUNT_CODE, t.TO_ACCOUNT_CODE,
     t.TOTAL_AMOUNT, t.TAX_ROUNDING_TYPE, t.MEMO_ID, t.IS_SCHEDULED,
-    c1.CATEGORY1_NAME,
+    COALESCE(c1i.CATEGORY1_NAME_I18N, c1.CATEGORY1_NAME) as CATEGORY1_NAME,
     a1.ACCOUNT_NAME as FROM_ACCOUNT_NAME,
     a2.ACCOUNT_NAME as TO_ACCOUNT_NAME,
-    m.MEMO_TEXT
+    m.MEMO_TEXT,
+    -- The list's description: the item name of the first detail (the
+    -- detail screen's order) and how many details there are.
+    (SELECT fd.ITEM_NAME FROM TRANSACTIONS_DETAIL fd
+      WHERE fd.TRANSACTION_ID = t.TRANSACTION_ID AND fd.USER_ID = t.USER_ID
+      ORDER BY fd.DETAIL_ID LIMIT 1) as FIRST_ITEM_NAME,
+    (SELECT COUNT(*) FROM TRANSACTIONS_DETAIL cd
+      WHERE cd.TRANSACTION_ID = t.TRANSACTION_ID AND cd.USER_ID = t.USER_ID) as DETAIL_COUNT,
+    CASE
+        WHEN EXISTS (SELECT 1 FROM TRANSACTION_CANCELLATIONS tc
+                     WHERE tc.EXPENSE_TRANSACTION_ID = t.TRANSACTION_ID) THEN 'expense'
+        WHEN EXISTS (SELECT 1 FROM TRANSACTION_CANCELLATIONS tc
+                     WHERE tc.REFUND_TRANSACTION_ID = t.TRANSACTION_ID) THEN 'refund'
+    END as CANCEL_ROLE
 FROM TRANSACTIONS_HEADER t
 LEFT JOIN CATEGORY1 c1 ON t.USER_ID = c1.USER_ID AND t.CATEGORY1_CODE = c1.CATEGORY1_CODE
+LEFT JOIN CATEGORY1_I18N c1i ON t.USER_ID = c1i.USER_ID
+    AND t.CATEGORY1_CODE = c1i.CATEGORY1_CODE AND c1i.LANG_CODE = ?
 LEFT JOIN ACCOUNTS a1 ON t.USER_ID = a1.USER_ID AND t.FROM_ACCOUNT_CODE = a1.ACCOUNT_CODE
 LEFT JOIN ACCOUNTS a2 ON t.USER_ID = a2.USER_ID AND t.TO_ACCOUNT_CODE = a2.ACCOUNT_CODE
 LEFT JOIN MEMOS m ON t.MEMO_ID = m.MEMO_ID
@@ -945,13 +1089,63 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS_HEADER (
     IS_DISABLED INTEGER DEFAULT 0,
     IS_SCHEDULED INTEGER DEFAULT 0,
     RULE_ID INTEGER,
-    ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now')),
     UPDATE_DT DATETIME,
     FOREIGN KEY (USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE,
     FOREIGN KEY (USER_ID, CATEGORY1_CODE) REFERENCES CATEGORY1(USER_ID, CATEGORY1_CODE),
     FOREIGN KEY (USER_ID, FROM_ACCOUNT_CODE) REFERENCES ACCOUNTS(USER_ID, ACCOUNT_CODE),
     FOREIGN KEY (USER_ID, TO_ACCOUNT_CODE) REFERENCES ACCOUNTS(USER_ID, ACCOUNT_CODE)
 )
+"#;
+
+/// First and last seeded Japanese holiday (YYYY-MM-DD); both NULL when none
+/// are seeded. Bounds the years a recurring rule may cover (latent-audit
+/// M15).
+pub const HOLIDAYS_STANDARD_JP_DATE_RANGE: &str =
+    "SELECT MIN(HOLIDAY_DATE), MAX(HOLIDAY_DATE) FROM HOLIDAYS_STANDARD WHERE LOCALE = 'JP'";
+
+/// Remove the seeded Japanese holidays in a date range, so the startup
+/// seeding can write them again from the holiday library and correct rows
+/// an older build stored (scan2-R3). Binds: (first_date, last_date).
+pub const HOLIDAYS_STANDARD_JP_DELETE_RANGE: &str =
+    "DELETE FROM HOLIDAYS_STANDARD WHERE LOCALE = 'JP' AND HOLIDAY_DATE BETWEEN ? AND ?";
+
+/// Seed one Japanese holiday. Binds: (holiday_date, holiday_name).
+pub const HOLIDAYS_STANDARD_JP_INSERT: &str =
+    "INSERT OR IGNORE INTO HOLIDAYS_STANDARD (LOCALE, HOLIDAY_DATE, HOLIDAY_NAME) VALUES ('JP', ?, ?)";
+
+/// Does the transaction have any detail? Binds: (transaction_id).
+pub const TRANSACTION_HAS_DETAILS: &str =
+    "SELECT EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL WHERE TRANSACTION_ID = ?)";
+
+/// Headers whose category1 disagrees with their details, where all the
+/// details share one category1 that exists for the user (latent-audit M2).
+/// Returns (TRANSACTION_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE,
+/// TO_ACCOUNT_CODE, DETAIL_CATEGORY1).
+pub const TRANSACTION_HEADERS_WITH_CATEGORY1_MISMATCH: &str = r#"
+SELECT m.TRANSACTION_ID, m.CATEGORY1_CODE, m.FROM_ACCOUNT_CODE, m.TO_ACCOUNT_CODE, m.DETAIL_CATEGORY1
+FROM (
+    SELECT th.TRANSACTION_ID, th.USER_ID, th.CATEGORY1_CODE,
+           th.FROM_ACCOUNT_CODE, th.TO_ACCOUNT_CODE,
+           MIN(td.CATEGORY1_CODE) AS DETAIL_CATEGORY1,
+           COUNT(DISTINCT td.CATEGORY1_CODE) AS DETAIL_CATEGORY1_COUNT
+    FROM TRANSACTIONS_HEADER th
+    JOIN TRANSACTIONS_DETAIL td ON td.TRANSACTION_ID = th.TRANSACTION_ID
+    GROUP BY th.TRANSACTION_ID
+) m
+WHERE m.DETAIL_CATEGORY1_COUNT = 1
+  AND m.DETAIL_CATEGORY1 <> m.CATEGORY1_CODE
+  AND EXISTS (
+      SELECT 1 FROM CATEGORY1 c
+      WHERE c.USER_ID = m.USER_ID AND c.CATEGORY1_CODE = m.DETAIL_CATEGORY1
+  )
+"#;
+
+/// Binds: (category1_code, from_account_code, to_account_code, transaction_id).
+pub const TRANSACTION_HEADER_SET_CATEGORY1_AND_ACCOUNTS: &str = r#"
+UPDATE TRANSACTIONS_HEADER
+SET CATEGORY1_CODE = ?, FROM_ACCOUNT_CODE = ?, TO_ACCOUNT_CODE = ?, UPDATE_DT = datetime('now')
+WHERE TRANSACTION_ID = ?
 "#;
 
 pub const CREATE_TRANSACTIONS_DETAIL_TABLE: &str = r#"
@@ -1205,9 +1399,11 @@ pub const MIGRATE_SHOPS_CASCADE_RENAME_TABLE: &str = "ALTER TABLE SHOPS_NEW RENA
 pub const PRAGMA_FOREIGN_KEYS_OFF: &str = "PRAGMA foreign_keys = OFF";
 pub const PRAGMA_FOREIGN_KEYS_ON: &str = "PRAGMA foreign_keys = ON";
 
-/// Reports one row per FK violation. The SHOPS cascade migration runs
-/// this after the recreate as a belt-and-braces guard so a botched
-/// copy is caught immediately rather than at the next query.
+/// Reports one row per FK violation across the whole DB. The SHOPS
+/// cascade migration runs it before the recreate and again inside the
+/// transaction before COMMIT, and fails only on violations the recreate
+/// added, so a botched copy is rolled back while older, unrelated
+/// violations do not block startup.
 pub const PRAGMA_FOREIGN_KEY_CHECK: &str = "PRAGMA foreign_key_check";
 
 /// Recreate the non-unique index dropped along with the old table.
@@ -1274,7 +1470,7 @@ CREATE TABLE IF NOT EXISTS RECURRING_RULES (
     TAX_INCLUDED_TYPE INTEGER DEFAULT 1 NOT NULL,
     MEMO_ID INTEGER,
     IS_DISABLED INTEGER DEFAULT 0,
-    ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
+    ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now')),
     UPDATE_DT DATETIME,
     FOREIGN KEY (USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE,
     FOREIGN KEY (USER_ID, CATEGORY1_CODE) REFERENCES CATEGORY1(USER_ID, CATEGORY1_CODE),
@@ -1336,6 +1532,8 @@ CREATE TABLE IF NOT EXISTS HOLIDAYS_USER_CUSTOM (
 
 // Bind order matches the create_rule_with_instances() service. FIRST_TRANSACTION_ID
 // stays NULL on insert and is patched after the first instance is generated.
+// ENTRY_DT is set here (UTC) rather than left to the column default, which is
+// local time in databases created before the timestamps were unified.
 pub const RECURRING_RULES_INSERT: &str = r#"
 INSERT INTO RECURRING_RULES (
     USER_ID, RULE_NAME,
@@ -1345,8 +1543,9 @@ INSERT INTO RECURRING_RULES (
     HOLIDAY_SHIFT_TYPE,
     START_DATE, END_DATE,
     SHOP_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE,
-    TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, MEMO_ID
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, MEMO_ID,
+    ENTRY_DT
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
 "#;
 
 pub const RECURRING_RULE_DETAILS_INSERT: &str = r#"
@@ -1365,15 +1564,18 @@ INSERT INTO TRANSACTIONS_HEADER (
     FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE,
     TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, MEMO_ID,
     IS_SCHEDULED, RULE_ID, ENTRY_DT
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now', 'localtime'))
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
 "#;
 
-// Cascade-delete path for a recurring rule: drop every generated HEADER first
-// (their DETAILs cascade via the existing FK). Caller still has to DELETE the
-// RECURRING_RULES row afterwards (which cascades RECURRING_RULE_DETAILS).
+// Cascade-delete path for a recurring rule: drop the rule's still-scheduled
+// HEADERs (their DETAILs cascade via the existing FK). Occurrences the user
+// already confirmed (IS_SCHEDULED = 0) are real transactions and must
+// survive (latent-audit H2) — the caller detaches them with
+// TRANSACTIONS_HEADER_DETACH_FROM_RULE, then DELETEs the RECURRING_RULES row
+// (which cascades RECURRING_RULE_DETAILS).
 pub const TRANSACTIONS_HEADER_DELETE_BY_RULE: &str = r#"
 DELETE FROM TRANSACTIONS_HEADER
-WHERE RULE_ID = ? AND USER_ID = ?
+WHERE RULE_ID = ? AND USER_ID = ? AND IS_SCHEDULED = 1
 "#;
 
 // Detach-mode path: orphan generated HEADERs from the rule before the rule
@@ -1467,19 +1669,59 @@ LEFT JOIN MEMOS m ON t.MEMO_ID = m.MEMO_ID
 WHERE t.TRANSACTION_ID = ? AND t.USER_ID = ?
 "#;
 
+/// `IS_SCHEDULED = COALESCE(?, IS_SCHEDULED)`: the edit modal's "scheduled"
+/// checkbox is persisted (latent-audit M1); a caller that passes NULL keeps
+/// the stored flag.
 pub const TRANSACTION_HEADER_UPDATE: &str = r#"
 UPDATE TRANSACTIONS_HEADER
 SET SHOP_ID = ?, TRANSACTION_DATE = ?, CATEGORY1_CODE = ?, FROM_ACCOUNT_CODE = ?,
     TO_ACCOUNT_CODE = ?, TOTAL_AMOUNT = ?, TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?,
-    MEMO_ID = ?, UPDATE_DT = datetime('now')
+    MEMO_ID = ?, IS_SCHEDULED = COALESCE(?, IS_SCHEDULED), UPDATE_DT = datetime('now')
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
+"#;
+
+/// Startup backfill (latent-audit H5): fill `AMOUNT_INCLUDING_TAX` on detail
+/// rows written before the column existed (NULL) or saved with the `0`
+/// empty-input sentinel on a non-zero row. `AMOUNT` is always tax-excluded,
+/// so the tax-included value is `AMOUNT + TAX_AMOUNT`; when `TAX_AMOUNT` was
+/// never stored (0) on a taxed row, the tax is recomputed from `TAX_RATE`
+/// under the parent header's `TAX_ROUNDING_TYPE` and written back to
+/// `TAX_AMOUNT` too. SQLite evaluates every SET expression against the old
+/// row, so both columns see the same pre-update values. Idempotent: rows
+/// with a populated `AMOUNT_INCLUDING_TAX` are not touched.
+///
+/// Binds: TAX_ROUND_HALF_UP, TAX_ROUND_UP (for each of the two SET clauses).
+pub const TRANSACTION_DETAIL_BACKFILL_AMOUNT_INCLUDING_TAX: &str = r#"
+UPDATE TRANSACTIONS_DETAIL
+SET TAX_AMOUNT = CASE
+        WHEN COALESCE(TAX_AMOUNT, 0) > 0 OR TAX_RATE <= 0 THEN COALESCE(TAX_AMOUNT, 0)
+        ELSE CASE (SELECT th.TAX_ROUNDING_TYPE FROM TRANSACTIONS_HEADER th
+                   WHERE th.TRANSACTION_ID = TRANSACTIONS_DETAIL.TRANSACTION_ID
+                     AND th.USER_ID = TRANSACTIONS_DETAIL.USER_ID)
+            WHEN ? THEN (AMOUNT * TAX_RATE + 50) / 100
+            WHEN ? THEN (AMOUNT * TAX_RATE + 99) / 100
+            ELSE AMOUNT * TAX_RATE / 100
+        END
+    END,
+    AMOUNT_INCLUDING_TAX = AMOUNT + CASE
+        WHEN COALESCE(TAX_AMOUNT, 0) > 0 OR TAX_RATE <= 0 THEN COALESCE(TAX_AMOUNT, 0)
+        ELSE CASE (SELECT th.TAX_ROUNDING_TYPE FROM TRANSACTIONS_HEADER th
+                   WHERE th.TRANSACTION_ID = TRANSACTIONS_DETAIL.TRANSACTION_ID
+                     AND th.USER_ID = TRANSACTIONS_DETAIL.USER_ID)
+            WHEN ? THEN (AMOUNT * TAX_RATE + 50) / 100
+            WHEN ? THEN (AMOUNT * TAX_RATE + 99) / 100
+            ELSE AMOUNT * TAX_RATE / 100
+        END
+    END
+WHERE AMOUNT_INCLUDING_TAX IS NULL
+   OR (AMOUNT_INCLUDING_TAX = 0 AND AMOUNT > 0)
 "#;
 
 /// Read just the columns needed to recompute a transaction's TOTAL_AMOUNT
 /// from its details. Used by the auto-recalculation path; does not need to
 /// hydrate the full TransactionHeader struct.
-pub const TRANSACTION_HEADER_GET_ROUNDING_TYPE: &str = r#"
-SELECT TAX_ROUNDING_TYPE
+pub const TRANSACTION_HEADER_GET_TAX_SETTINGS: &str = r#"
+SELECT TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE
 FROM TRANSACTIONS_HEADER
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
 "#;
@@ -1491,11 +1733,12 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 /// bypasses the frontend (e.g. a direct `invoke` with another user's
 /// transaction_id) would attach one user's detail to another user's
 /// header.
-pub const TRANSACTION_HEADER_EXISTS_FOR_USER: &str = r#"
-SELECT 1
+/// The header's category1, scoped to its owner; no row when the transaction
+/// is missing or belongs to someone else. Binds: (transaction_id, user_id).
+pub const TRANSACTION_HEADER_CATEGORY1_FOR_USER: &str = r#"
+SELECT CATEGORY1_CODE
 FROM TRANSACTIONS_HEADER
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
-LIMIT 1
 "#;
 
 /// Update only TOTAL_AMOUNT (and the audit timestamp). Used when the header
@@ -1511,14 +1754,26 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 /// bulk recalc flow when a different (rounding, included) pattern matches the
 /// user-entered TOTAL_AMOUNT — we adopt the matching pattern so future
 /// recalculations stay in agreement, but we leave TOTAL_AMOUNT alone.
+/// Bulk-recalc rollback (latent-audit M9): restore one header's total and
+/// tax settings, but only while it still holds the values the recalc wrote —
+/// a header edited since then keeps the edit.
+/// Binds: (before total, before rounding, before included, transaction_id,
+/// user_id, after total, after rounding, after included).
+pub const TRANSACTION_HEADER_REVERT_RECALC: &str = r#"
+UPDATE TRANSACTIONS_HEADER
+SET TOTAL_AMOUNT = ?, TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?,
+    UPDATE_DT = datetime('now')
+WHERE TRANSACTION_ID = ? AND USER_ID = ?
+  AND TOTAL_AMOUNT = ? AND TAX_ROUNDING_TYPE = ? AND TAX_INCLUDED_TYPE = ?
+  -- A cancelled pair keeps equal totals: its amount is never reverted.
+  AND NOT EXISTS (SELECT 1 FROM TRANSACTION_CANCELLATIONS tc
+                  WHERE tc.EXPENSE_TRANSACTION_ID = TRANSACTIONS_HEADER.TRANSACTION_ID
+                     OR tc.REFUND_TRANSACTION_ID = TRANSACTIONS_HEADER.TRANSACTION_ID)
+"#;
+
 pub const TRANSACTION_HEADER_UPDATE_TAX_SETTINGS_ONLY: &str = r#"
 UPDATE TRANSACTIONS_HEADER
 SET TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?, UPDATE_DT = datetime('now')
-WHERE TRANSACTION_ID = ? AND USER_ID = ?
-"#;
-
-pub const TRANSACTION_HEADER_DELETE: &str = r#"
-DELETE FROM TRANSACTIONS_HEADER
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
 "#;
 
@@ -1531,21 +1786,6 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ? AND IS_SCHEDULED = 1
 // ============================================================================
 // Transaction Detail Queries
 // ============================================================================
-
-pub const TRANSACTION_DETAIL_INSERT: &str = r#"
-INSERT INTO TRANSACTIONS_DETAIL (
-    TRANSACTION_ID, CATEGORY2_CODE, CATEGORY3_CODE, ITEM_NAME,
-    AMOUNT, TAX_AMOUNT, TAX_RATE, MEMO_ID, ENTRY_DT
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-"#;
-
-pub const TRANSACTION_DETAIL_GET_BY_HEADER: &str = r#"
-SELECT DETAIL_ID, TRANSACTION_ID, CATEGORY2_CODE, CATEGORY3_CODE,
-       ITEM_NAME, AMOUNT, TAX_AMOUNT, TAX_RATE, MEMO_ID, ENTRY_DT, UPDATE_DT
-FROM TRANSACTIONS_DETAIL
-WHERE TRANSACTION_ID = ?
-ORDER BY DETAIL_ID
-"#;
 
 /// Read the minimal set of columns that drive `calculate_recommended_total`:
 /// pre-tax AMOUNT, the optional tax-included counterpart, and the per-detail
@@ -1570,18 +1810,39 @@ WHERE USER_ID = ?
 ORDER BY TRANSACTION_ID, DETAIL_ID
 "#;
 
-pub const TRANSACTION_DETAIL_UPDATE: &str = r#"
-UPDATE TRANSACTIONS_DETAIL
-SET CATEGORY2_CODE = ?, CATEGORY3_CODE = ?, ITEM_NAME = ?,
-    AMOUNT = ?, TAX_AMOUNT = ?, TAX_RATE = ?, MEMO_ID = ?,
-    UPDATE_DT = datetime('now')
-WHERE DETAIL_ID = ? AND TRANSACTION_ID = ?
+// ============================================================================
+// Transaction Cancellation Queries
+// ============================================================================
+// A cancelled EXPENSE and the INCOME that refunds it in full form a pair in
+// TRANSACTION_CANCELLATIONS (see res/sql/dbaccess.sql).
+
+/// Record a pair. Binds: (user_id, expense transaction id, refund transaction id).
+pub const TRANSACTION_CANCELLATION_INSERT: &str = r#"
+INSERT INTO TRANSACTION_CANCELLATIONS (USER_ID, EXPENSE_TRANSACTION_ID, REFUND_TRANSACTION_ID)
+VALUES (?, ?, ?)
 "#;
 
-pub const TRANSACTION_DETAIL_DELETE: &str = r#"
-DELETE FROM TRANSACTIONS_DETAIL
-WHERE DETAIL_ID = ?
+/// The pair a transaction belongs to, on either side.
+/// Binds: (user_id, transaction_id, transaction_id).
+pub const TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION: &str = r#"
+SELECT EXPENSE_TRANSACTION_ID, REFUND_TRANSACTION_ID
+FROM TRANSACTION_CANCELLATIONS
+WHERE USER_ID = ? AND (EXPENSE_TRANSACTION_ID = ? OR REFUND_TRANSACTION_ID = ?)
 "#;
+
+/// Every transaction id in a pair for the user (both sides).
+/// Binds: (user_id, user_id).
+pub const TRANSACTION_CANCELLATION_IDS_FOR_USER: &str = r#"
+SELECT EXPENSE_TRANSACTION_ID AS TRANSACTION_ID FROM TRANSACTION_CANCELLATIONS WHERE USER_ID = ?
+UNION ALL
+SELECT REFUND_TRANSACTION_ID AS TRANSACTION_ID FROM TRANSACTION_CANCELLATIONS WHERE USER_ID = ?
+"#;
+
+/// Aggregation filter on `th` (TRANSACTIONS_HEADER): leave out both rows of
+/// every cancelled pair. Applied in WHERE so a pair drops out row by row,
+/// and the count and the amounts of a group always shrink together.
+pub const AGGREGATION_EXCLUDE_CANCELLED: &str = "NOT EXISTS (SELECT tc.CANCELLATION_ID FROM TRANSACTION_CANCELLATIONS tc \
+WHERE tc.EXPENSE_TRANSACTION_ID = th.TRANSACTION_ID OR tc.REFUND_TRANSACTION_ID = th.TRANSACTION_ID)";
 
 // ============================================================================
 // Memo Queries
@@ -1589,18 +1850,12 @@ WHERE DETAIL_ID = ?
 
 pub const MEMO_INSERT: &str = r#"
 INSERT INTO MEMOS (USER_ID, MEMO_TEXT, ENTRY_DT)
-VALUES (?, ?, datetime('now', 'localtime'))
-"#;
-
-pub const MEMO_GET_BY_ID: &str = r#"
-SELECT MEMO_ID, MEMO_TEXT, ENTRY_DT, UPDATE_DT
-FROM MEMOS
-WHERE MEMO_ID = ?
+VALUES (?, ?, datetime('now'))
 "#;
 
 pub const MEMO_UPDATE: &str = r#"
 UPDATE MEMOS
-SET MEMO_TEXT = ?, UPDATE_DT = datetime('now', 'localtime')
+SET MEMO_TEXT = ?, UPDATE_DT = datetime('now')
 WHERE MEMO_ID = ?
 "#;
 
@@ -1635,6 +1890,13 @@ WHERE USER_ID = ? AND IS_DISABLED = 0
 ORDER BY DISPLAY_ORDER, SHOP_NAME
 "#;
 
+pub const SHOP_GET_ALL_INCLUDING_DISABLED: &str = r#"
+SELECT SHOP_ID, USER_ID, SHOP_NAME, MEMO, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT, UPDATE_DT
+FROM SHOPS
+WHERE USER_ID = ?
+ORDER BY DISPLAY_ORDER, SHOP_NAME
+"#;
+
 pub const SHOP_GET_BY_ID: &str = r#"
 SELECT SHOP_ID, USER_ID, SHOP_NAME, MEMO, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT, UPDATE_DT
 FROM SHOPS
@@ -1648,19 +1910,31 @@ WHERE USER_ID = ?
 "#;
 
 pub const SHOP_INSERT: &str = r#"
-INSERT INTO SHOPS (USER_ID, SHOP_NAME, MEMO, DISPLAY_ORDER, ENTRY_DT)
-VALUES (?, ?, ?, ?, datetime('now'))
+INSERT INTO SHOPS (USER_ID, SHOP_NAME, MEMO, DISPLAY_ORDER, IS_DISABLED, ENTRY_DT)
+VALUES (?, ?, ?, ?, ?, datetime('now'))
+"#;
+
+/// Adding a name held by a disabled shop reuses that row instead of
+/// inserting (latent-audit H6): UNIQUE(USER_ID, SHOP_NAME) covers disabled
+/// rows too, so a plain INSERT would fail. Transactions that name the shop
+/// keep pointing at the same row.
+/// Binds: (is_disabled, memo, display_order, user_id, shop_name).
+pub const SHOP_REVIVE_DISABLED_BY_NAME: &str = r#"
+UPDATE SHOPS
+SET IS_DISABLED = ?, MEMO = ?, DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
+WHERE USER_ID = ? AND SHOP_NAME = ? AND IS_DISABLED = 1
 "#;
 
 pub const SHOP_UPDATE: &str = r#"
 UPDATE SHOPS
-SET SHOP_NAME = ?, MEMO = ?, DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
+SET SHOP_NAME = ?, MEMO = ?, DISPLAY_ORDER = ?, IS_DISABLED = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND SHOP_ID = ?
 "#;
 
-pub const SHOP_DELETE_LOGICAL: &str = r#"
-UPDATE SHOPS
-SET IS_DISABLED = 1, UPDATE_DT = datetime('now')
+/// Physical delete; only run after SHOP_CHECK_IN_USE finds no reference
+/// (latent-audit M7).
+pub const SHOP_DELETE: &str = r#"
+DELETE FROM SHOPS
 WHERE USER_ID = ? AND SHOP_ID = ?
 "#;
 
@@ -1682,10 +1956,13 @@ FROM SHOPS
 WHERE USER_ID = ? AND SHOP_NAME = ? AND IS_DISABLED = 0
 "#;
 
+/// Counts disabled rows too: UNIQUE(USER_ID, SHOP_NAME) covers them, so
+/// renaming onto a disabled shop's name must surface as duplicate_name
+/// rather than a raw constraint error (latent-audit H6).
 pub const SHOP_CHECK_DUPLICATE_FOR_UPDATE: &str = r#"
 SELECT COUNT(*) as count
 FROM SHOPS
-WHERE USER_ID = ? AND SHOP_NAME = ? AND SHOP_ID != ? AND IS_DISABLED = 0
+WHERE USER_ID = ? AND SHOP_NAME = ? AND SHOP_ID != ?
 "#;
 
 // ============================================================================
@@ -1723,15 +2000,26 @@ INSERT INTO MANUFACTURERS (USER_ID, MANUFACTURER_NAME, MEMO, DISPLAY_ORDER, IS_D
 VALUES (?, ?, ?, ?, ?, datetime('now'))
 "#;
 
+/// Adding a name held by a disabled / logically deleted manufacturer reuses
+/// that row instead of inserting (latent-audit M6, same as shops / H6):
+/// UNIQUE(USER_ID, MANUFACTURER_NAME) covers disabled rows too.
+/// Binds: (is_disabled, memo, display_order, user_id, manufacturer_name).
+pub const MANUFACTURER_REVIVE_DISABLED_BY_NAME: &str = r#"
+UPDATE MANUFACTURERS
+SET IS_DISABLED = ?, MEMO = ?, DISPLAY_ORDER = ?, UPDATE_DT = datetime('now')
+WHERE USER_ID = ? AND MANUFACTURER_NAME = ? AND IS_DISABLED = 1
+"#;
+
 pub const MANUFACTURER_UPDATE: &str = r#"
 UPDATE MANUFACTURERS
 SET MANUFACTURER_NAME = ?, MEMO = ?, DISPLAY_ORDER = ?, IS_DISABLED = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND MANUFACTURER_ID = ?
 "#;
 
-pub const MANUFACTURER_DELETE_LOGICAL: &str = r#"
-UPDATE MANUFACTURERS
-SET IS_DISABLED = 1, UPDATE_DT = datetime('now')
+/// Physical delete; only run after MANUFACTURER_CHECK_IN_USE finds no
+/// reference (latent-audit M7).
+pub const MANUFACTURER_DELETE: &str = r#"
+DELETE FROM MANUFACTURERS
 WHERE USER_ID = ? AND MANUFACTURER_ID = ?
 "#;
 
@@ -1755,10 +2043,13 @@ FROM MANUFACTURERS
 WHERE USER_ID = ? AND MANUFACTURER_NAME = ? AND IS_DISABLED = 0
 "#;
 
+/// Counts disabled / logically deleted rows too: UNIQUE(USER_ID, MANUFACTURER_NAME)
+/// covers them, so renaming onto such a row's name must surface as
+/// duplicate_name rather than a raw constraint error (latent-audit M6).
 pub const MANUFACTURER_CHECK_DUPLICATE_FOR_UPDATE: &str = r#"
 SELECT COUNT(*) as count
 FROM MANUFACTURERS
-WHERE USER_ID = ? AND MANUFACTURER_NAME = ? AND MANUFACTURER_ID != ? AND IS_DISABLED = 0
+WHERE USER_ID = ? AND MANUFACTURER_NAME = ? AND MANUFACTURER_ID != ?
 "#;
 
 // ============================================================================
@@ -1818,15 +2109,29 @@ INSERT INTO PRODUCTS (USER_ID, PRODUCT_NAME, MANUFACTURER_ID, MEMO, DISPLAY_ORDE
 VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
 "#;
 
+/// Adding a name held by a disabled / logically deleted product reuses that
+/// row instead of inserting (latent-audit M6, same as shops / H6):
+/// UNIQUE(USER_ID, PRODUCT_NAME) covers disabled rows too. Existing detail
+/// rows keep pointing at the same PRODUCT_ID.
+/// Binds: (is_disabled, manufacturer_id, memo, display_order, user_id,
+/// product_name).
+pub const PRODUCT_REVIVE_DISABLED_BY_NAME: &str = r#"
+UPDATE PRODUCTS
+SET IS_DISABLED = ?, MANUFACTURER_ID = ?, MEMO = ?, DISPLAY_ORDER = ?,
+    UPDATE_DT = datetime('now')
+WHERE USER_ID = ? AND PRODUCT_NAME = ? AND IS_DISABLED = 1
+"#;
+
 pub const PRODUCT_UPDATE: &str = r#"
 UPDATE PRODUCTS
 SET PRODUCT_NAME = ?, MANUFACTURER_ID = ?, MEMO = ?, DISPLAY_ORDER = ?, IS_DISABLED = ?, UPDATE_DT = datetime('now')
 WHERE USER_ID = ? AND PRODUCT_ID = ?
 "#;
 
-pub const PRODUCT_DELETE_LOGICAL: &str = r#"
-UPDATE PRODUCTS
-SET IS_DISABLED = 1, UPDATE_DT = datetime('now')
+/// Physical delete; only run after PRODUCT_CHECK_IN_USE finds no reference
+/// (latent-audit M7).
+pub const PRODUCT_DELETE: &str = r#"
+DELETE FROM PRODUCTS
 WHERE USER_ID = ? AND PRODUCT_ID = ?
 "#;
 
@@ -1851,18 +2156,47 @@ FROM PRODUCTS
 WHERE USER_ID = ? AND PRODUCT_NAME = ? AND IS_DISABLED = 0
 "#;
 
+/// Counts disabled / logically deleted rows too: UNIQUE(USER_ID, PRODUCT_NAME)
+/// covers them, so renaming onto such a row's name must surface as
+/// duplicate_name rather than a raw constraint error (latent-audit M6).
 pub const PRODUCT_CHECK_DUPLICATE_FOR_UPDATE: &str = r#"
 SELECT COUNT(*) as count
 FROM PRODUCTS
-WHERE USER_ID = ? AND PRODUCT_NAME = ? AND PRODUCT_ID != ? AND IS_DISABLED = 0
+WHERE USER_ID = ? AND PRODUCT_NAME = ? AND PRODUCT_ID != ?
 "#;
 
 // Autocomplete lookup for transaction detail entry (v2.6.0 master integration).
 // Substring (LIKE %?%) match on PRODUCT_NAME, scoped to the user's enabled
 // products, joined with the manufacturer for the "商品名 (メーカー名)"
-// dropdown label. Capped at 20 rows so a typo doesn't paint the whole DB into
-// the suggestion list.
+// dropdown label. An empty query matches every product, so the list can be
+// shown as soon as the field gets focus. Ranking: products used in details of
+// the selected category (category1 from the header, category2, and category3
+// when given) first, then other used products, both by their latest
+// TRANSACTION_DATE; never-used products last, by name. Capped at 20 rows.
+// A detail is a use of a product when it is linked to it (PRODUCT_ID), or,
+// when it has no link, when its ITEM_NAME equals the product name exactly, so
+// details typed by hand before the product master was used count too.
+// Binds: (category1, category2, category3, category3, user_id, user_id, pattern).
 pub const PRODUCT_SEARCH_BY_NAME: &str = r#"
+WITH USAGE AS (
+    SELECT up.PRODUCT_ID,
+           MAX(h.TRANSACTION_DATE) AS LAST_USED,
+           MAX(CASE
+                   WHEN h.CATEGORY1_CODE = ?
+                    AND d.CATEGORY2_CODE = ?
+                    AND (? IS NULL OR d.CATEGORY3_CODE = ?)
+                   THEN h.TRANSACTION_DATE
+               END) AS LAST_USED_IN_CATEGORY
+    FROM PRODUCTS up
+    JOIN TRANSACTIONS_DETAIL d
+      ON d.PRODUCT_ID = up.PRODUCT_ID
+      OR (d.PRODUCT_ID IS NULL AND d.ITEM_NAME = up.PRODUCT_NAME)
+    JOIN TRANSACTIONS_HEADER h
+      ON h.TRANSACTION_ID = d.TRANSACTION_ID
+     AND h.USER_ID = up.USER_ID
+    WHERE up.USER_ID = ?
+    GROUP BY up.PRODUCT_ID
+)
 SELECT p.PRODUCT_ID, p.USER_ID, p.PRODUCT_NAME,
        p.MANUFACTURER_ID, m.MANUFACTURER_NAME,
        p.MEMO, p.DISPLAY_ORDER, p.IS_DISABLED, p.ENTRY_DT, p.UPDATE_DT
@@ -1870,8 +2204,15 @@ FROM PRODUCTS p
 LEFT JOIN MANUFACTURERS m
     ON p.MANUFACTURER_ID = m.MANUFACTURER_ID
    AND m.USER_ID = p.USER_ID
+LEFT JOIN USAGE u ON u.PRODUCT_ID = p.PRODUCT_ID
 WHERE p.USER_ID = ? AND p.IS_DISABLED = 0 AND p.PRODUCT_NAME LIKE ? ESCAPE '\'
-ORDER BY p.PRODUCT_NAME
+ORDER BY CASE
+             WHEN u.LAST_USED_IN_CATEGORY IS NOT NULL THEN 0
+             WHEN u.LAST_USED IS NOT NULL THEN 1
+             ELSE 2
+         END,
+         COALESCE(u.LAST_USED_IN_CATEGORY, u.LAST_USED) DESC,
+         p.PRODUCT_NAME
 LIMIT 20
 "#;
 
@@ -1879,6 +2220,24 @@ LIMIT 20
 /// binding `manufacturer_id` into `PRODUCT_INSERT` / `PRODUCT_UPDATE` so
 /// a request from user B cannot attach one of B's products to a
 /// manufacturer_id that belongs to user A. See Fable-5 review #13.
+/// Ownership guards for the SHOP_ID / PRODUCT_ID a transaction header,
+/// detail or recurring rule references (latent-audit L2): the FKs only check
+/// that some row exists, not that it belongs to the user.
+/// Binds: (shop_id | product_id, user_id).
+pub const SHOP_EXISTS_FOR_USER: &str = r#"
+SELECT 1
+FROM SHOPS
+WHERE SHOP_ID = ? AND USER_ID = ?
+LIMIT 1
+"#;
+
+pub const PRODUCT_EXISTS_FOR_USER: &str = r#"
+SELECT 1
+FROM PRODUCTS
+WHERE PRODUCT_ID = ? AND USER_ID = ?
+LIMIT 1
+"#;
+
 pub const MANUFACTURER_EXISTS_FOR_USER: &str = r#"
 SELECT 1
 FROM MANUFACTURERS
@@ -1890,6 +2249,7 @@ LIMIT 1
 // Test Queries - Shop
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_SHOP_CREATE_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS SHOPS (
     SHOP_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1908,6 +2268,7 @@ CREATE TABLE IF NOT EXISTS SHOPS (
 // Test Queries - Manufacturer
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_MANUFACTURER_CREATE_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS MANUFACTURERS (
     MANUFACTURER_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1927,6 +2288,7 @@ CREATE TABLE IF NOT EXISTS MANUFACTURERS (
 // Test Queries - Product
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_PRODUCT_CREATE_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS PRODUCTS (
     PRODUCT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1955,6 +2317,7 @@ CREATE TABLE IF NOT EXISTS PRODUCTS (
 // spin up CATEGORY1 + MEMOS + PRODUCTS just to insert one reference row.
 // FOREIGN KEYs deliberately omitted.
 // ============================================================================
+#[cfg(test)]
 pub const TEST_CREATE_RECURRING_RULES_MINIMAL: &str = r#"
 CREATE TABLE IF NOT EXISTS RECURRING_RULES (
     RULE_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1965,6 +2328,7 @@ CREATE TABLE IF NOT EXISTS RECURRING_RULES (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_CREATE_TRANSACTIONS_DETAIL_MINIMAL: &str = r#"
 CREATE TABLE IF NOT EXISTS TRANSACTIONS_DETAIL (
     DETAIL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1978,12 +2342,14 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS_DETAIL (
 /// (CATEGORY1_CODE / FROM_ACCOUNT_CODE / TO_ACCOUNT_CODE /
 /// TRANSACTION_DATE / TOTAL_AMOUNT) get harmless literals — the guard
 /// only reads USER_ID and SHOP_ID.
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTIONS_HEADER_SHOP_REF: &str = r#"
 INSERT INTO TRANSACTIONS_HEADER
     (USER_ID, SHOP_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, TOTAL_AMOUNT)
 VALUES (?, ?, 'EXPENSE', 'CASH', 'CASH', '2026-01-01', 0)
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_RECURRING_RULES_SHOP_REF: &str = r#"
 INSERT INTO RECURRING_RULES (USER_ID, SHOP_ID, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE)
 VALUES (?, ?, 'CASH', 'CASH')
@@ -1991,12 +2357,14 @@ VALUES (?, ?, 'CASH', 'CASH')
 
 /// Insert one TRANSACTIONS_HEADER row for account delete-lock tests.
 /// Binds `(user_id, from_account_code, to_account_code)`.
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTIONS_HEADER_ACCOUNT_REF: &str = r#"
 INSERT INTO TRANSACTIONS_HEADER
     (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, TOTAL_AMOUNT)
 VALUES (?, 'EXPENSE', ?, ?, '2026-01-01', 0)
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_RECURRING_RULES_ACCOUNT_REF: &str = r#"
 INSERT INTO RECURRING_RULES (USER_ID, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE)
 VALUES (?, ?, ?)
@@ -2005,20 +2373,53 @@ VALUES (?, ?, ?)
 /// Insert one TRANSACTIONS_HEADER row scoped to `user_id`, used to give
 /// a TRANSACTIONS_DETAIL row a parent for product delete-lock tests.
 /// Binds `(user_id)`.
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTIONS_HEADER_USER_ONLY: &str = r#"
 INSERT INTO TRANSACTIONS_HEADER
     (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, TOTAL_AMOUNT)
 VALUES (?, 'EXPENSE', 'CASH', 'CASH', '2026-01-01', 0)
 "#;
 
+#[cfg(test)]
 pub const TEST_INSERT_TRANSACTIONS_DETAIL_PRODUCT_REF: &str = r#"
 INSERT INTO TRANSACTIONS_DETAIL (TRANSACTION_ID, PRODUCT_ID)
 VALUES (?, ?)
 "#;
 
+/// Product tests need the detail categories for the suggestion query, which
+/// TEST_CREATE_TRANSACTIONS_DETAIL_MINIMAL leaves out. Only the columns the
+/// product service reads are kept.
+#[cfg(test)]
+pub const TEST_CREATE_TRANSACTIONS_DETAIL_WITH_CATEGORY: &str = r#"
+CREATE TABLE IF NOT EXISTS TRANSACTIONS_DETAIL (
+    DETAIL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    TRANSACTION_ID INTEGER NOT NULL,
+    CATEGORY2_CODE VARCHAR(50),
+    CATEGORY3_CODE VARCHAR(50),
+    ITEM_NAME TEXT,
+    PRODUCT_ID INTEGER
+)
+"#;
+
+/// Binds `(user_id, category1_code, transaction_date)`.
+#[cfg(test)]
+pub const TEST_INSERT_TRANSACTIONS_HEADER_DATED: &str = r#"
+INSERT INTO TRANSACTIONS_HEADER
+    (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, TOTAL_AMOUNT)
+VALUES (?, ?, 'CASH', 'CASH', ?, 0)
+"#;
+
+/// Binds `(transaction_id, category2_code, category3_code, item_name, product_id)`.
+#[cfg(test)]
+pub const TEST_INSERT_TRANSACTIONS_DETAIL_WITH_PRODUCT: &str = r#"
+INSERT INTO TRANSACTIONS_DETAIL (TRANSACTION_ID, CATEGORY2_CODE, CATEGORY3_CODE, ITEM_NAME, PRODUCT_ID)
+VALUES (?, ?, ?, ?, ?)
+"#;
+
 /// Insert one active PRODUCTS row that points at a manufacturer,
 /// scoped to `user_id`. Binds `(user_id, product_name, manufacturer_id)`.
 /// Used by the manufacturer delete-lock tests to build a reference.
+#[cfg(test)]
 pub const TEST_INSERT_PRODUCT_WITH_MANUFACTURER: &str = r#"
 INSERT INTO PRODUCTS (USER_ID, PRODUCT_NAME, MANUFACTURER_ID, DISPLAY_ORDER)
 VALUES (?, ?, ?, 0)
@@ -2028,6 +2429,7 @@ VALUES (?, ?, ?, 0)
 /// IS_DISABLED=1. The manufacturer guard must still block delete when
 /// only disabled products reference it — the FK link is preserved and
 /// the products screen still surfaces the row under "Show disabled".
+#[cfg(test)]
 pub const TEST_INSERT_PRODUCT_WITH_MANUFACTURER_DISABLED: &str = r#"
 INSERT INTO PRODUCTS (USER_ID, PRODUCT_NAME, MANUFACTURER_ID, DISPLAY_ORDER, IS_DISABLED)
 VALUES (?, ?, ?, 0, 1)
@@ -2057,15 +2459,27 @@ SELECT
     h.IS_DISABLED,
     h.IS_SCHEDULED,
     h.ENTRY_DT,
-    h.UPDATE_DT
+    h.UPDATE_DT,
+    CASE
+        WHEN tce.EXPENSE_TRANSACTION_ID IS NOT NULL THEN 'expense'
+        WHEN tcr.REFUND_TRANSACTION_ID IS NOT NULL THEN 'refund'
+    END as CANCEL_ROLE,
+    COALESCE(ph_refund.TRANSACTION_DATE, ph_expense.TRANSACTION_DATE) as CANCEL_PARTNER_DATE
 FROM TRANSACTIONS_HEADER h
-LEFT JOIN SHOPS s ON h.SHOP_ID = s.SHOP_ID
+LEFT JOIN TRANSACTION_CANCELLATIONS tce ON tce.EXPENSE_TRANSACTION_ID = h.TRANSACTION_ID
+LEFT JOIN TRANSACTION_CANCELLATIONS tcr ON tcr.REFUND_TRANSACTION_ID = h.TRANSACTION_ID
+LEFT JOIN TRANSACTIONS_HEADER ph_refund ON ph_refund.TRANSACTION_ID = tce.REFUND_TRANSACTION_ID
+LEFT JOIN TRANSACTIONS_HEADER ph_expense ON ph_expense.TRANSACTION_ID = tcr.EXPENSE_TRANSACTION_ID
+LEFT JOIN SHOPS s ON h.SHOP_ID = s.SHOP_ID AND h.USER_ID = s.USER_ID
 LEFT JOIN ACCOUNTS fa ON h.FROM_ACCOUNT_CODE = fa.ACCOUNT_CODE AND h.USER_ID = fa.USER_ID
 LEFT JOIN ACCOUNTS ta ON h.TO_ACCOUNT_CODE = ta.ACCOUNT_CODE AND h.USER_ID = ta.USER_ID
 LEFT JOIN MEMOS m ON h.MEMO_ID = m.MEMO_ID
 WHERE h.TRANSACTION_ID = ? AND h.USER_ID = ?
 "#;
 
+// Category names follow the display language and renames (CATEGORY*_I18N,
+// falling back to the base name), latent-scan2 M3. Bind order: language x3,
+// transaction id, user id.
 pub const TRANSACTION_DETAIL_GET_WITH_INFO: &str = r#"
 SELECT
     d.DETAIL_ID,
@@ -2074,9 +2488,9 @@ SELECT
     d.CATEGORY1_CODE,
     d.CATEGORY2_CODE,
     d.CATEGORY3_CODE,
-    c1.CATEGORY1_NAME,
-    c2.CATEGORY2_NAME,
-    c3.CATEGORY3_NAME,
+    COALESCE(c1i.CATEGORY1_NAME_I18N, c1.CATEGORY1_NAME) as CATEGORY1_NAME,
+    COALESCE(c2i.CATEGORY2_NAME_I18N, c2.CATEGORY2_NAME) as CATEGORY2_NAME,
+    COALESCE(c3i.CATEGORY3_NAME_I18N, c3.CATEGORY3_NAME) as CATEGORY3_NAME,
     d.ITEM_NAME,
     d.AMOUNT,
     d.TAX_AMOUNT,
@@ -2096,6 +2510,15 @@ LEFT JOIN CATEGORY2 c2 ON d.CATEGORY1_CODE = c2.CATEGORY1_CODE
 LEFT JOIN CATEGORY3 c3 ON d.CATEGORY1_CODE = c3.CATEGORY1_CODE
     AND d.CATEGORY2_CODE = c3.CATEGORY2_CODE
     AND d.CATEGORY3_CODE = c3.CATEGORY3_CODE AND d.USER_ID = c3.USER_ID
+LEFT JOIN CATEGORY1_I18N c1i ON c1i.USER_ID = d.USER_ID
+    AND c1i.CATEGORY1_CODE = d.CATEGORY1_CODE AND c1i.LANG_CODE = ?
+LEFT JOIN CATEGORY2_I18N c2i ON c2i.USER_ID = d.USER_ID
+    AND c2i.CATEGORY1_CODE = d.CATEGORY1_CODE
+    AND c2i.CATEGORY2_CODE = d.CATEGORY2_CODE AND c2i.LANG_CODE = ?
+LEFT JOIN CATEGORY3_I18N c3i ON c3i.USER_ID = d.USER_ID
+    AND c3i.CATEGORY1_CODE = d.CATEGORY1_CODE
+    AND c3i.CATEGORY2_CODE = d.CATEGORY2_CODE
+    AND c3i.CATEGORY3_CODE = d.CATEGORY3_CODE AND c3i.LANG_CODE = ?
 LEFT JOIN PRODUCTS p ON d.PRODUCT_ID = p.PRODUCT_ID AND p.USER_ID = d.USER_ID
 LEFT JOIN MANUFACTURERS mf ON p.MANUFACTURER_ID = mf.MANUFACTURER_ID AND mf.USER_ID = d.USER_ID
 LEFT JOIN MEMOS m ON d.MEMO_ID = m.MEMO_ID
@@ -2142,6 +2565,7 @@ WHERE DETAIL_ID = ? AND USER_ID = ?
 // Transaction Service Test Queries
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_USERS_TABLE: &str = r#"
 CREATE TABLE USERS (
     USER_ID INTEGER PRIMARY KEY,
@@ -2153,6 +2577,7 @@ CREATE TABLE USERS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_USER: &str = "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (2, 'testuser', 'hash', 1, datetime('now'))";
 
 // Fable-5 #7 (CodeRabbit on #130): test-only SQL used by the
@@ -2164,31 +2589,37 @@ pub const TEST_TRANSACTION_INSERT_USER: &str = "INSERT INTO USERS (USER_ID, NAME
 /// List MEMO_ID for all details of a given transaction, in DETAIL_ID
 /// order, filtering out NULLs. Used to confirm two adds land on the
 /// same MEMO_ID.
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TXN: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_DETAIL \
      WHERE TRANSACTION_ID = ? AND MEMO_ID IS NOT NULL ORDER BY DETAIL_ID";
 
 /// Count MEMOS rows carrying the same (USER_ID, MEMO_TEXT). Used to
 /// confirm the dedup fix does not create a duplicate row.
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_COUNT_MEMOS_BY_TEXT: &str =
     "SELECT COUNT(*) FROM MEMOS WHERE USER_ID = ? AND MEMO_TEXT = ?";
 
 /// Insert a MEMOS row and return the new MEMO_ID. Used by the
 /// header-sharing pin to seed a header memo the add path should
 /// reuse.
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_INSERT_MEMO_RETURNING_ID: &str =
     "INSERT INTO MEMOS (USER_ID, MEMO_TEXT) VALUES (?, ?) RETURNING MEMO_ID";
 
 /// Point a given header at a specific MEMO_ID.
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_UPDATE_HEADER_MEMO_ID: &str =
     "UPDATE TRANSACTIONS_HEADER SET MEMO_ID = ? WHERE TRANSACTION_ID = ?";
 
 /// Fetch the MEMO_ID a specific detail row references (nullable).
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_SELECT_DETAIL_MEMO_ID: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_DETAIL WHERE DETAIL_ID = ?";
 
 /// Count MEMOS rows carrying a specific text (any user). Used by the
 /// rollback pin to confirm a failed add did not leak a MEMOS row.
+#[cfg(test)]
 pub const TEST_ADD_DETAIL_COUNT_MEMOS_ORPHAN: &str =
     "SELECT COUNT(*) FROM MEMOS WHERE MEMO_TEXT = ?";
 
@@ -2201,6 +2632,7 @@ pub const TEST_ADD_DETAIL_COUNT_MEMOS_ORPHAN: &str =
 /// written, so the pin can assert the MEMO insert rolls back too.
 /// Kept as a `TEST_*` constant instead of an inline literal so a
 /// future schema tweak fails in one place.
+#[cfg(test)]
 pub const TEST_SAVE_HEADER_INSTALL_ROLLBACK_TRIGGER: &str =
     "CREATE TRIGGER pin_reject_bad_header BEFORE INSERT ON TRANSACTIONS_HEADER \
      BEGIN \
@@ -2211,10 +2643,12 @@ pub const TEST_SAVE_HEADER_INSTALL_ROLLBACK_TRIGGER: &str =
 /// Fetch the MEMO_ID two specific headers reference (filtered to
 /// non-NULL). Used by the header-dedup pin to confirm two saves
 /// with the same memo text land on the same MEMOS row.
+#[cfg(test)]
 pub const TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TXN_PAIR: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_HEADER \
      WHERE TRANSACTION_ID IN (?, ?) AND MEMO_ID IS NOT NULL ORDER BY TRANSACTION_ID";
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_MEMOS_TABLE: &str = r#"
 CREATE TABLE MEMOS (
     MEMO_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2226,6 +2660,7 @@ CREATE TABLE MEMOS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_CATEGORY1_TABLE: &str = r#"
 CREATE TABLE CATEGORY1 (
     USER_ID INTEGER NOT NULL,
@@ -2239,8 +2674,10 @@ CREATE TABLE CATEGORY1 (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_CATEGORY1: &str = "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, CATEGORY1_NAME) VALUES (2, 'EXPENSE', '支出')";
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_ACCOUNTS_TABLE: &str = r#"
 CREATE TABLE ACCOUNTS (
     ACCOUNT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2257,13 +2694,21 @@ CREATE TABLE ACCOUNTS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_ACCOUNT_CASH: &str = "INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE) VALUES (2, 'CASH', '現金', 'CASH')";
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_ACCOUNT_BANK: &str = "INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE) VALUES (2, 'BANK', '銀行', 'BANK')";
+
+// Puts a header back into the state of a row saved before the account check
+// (#238), which the save path now refuses to write.
+#[cfg(test)]
+pub const TEST_TRANSACTION_HEADER_SET_ACCOUNTS: &str = "UPDATE TRANSACTIONS_HEADER SET FROM_ACCOUNT_CODE = ?, TO_ACCOUNT_CODE = ? WHERE TRANSACTION_ID = ?";
 
 // IF NOT EXISTS so the master-delete-lock tests can also create this from
 // their own setup_test_db without racing the balance-computation tests
 // that create it inline.
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_HEADER_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS TRANSACTIONS_HEADER (
     TRANSACTION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2284,6 +2729,22 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS_HEADER (
 )
 "#;
 
+// Pairs of a cancelled expense and its refund, for test schemas built by
+// hand (the queries on headers read it). IF NOT EXISTS like the header table.
+#[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS TRANSACTION_CANCELLATIONS (
+    CANCELLATION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+    USER_ID INTEGER NOT NULL,
+    EXPENSE_TRANSACTION_ID INTEGER NOT NULL UNIQUE,
+    REFUND_TRANSACTION_ID INTEGER NOT NULL UNIQUE,
+    ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (EXPENSE_TRANSACTION_ID) REFERENCES TRANSACTIONS_HEADER(TRANSACTION_ID) ON DELETE CASCADE,
+    FOREIGN KEY (REFUND_TRANSACTION_ID) REFERENCES TRANSACTIONS_HEADER(TRANSACTION_ID) ON DELETE CASCADE
+)
+"#;
+
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_SHOPS_TABLE: &str = r#"
 CREATE TABLE SHOPS (
     SHOP_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2297,6 +2758,7 @@ CREATE TABLE SHOPS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_CATEGORY2_TABLE: &str = r#"
 CREATE TABLE CATEGORY2 (
     USER_ID INTEGER NOT NULL,
@@ -2312,6 +2774,7 @@ CREATE TABLE CATEGORY2 (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_CATEGORY3_TABLE: &str = r#"
 CREATE TABLE CATEGORY3 (
     USER_ID INTEGER NOT NULL,
@@ -2328,6 +2791,52 @@ CREATE TABLE CATEGORY3 (
 )
 "#;
 
+// Category name tables joined by TRANSACTION_LIST_BASE and
+// TRANSACTION_DETAIL_GET_WITH_INFO (latent-scan2 M3 / M8). Same columns as
+// res/sql/dbaccess.sql; tests leave them empty unless they check names.
+#[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_CATEGORY1_I18N_TABLE: &str = r#"
+CREATE TABLE CATEGORY1_I18N (
+    USER_ID INTEGER NOT NULL,
+    CATEGORY1_CODE VARCHAR(64) NOT NULL,
+    LANG_CODE VARCHAR(10) NOT NULL,
+    CATEGORY1_NAME_I18N VARCHAR(256) NOT NULL,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(USER_ID, CATEGORY1_CODE, LANG_CODE)
+)
+"#;
+
+#[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_CATEGORY2_I18N_TABLE: &str = r#"
+CREATE TABLE CATEGORY2_I18N (
+    USER_ID INTEGER NOT NULL,
+    CATEGORY1_CODE VARCHAR(64) NOT NULL,
+    CATEGORY2_CODE VARCHAR(64) NOT NULL,
+    LANG_CODE VARCHAR(10) NOT NULL,
+    CATEGORY2_NAME_I18N VARCHAR(256) NOT NULL,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, LANG_CODE)
+)
+"#;
+
+#[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_CATEGORY3_I18N_TABLE: &str = r#"
+CREATE TABLE CATEGORY3_I18N (
+    USER_ID INTEGER NOT NULL,
+    CATEGORY1_CODE VARCHAR(64) NOT NULL,
+    CATEGORY2_CODE VARCHAR(64) NOT NULL,
+    CATEGORY3_CODE VARCHAR(64) NOT NULL,
+    LANG_CODE VARCHAR(10) NOT NULL,
+    CATEGORY3_NAME_I18N VARCHAR(256) NOT NULL,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE, LANG_CODE)
+)
+"#;
+
+#[cfg(test)]
 pub const TEST_TRANSACTION_CREATE_DETAIL_TABLE: &str = r#"
 CREATE TABLE TRANSACTIONS_DETAIL (
     DETAIL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2359,9 +2868,11 @@ CREATE TABLE TRANSACTIONS_DETAIL (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_CATEGORY2: &str =
     "INSERT INTO CATEGORY2 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, DISPLAY_ORDER, CATEGORY2_NAME) VALUES (2, 'EXPENSE', 'FOOD', 1, '食費')";
 
+#[cfg(test)]
 pub const TEST_TRANSACTION_INSERT_CATEGORY3: &str =
     "INSERT INTO CATEGORY3 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE, DISPLAY_ORDER, CATEGORY3_NAME) VALUES (2, 'EXPENSE', 'FOOD', 'GROCERY', 1, '食料品')";
 
@@ -2370,6 +2881,7 @@ pub const TEST_TRANSACTION_INSERT_CATEGORY3: &str =
 // Test queries for holiday service
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_HOLIDAY_CREATE_USERS_TABLE: &str = r#"
 CREATE TABLE USERS (
     USER_ID INTEGER PRIMARY KEY,
@@ -2381,12 +2893,15 @@ CREATE TABLE USERS (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_HOLIDAY_INSERT_USER: &str =
     "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, HOLIDAY_LOCALE) VALUES (?, ?, 'hash', 1, ?)";
 
+#[cfg(test)]
 pub const TEST_HOLIDAY_INSERT_STANDARD: &str =
     "INSERT INTO HOLIDAYS_STANDARD (LOCALE, HOLIDAY_DATE, HOLIDAY_NAME) VALUES (?, ?, ?)";
 
+#[cfg(test)]
 pub const TEST_HOLIDAY_INSERT_CUSTOM: &str =
     "INSERT INTO HOLIDAYS_USER_CUSTOM (USER_ID, HOLIDAY_DATE, HOLIDAY_NAME) VALUES (?, ?, ?)";
 
@@ -2395,6 +2910,7 @@ pub const TEST_HOLIDAY_INSERT_CUSTOM: &str =
 // ============================================================================
 
 // Pre-v2.1.0 USERS schema: no HOLIDAY_LOCALE / WEEK_START_DAY / period columns.
+#[cfg(test)]
 pub const TEST_DB_CREATE_LEGACY_USERS_TABLE: &str = r#"
 CREATE TABLE USERS (
     USER_ID INTEGER PRIMARY KEY,
@@ -2407,6 +2923,7 @@ CREATE TABLE USERS (
 
 // Pre-v2.1.0 TRANSACTIONS_HEADER schema: no RULE_ID, but carries the obsolete
 // linked-list columns an unreleased dev build added.
+#[cfg(test)]
 pub const TEST_DB_CREATE_LEGACY_HEADER_TABLE: &str = r#"
 CREATE TABLE TRANSACTIONS_HEADER (
     TRANSACTION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2422,12 +2939,15 @@ CREATE TABLE TRANSACTIONS_HEADER (
 )
 "#;
 
+#[cfg(test)]
 pub const TEST_DB_COUNT_TABLE_COLUMN: &str =
     "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?";
 
+#[cfg(test)]
 pub const TEST_DB_COUNT_TABLE: &str =
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?";
 
+#[cfg(test)]
 pub const TEST_DB_COUNT_STANDARD_HOLIDAYS: &str =
     "SELECT COUNT(*) FROM HOLIDAYS_STANDARD WHERE LOCALE = 'JP'";
 
@@ -2435,6 +2955,7 @@ pub const TEST_DB_COUNT_STANDARD_HOLIDAYS: &str =
 // Additional test queries for account service
 // ============================================================================
 
+#[cfg(test)]
 pub const TEST_ACCOUNT_INSERT_HEADER: &str = r#"
 INSERT INTO TRANSACTIONS_HEADER
     (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE,
@@ -2442,10 +2963,56 @@ INSERT INTO TRANSACTIONS_HEADER
 VALUES (?, ?, ?, ?, ?, ?, ?)
 "#;
 
+#[cfg(test)]
 pub const TEST_ACCOUNT_GET_IS_DISABLED: &str =
     "SELECT IS_DISABLED FROM ACCOUNTS WHERE USER_ID = ? AND ACCOUNT_CODE = ?";
 
+#[cfg(test)]
 pub const TEST_ACCOUNT_INSERT_NONE_TEMPLATE: &str = r#"
 INSERT INTO ACCOUNT_TEMPLATES (TEMPLATE_CODE, TEMPLATE_NAME_JA, TEMPLATE_NAME_EN, DISPLAY_ORDER)
 VALUES ('NONE', '指定なし', 'Unspecified', 0)
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Created/updated timestamps (ENTRY_DT / UPDATE_DT) are stored in UTC
+    // everywhere: `datetime('now')` in SQL and `chrono::Utc::now()` in Rust.
+    // A few places wrote local time instead, so the stored values did not
+    // agree with each other. The needle is built at run time so this test's
+    // own source does not match it.
+    fn local_time_modifier() -> String {
+        format!("'{}{}'", "local", "time")
+    }
+
+    #[test]
+    fn test_sql_queries_store_timestamps_in_utc() {
+        let source = include_str!("sql_queries.rs");
+        assert!(
+            !source.contains(&local_time_modifier()),
+            "sql_queries.rs must store ENTRY_DT / UPDATE_DT with datetime('now') (UTC), not local time"
+        );
+    }
+
+    #[test]
+    fn test_init_sql_stores_timestamps_in_utc() {
+        let init_sql = include_str!("../res/sql/dbaccess.sql");
+        assert!(
+            !init_sql.contains(&local_time_modifier()),
+            "dbaccess.sql must default ENTRY_DT / UPDATE_DT to datetime('now') (UTC), not local time"
+        );
+    }
+
+    #[test]
+    fn test_recurring_rules_insert_sets_entry_dt_explicitly() {
+        // An existing database keeps the old local-time column default
+        // (SQLite cannot change a default without rebuilding the table), so
+        // the insert must set ENTRY_DT itself.
+        assert!(
+            RECURRING_RULES_INSERT.contains("ENTRY_DT"),
+            "RECURRING_RULES_INSERT must set ENTRY_DT instead of relying on the column default"
+        );
+        assert!(RECURRING_RULES_INSERT.contains("datetime('now')"));
+    }
+}

@@ -12,6 +12,23 @@ This directory contains utility scripts for development, release, and statistics
   2. Release tests (`cargo test --release`)
 - **When to use**: Run before creating a new version tag to catch build issues early
 
+## Development Scripts
+
+### `dev-fcitx.sh`
+- **Purpose**: Runs `cargo tauri dev` with `GTK_IM_MODULE=fcitx`
+- **Usage**: `./scripts/dev-fcitx.sh` (extra arguments go to `cargo tauri dev`)
+- **When to use**: On COSMIC + Fcitx5. Without it, holding Shift and pressing Tab again after leaving a text field reaches the app as a plain Tab (Wayland input-method path). Remove once COSMIC fixes this.
+
+## Test Scripts
+
+### `run-all-tests.sh`
+- **Purpose**: Runs the same tests as CI on your machine
+- **Usage**: `./scripts/run-all-tests.sh`
+- **Runs**:
+  1. Rust tests (`cargo test`)
+  2. Frontend tests (`npm test` in `tests/frontend`)
+- **Note**: Install the frontend test dependencies first with `cd tests/frontend && npm install`. Both suites run even when the first one fails; the script exits with an error when either fails.
+
 ## Statistics Scripts
 
 ### `fetch_stats.py`

@@ -276,9 +276,12 @@ body {
     border-bottom: none;
 }
 
-/* Amount formatting */
+/* Amount formatting. The page font, with digits of equal width so the
+   column lines up. Not font-family: monospace: WebKit sizes the generic
+   monospace font from 13px instead of 16px, so the amounts came out
+   smaller than the item name and count beside them. */
 .amount {
-    font-family: monospace;
+    font-variant-numeric: tabular-nums;
     font-size: 1em;
 }
 

@@ -1,0 +1,41 @@
+{
+  "name": "kakeibon-tests",
+  "version": "1.0.0",
+  "description": "Tests for KakeiBon application",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
+    "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "engines": {
+    "node": "^20.0.0 || ^22.0.0 || >=24.0.0"
+  },
+  "devDependencies": {
+    "@jest/globals": "30.5.2",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2"
+  },
+  "overrides": {
+    "@babel/core": "7.29.6",
+    "glob": "14.0.9",
+    "minimatch": "11.0.13"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testMatch": [
+      "**/*.test.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/"
+    ],
+    "transform": {},
+    "moduleNameMapper": {
+      "^@tauri-apps/api/core$": "<rootDir>/__mocks__/@tauri-apps/api/core.js"
+    },
+    "globalSetup": "<rootDir>/jest.global-setup.cjs"
+  }
+}

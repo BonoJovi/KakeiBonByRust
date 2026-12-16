@@ -43,3 +43,9 @@ VALUES
 (2382, 'shop_mgmt.failed_to_save', 'ja', '店舗の保存に失敗しました', 'shop_mgmt', '保存失敗メッセージ', datetime('now')),
 (2383, 'shop_mgmt.not_found', 'en', 'Shop not found. The list has been reloaded.', 'shop_mgmt', 'Stale edit target message', datetime('now')),
 (2384, 'shop_mgmt.not_found', 'ja', '店舗が見つかりません。一覧を再読み込みしました。', 'shop_mgmt', '編集対象消失メッセージ', datetime('now'));
+
+-- Return to the transaction window from the side trip
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
+VALUES
+(2513, 'shop_mgmt.back_to_transaction', 'en', '← Back to transaction entry', 'shop_mgmt', 'Button: return to the transaction window from the shop master side trip', datetime('now')),
+(2514, 'shop_mgmt.back_to_transaction', 'ja', '← 入出金入力に戻る', 'shop_mgmt', '店舗マスタへの寄り道から入出金ウィンドウへ戻るボタン', datetime('now'));

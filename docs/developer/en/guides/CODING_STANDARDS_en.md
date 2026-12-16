@@ -1,7 +1,7 @@
 # Coding Standards
 
 **Audience**: Developers & Contributors  
-**Last Updated**: 2024-12-05 05:14 JST
+**Last Updated**: 2026-10-09 01:56 JST
 
 ---
 
@@ -123,10 +123,10 @@ Always include `.js` extension in imports.
 
 ```javascript
 // ✓ Good
-import { validatePassword } from './validation-helpers.js';
+import { showToast } from './toast.js';
 
 // ✗ Bad
-import { validatePassword } from './validation-helpers';
+import { showToast } from './toast';
 ```
 
 ### Async/Await
@@ -183,14 +183,12 @@ pub fn validate_password(password: &str) -> ValidationResult {
 ```
 
 ```javascript
-// res/js/validation-helpers.js
-export const MIN_PASSWORD_LENGTH = 16;
-
-export function validatePassword(password) {
-    if (password.length < MIN_PASSWORD_LENGTH) {
-        return { valid: false, error: 'Password too short' };
-    }
-    return { valid: true };
+// res/js/menu.js (handleAdminSetup) — count characters (code points)
+// like the backend's chars().count(), not UTF-16 units
+if ([...password].length < 16) {
+    messageDiv.textContent = i18n.t('error.password_too_short');
+    messageDiv.className = 'message error';
+    return;
 }
 ```
 
@@ -261,19 +259,24 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 "should [expected behavior] when [condition]"
 ```
 
+- Applies to the names of JavaScript (Jest) tests: `test('should ...')` / `it('should ...')`.
+- New tests use this form.
+- Some existing tests do not follow this form yet: names in another form, such as `[ID] description`, and names that start with "should" but have no "when" part. They are renamed to this form step by step, a few test files per pull request, without changing what the tests check.
+- Rust tests are named by their function names (`fn test_...`), so this form does not apply to them.
+
 ### Structure (AAA)
 1. **Arrange**: Prepare test data
 2. **Act**: Execute test target
 3. **Assert**: Verify results
 
 ### Reuse Common Modules
-- Frontend: Import test suites from `*-validation-tests.js`
+- Frontend: Boot the real page with `tests/frontend/pages/_page-harness.js`; checks shared by several screens go in a helper next to their tests (e.g. `pages/_user-self-edit-checks.js`)
 - Backend: Use `src/test_helpers.rs` and `src/validation_tests.rs`
 
 ### Test Count
-- Rust backend: 201 tests
-- JavaScript frontend: Manual testing (runner not configured)
-- **Total**: 201+ tests
+This document does not list test counts. See the test indexes for the counts.
+- JavaScript frontend (Jest): run with `cd tests/frontend && npm test`. Counts are in [FRONTEND_TEST_INDEX](../../../testing/en/FRONTEND_TEST_INDEX.md).
+- Rust backend: run with `cargo test`. The counts in [BACKEND_TEST_INDEX](../../../testing/en/BACKEND_TEST_INDEX.md) are those of `cargo test --lib` (the tests in the library crate).
 
 ---
 
@@ -336,6 +339,6 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 ---
 
 **Related Documentation**:
-- [Development Environment Setup](./DEVELOPMENT_SETUP_en.md)
-- [Testing Guide](./testing-guide-en.md)
-- [API Reference](../../reference/en/api/)
+- [Development Environment Setup](../../ja/setup/DEVELOPMENT_SETUP.md) (Japanese only)
+- [Testing Guide](../../../testing/en/TEST_OVERVIEW.md)
+- [API Reference](../api/)

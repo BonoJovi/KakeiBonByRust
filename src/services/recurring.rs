@@ -7,7 +7,7 @@ use sqlx::SqlitePool;
 use std::collections::HashSet;
 
 use crate::api_error::ApiError;
-use crate::services::holiday::{shift_for_holidays, HolidayShift};
+use crate::services::holiday::{is_non_business_day, shift_for_holidays, HolidayShift};
 use crate::services::period::end_of_month;
 use crate::{sql_queries, consts, validation};
 
@@ -73,49 +73,118 @@ pub struct CyclicSpec {
 /// 祝日は呼び出し側が用意し、純粋関数として保つ。
 ///
 /// holiday_shift が None 以外の場合、生成された日付に休日シフトを適用する。
-/// シフト先が start..end の範囲外（例：1/1 → 12/31）になっても採用する
-/// （カレンダー上の挙動を尊重）。シフト後にソートのみ行い、重複は除去しない
-/// （同日に複数発生は意味のある情報として保持）。
+/// 暦日かシフト後の日付のどちらかが start..=end に入れば採用する。シフト先が
+/// 範囲外（例：1/1 → 12/31）になっても採用する（カレンダー上の挙動を尊重）。
+/// 逆に暦日が範囲のすぐ外でシフト後が範囲内（例：開始日 10/26(月) に対する
+/// 10/25(日) の翌営業日シフト）も採用する。以前は暦日だけで範囲を判定して
+/// いたため、この発生日が黙って落ちていた (latent-scan2 R1)。そのため候補は
+/// 範囲の前後 [`SHIFT_WINDOW_DAYS`] 日まで広げて作る。
+/// シフト後にソートのみ行い、重複は除去しない（同日に複数発生は意味のある
+/// 情報として保持）。
 pub fn generate_dates(
     spec: &CyclicSpec,
     start: NaiveDate,
     end: NaiveDate,
     holidays: &HashSet<NaiveDate>,
 ) -> Vec<NaiveDate> {
-    if start > end {
-        return Vec::new();
+    generate_dates_inner(spec, start, end, holidays).0
+}
+
+/// [`generate_dates`], refused when a holiday shift moves some date further
+/// than [`SHIFT_WINDOW_DAYS`]: candidates are generated only that far
+/// outside the period and holidays are loaded only that far, so a longer
+/// run of non-business days could silently drop or misplace an occurrence
+/// (CodeRabbit on #171). Returns the first such calendar date as the error.
+pub fn generate_dates_within_shift_window(
+    spec: &CyclicSpec,
+    start: NaiveDate,
+    end: NaiveDate,
+    holidays: &HashSet<NaiveDate>,
+) -> Result<Vec<NaiveDate>, NaiveDate> {
+    match generate_dates_inner(spec, start, end, holidays) {
+        (_, Some(too_far)) => Err(too_far),
+        (dates, None) => Ok(dates),
     }
+}
+
+fn generate_dates_inner(
+    spec: &CyclicSpec,
+    start: NaiveDate,
+    end: NaiveDate,
+    holidays: &HashSet<NaiveDate>,
+) -> (Vec<NaiveDate>, Option<NaiveDate>) {
+    if start > end {
+        return (Vec::new(), None);
+    }
+
+    let shifting = !matches!(spec.holiday_shift, HolidayShift::None);
+    let (lo, hi) = if shifting {
+        let pad = Days::new(SHIFT_WINDOW_DAYS);
+        (
+            start.checked_sub_days(pad).unwrap_or(start),
+            end.checked_add_days(pad).unwrap_or(end),
+        )
+    } else {
+        (start, end)
+    };
 
     let base = match &spec.cycle {
         Cycle::Daily { interval, anchor } => {
             debug_assert!(*interval >= 1, "interval must be >= 1");
-            generate_daily(*interval, *anchor, start, end)
+            generate_daily(*interval, *anchor, lo, hi)
         }
         Cycle::Monthly { interval, day_rule } => {
             debug_assert!(*interval >= 1, "interval must be >= 1");
-            generate_monthly(*interval, day_rule, start, end)
+            generate_monthly(*interval, day_rule, start, lo, hi)
         }
         Cycle::Weekly { interval, weekday } => {
             debug_assert!(*interval >= 1, "interval must be >= 1");
-            generate_weekly(*interval, *weekday, start, end)
+            generate_weekly(*interval, *weekday, start, lo, hi)
         }
         Cycle::Yearly { interval, month, day_rule } => {
             debug_assert!(*interval >= 1, "interval must be >= 1");
             debug_assert!(*month >= 1 && *month <= 12, "month must be 1..=12");
-            generate_yearly(*interval, *month, day_rule, start, end)
+            generate_yearly(*interval, *month, day_rule, start, lo, hi)
         }
     };
 
-    if matches!(spec.holiday_shift, HolidayShift::None) {
-        return base;
+    if !shifting {
+        return (base, None);
     }
+    let in_period = |d: NaiveDate| d >= start && d <= end;
+    // A run of non-business days covering the whole window on the side the
+    // shift comes from means a candidate beyond the window could shift into
+    // the period unseen; report the window edge.
+    let all_off = |from: Option<NaiveDate>, to: Option<NaiveDate>| match (from, to) {
+        (Some(from), Some(to)) if from <= to => from
+            .iter_days()
+            .take_while(|x| *x <= to)
+            .all(|x| is_non_business_day(x, holidays)),
+        _ => false,
+    };
+    let mut too_far = match spec.holiday_shift {
+        HolidayShift::Prev if all_off(end.succ_opt(), Some(hi)) => Some(hi),
+        HolidayShift::Next if all_off(Some(lo), start.pred_opt()) => Some(lo),
+        _ => None,
+    };
     let mut shifted: Vec<NaiveDate> = base
         .into_iter()
-        .map(|d| shift_for_holidays(d, spec.holiday_shift, holidays))
+        .filter_map(|d| {
+            let s = shift_for_holidays(d, spec.holiday_shift, holidays);
+            if (s - d).num_days().unsigned_abs() > SHIFT_WINDOW_DAYS && too_far.is_none() {
+                too_far = Some(d);
+            }
+            (in_period(d) || in_period(s)).then_some(s)
+        })
         .collect();
     shifted.sort();
-    shifted
+    (shifted, too_far)
 }
+
+/// How far outside the rule's period a calendar date is still generated so
+/// that a holiday shift can bring it inside (latent-scan2 R1). Matches the
+/// ±14-day window `holiday::fetch_holidays` loads.
+const SHIFT_WINDOW_DAYS: u64 = 14;
 
 fn generate_daily(
     interval: u32,
@@ -123,6 +192,8 @@ fn generate_daily(
     start: NaiveDate,
     end: NaiveDate,
 ) -> Vec<NaiveDate> {
+    // `start..=end` here is the generation window (the period, widened when a
+    // holiday shift applies); the series is phased by `anchor`.
     let step = Days::new(interval as u64);
     let mut out = Vec::new();
     let mut d = anchor;
@@ -153,17 +224,27 @@ fn derive_weekly_anchor(start: NaiveDate, weekday: Weekday) -> NaiveDate {
     start + Days::new(diff as u64)
 }
 
+/// The series is phased by the first `weekday` on or after `start` (the
+/// period start); `lo..=hi` is the generation window, which may reach a
+/// little before `start` when a holiday shift applies (latent-scan2 R1).
 fn generate_weekly(
     interval: u32,
     weekday: Weekday,
     start: NaiveDate,
-    end: NaiveDate,
+    lo: NaiveDate,
+    hi: NaiveDate,
 ) -> Vec<NaiveDate> {
     let anchor = derive_weekly_anchor(start, weekday);
     let step = Days::new(interval as u64 * 7);
     let mut out = Vec::new();
     let mut d = anchor;
-    while d <= end {
+    while let Some(prev) = d.checked_sub_days(step) {
+        if prev < lo {
+            break;
+        }
+        d = prev;
+    }
+    while d <= hi {
         out.push(d);
         match d.checked_add_days(step) {
             Some(next) => d = next,
@@ -204,21 +285,37 @@ fn nth_weekday_of_month(
     }
 }
 
+/// The series is phased by the month of `start` (the period start); `lo..=hi`
+/// is the generation window. When a holiday shift widens the window the walk
+/// starts one interval earlier, so a date in the previous cycle that shifts
+/// into the period (e.g. a Saturday month end moved to the 1st) is generated
+/// too (latent-scan2 R1).
 fn generate_monthly(
     interval: u32,
     rule: &MonthlyDayRule,
     start: NaiveDate,
-    end: NaiveDate,
+    lo: NaiveDate,
+    hi: NaiveDate,
 ) -> Vec<NaiveDate> {
     let mut out = Vec::new();
     let mut year = start.year();
     let mut month = start.month();
+    if lo < start {
+        let m_zero = month as i32 - 1 - interval as i32;
+        let (prev_year, prev_month) = (year + m_zero.div_euclid(12), (m_zero.rem_euclid(12) + 1) as u32);
+        // Only step back when that month is representable; otherwise the
+        // loop below would stop before reaching the period (CodeRabbit).
+        if NaiveDate::from_ymd_opt(prev_year, prev_month, 1).is_some() {
+            (year, month) = (prev_year, prev_month);
+        }
+    }
+    let (start, end) = (lo, hi);
 
     loop {
         let candidate = match *rule {
             MonthlyDayRule::DayOfMonth { day } => NaiveDate::from_ymd_opt(year, month, day),
-            MonthlyDayRule::DayOfMonthOrEnd { day } => Some(crate::services::period::resolve_day_or_end(year, month, day)),
-            MonthlyDayRule::EndOfMonth => Some(end_of_month(year, month)),
+            MonthlyDayRule::DayOfMonthOrEnd { day } => crate::services::period::resolve_day_or_end(year, month, day),
+            MonthlyDayRule::EndOfMonth => end_of_month(year, month),
             MonthlyDayRule::NthWeekday { week, weekday } => {
                 nth_weekday_of_month(year, month, week, weekday)
             }
@@ -233,9 +330,13 @@ fn generate_monthly(
         }
         // 候補日が無い月（DayOfMonth=31 の 2 月など）は黙ってスキップ。
         // 「その月の 1 日が end を超えていれば break」で無限ループを防ぐ。
+        // 1 日すら作れない（chrono の表現範囲外）なら、それ以降の月も end
+        // 以前にはなり得ないので終了する。以前はここを素通りし、範囲外の年で
+        // 無限ループになり得た (CodeRabbit on #153)。
         match NaiveDate::from_ymd_opt(year, month, 1) {
             Some(first) if first > end => break,
-            _ => {}
+            Some(_) => {}
+            None => break,
         }
         // interval ヶ月進める。month は 1..=12、m_zero は 0 起点で計算してから戻す。
         let m_zero = month as i32 - 1 + interval as i32;
@@ -245,21 +346,29 @@ fn generate_monthly(
     out
 }
 
+/// Phased by the year of `start` (the period start); `lo..=hi` is the
+/// generation window, walked from one interval earlier when a holiday shift
+/// widens it (latent-scan2 R1, see `generate_monthly`).
 fn generate_yearly(
     interval: u32,
     month: u32,
     rule: &MonthlyDayRule,
     start: NaiveDate,
-    end: NaiveDate,
+    lo: NaiveDate,
+    hi: NaiveDate,
 ) -> Vec<NaiveDate> {
     let mut out = Vec::new();
     let mut year = start.year();
+    if lo < start && NaiveDate::from_ymd_opt(year - interval as i32, month, 1).is_some() {
+        year -= interval as i32;
+    }
+    let (start, end) = (lo, hi);
 
     loop {
         let candidate = match *rule {
             MonthlyDayRule::DayOfMonth { day } => NaiveDate::from_ymd_opt(year, month, day),
-            MonthlyDayRule::DayOfMonthOrEnd { day } => Some(crate::services::period::resolve_day_or_end(year, month, day)),
-            MonthlyDayRule::EndOfMonth => Some(end_of_month(year, month)),
+            MonthlyDayRule::DayOfMonthOrEnd { day } => crate::services::period::resolve_day_or_end(year, month, day),
+            MonthlyDayRule::EndOfMonth => end_of_month(year, month),
             MonthlyDayRule::NthWeekday { week, weekday } => {
                 nth_weekday_of_month(year, month, week, weekday)
             }
@@ -274,9 +383,12 @@ fn generate_yearly(
         }
         // 候補が無い年（うるう年以外の 2/29 など）は年だけ進める。
         // 「指定月の 1 日が end を超えていれば break」で無限ループを防ぐ。
+        // 1 日すら作れない（chrono の表現範囲外）なら終了する
+        // (CodeRabbit on #153)。
         match NaiveDate::from_ymd_opt(year, month, 1) {
             Some(first) if first > end => break,
-            _ => {}
+            Some(_) => {}
+            None => break,
         }
         year += interval as i32;
     }
@@ -432,6 +544,13 @@ pub fn columns_to_cyclic_spec(cols: &CycleColumns) -> Result<CyclicSpec, String>
             cols.period_interval
         ));
     }
+    if cols.period_interval > crate::consts::MAX_PERIOD_INTERVAL {
+        return Err(format!(
+            "PERIOD_INTERVAL must be <= {}, got {}",
+            crate::consts::MAX_PERIOD_INTERVAL,
+            cols.period_interval
+        ));
+    }
 
     let cycle = match cols.period_unit.as_str() {
         PERIOD_UNIT_DAY => {
@@ -540,6 +659,33 @@ pub enum RecurringError {
     Database(sqlx::Error),
     Validation(String),
     NotFound,
+    /// TRANSFER template with `from_account_code == to_account_code`
+    /// (latent-audit M16). Mapped to the same `transfer_same_account` code
+    /// the transaction screen uses, so the UI can show its i18n message.
+    TransferSameAccount,
+    /// The account the category needs is the NONE account, as
+    /// `TransactionService` refuses it. Mapped to `account_required`.
+    AccountRequired,
+    /// The rule's start / end date is outside the years with seeded holiday
+    /// data, `first..=last` (latent-audit M15 / M18).
+    PeriodOutOfRange { first: NaiveDate, last: NaiveDate },
+    /// A holiday shift would move an occurrence further than the 14 days
+    /// the generator and the holiday lookup cover (CodeRabbit on #171).
+    HolidayShiftTooLong { date: NaiveDate },
+}
+
+/// The first and last date a recurring rule may cover: the years whose
+/// holidays are seeded at startup (consts::HOLIDAY_SEED_YEARS_*). Outside
+/// them a holiday shift would silently find no holidays (latent-audit M15),
+/// and the cap bounds how many occurrences one rule can generate
+/// (latent-audit M18).
+pub fn recurring_period_limits(today: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let first_year = today.year() - consts::HOLIDAY_SEED_YEARS_BACK;
+    let last_year = today.year() + consts::HOLIDAY_SEED_YEARS_AHEAD;
+    (
+        NaiveDate::from_ymd_opt(first_year, 1, 1).unwrap_or(NaiveDate::MIN),
+        NaiveDate::from_ymd_opt(last_year, 12, 31).unwrap_or(NaiveDate::MAX),
+    )
 }
 
 impl std::fmt::Display for RecurringError {
@@ -548,6 +694,18 @@ impl std::fmt::Display for RecurringError {
             RecurringError::Database(e) => write!(f, "Database error: {}", e),
             RecurringError::Validation(msg) => write!(f, "Validation error: {}", msg),
             RecurringError::NotFound => write!(f, "Recurring rule not found"),
+            RecurringError::TransferSameAccount => {
+                write!(f, "Transfer source and destination accounts must differ")
+            }
+            RecurringError::AccountRequired => {
+                write!(f, "An account is required for this category")
+            }
+            RecurringError::PeriodOutOfRange { first, last } => {
+                write!(f, "The rule period must be between {} and {}", first, last)
+            }
+            RecurringError::HolidayShiftTooLong { date } => {
+                write!(f, "Non-business days continue for more than 14 days around {}", date)
+            }
         }
     }
 }
@@ -578,6 +736,17 @@ impl From<RecurringError> for ApiError {
         match err {
             RecurringError::NotFound => ApiError::not_found(ENTITY_LABEL),
             RecurringError::Validation(msg) => ApiError::validation(msg),
+            RecurringError::TransferSameAccount => ApiError::transfer_same_account(),
+            RecurringError::AccountRequired => ApiError::account_required(),
+            RecurringError::PeriodOutOfRange { first, last } => {
+                ApiError::recurring_period_out_of_range(
+                    &first.format("%Y-%m-%d").to_string(),
+                    &last.format("%Y-%m-%d").to_string(),
+                )
+            }
+            RecurringError::HolidayShiftTooLong { date } => {
+                ApiError::recurring_holiday_shift_too_long(&date.format("%Y-%m-%d").to_string())
+            }
             RecurringError::Database(e) => ApiError::database(e.to_string()),
         }
     }
@@ -604,7 +773,7 @@ pub struct SaveRecurringRuleRequest {
     pub category1_code: String,
     pub from_account_code: String,
     pub to_account_code: String,
-    pub total_amount: i64,
+    // No total: it is derived from the detail (latent-audit M17).
     pub tax_rounding_type: i64,
     pub tax_included_type: i64,
     pub header_memo: Option<String>,
@@ -656,6 +825,32 @@ impl RecurringService {
         Self { pool }
     }
 
+    /// The first and last date a recurring rule may cover right now:
+    /// `recurring_period_limits` for today, clamped to the years actually
+    /// seeded in HOLIDAYS_STANDARD (holidays are seeded at startup, so an app
+    /// left running across New Year has one seeded year less ahead). The
+    /// last date stops one year before the last seeded year: a "next
+    /// business day" shift from Dec 31 walks into January, whose holidays
+    /// must be seeded too (scan2-R7; the startup seeding covers one year
+    /// more than `recurring_period_limits`, so this costs nothing normally).
+    /// The recurring screen asks for these so its date pickers, pre-check and
+    /// error message use the same bounds (latent-audit M15 / M18).
+    pub async fn period_limits(&self) -> Result<(NaiveDate, NaiveDate), RecurringError> {
+        let (mut first, mut last) = recurring_period_limits(chrono::Local::now().date_naive());
+        let (seeded_first, seeded_last): (Option<String>, Option<String>) =
+            sqlx::query_as(sql_queries::HOLIDAYS_STANDARD_JP_DATE_RANGE)
+                .fetch_one(&self.pool)
+                .await?;
+        let year_of = |d: &str| d.get(..4).and_then(|y| y.parse::<i32>().ok());
+        if let Some(y) = seeded_first.as_deref().and_then(year_of) {
+            first = first.max(NaiveDate::from_ymd_opt(y, 1, 1).unwrap_or(first));
+        }
+        if let Some(y) = seeded_last.as_deref().and_then(year_of) {
+            last = last.min(NaiveDate::from_ymd_opt(y - 1, 12, 31).unwrap_or(last));
+        }
+        Ok((first, last))
+    }
+
     /// Save a recurring rule and generate the matching IS_SCHEDULED=1 occurrences
     /// in a single transaction. Each generated TRANSACTIONS_HEADER row carries
     /// the new RULE_ID — that is the only marker tying occurrences back to the
@@ -682,15 +877,107 @@ impl RecurringService {
                 "start_date must be on or before end_date".to_string(),
             ));
         }
-        if request.total_amount < 0 || request.total_amount > 999_999_999 {
+        // Latent-audit L13 — shifting a daily occurrence off a holiday lands
+        // it on a day that already has one (or past the end date), so a
+        // daily rule has no holiday shift.
+        if request.period_unit == consts::PERIOD_UNIT_DAY
+            && request.holiday_shift_type != consts::HOLIDAY_SHIFT_NONE
+        {
             return Err(RecurringError::Validation(
-                "TOTAL_AMOUNT must be between 0 and 999,999,999".to_string(),
+                "Holiday shift is not available for a daily rule".to_string(),
             ));
         }
         if request.detail.item_name.trim().is_empty() {
             return Err(RecurringError::Validation(
                 "DETAIL.item_name must not be empty".to_string(),
             ));
+        }
+
+        // Latent-audit M16 — apply the same write validation as a normal
+        // transaction (TransactionService::save_transaction_header /
+        // add_transaction_detail); without it every generated occurrence
+        // could carry a value the regular edit path later rejects.
+        if crate::services::transaction::missing_required_account(
+            &request.category1_code,
+            &request.from_account_code,
+            &request.to_account_code,
+        ) {
+            return Err(RecurringError::AccountRequired);
+        }
+        if request.category1_code == "TRANSFER"
+            && request.from_account_code == request.to_account_code
+        {
+            return Err(RecurringError::TransferSameAccount);
+        }
+        // scan2-R6 — the detail carries its header's category1, as
+        // TransactionService::ensure_detail_category1_matches requires for a
+        // normal transaction (latent-audit M2); a mismatch would put every
+        // occurrence in the wrong aggregation group.
+        if request.detail.category1_code != request.category1_code {
+            return Err(RecurringError::Validation(
+                "Detail category must match the transaction's category".to_string(),
+            ));
+        }
+        if ![consts::TAX_ROUND_DOWN, consts::TAX_ROUND_HALF_UP, consts::TAX_ROUND_UP]
+            .contains(&request.tax_rounding_type)
+        {
+            return Err(RecurringError::Validation(
+                "Invalid tax rounding type".to_string(),
+            ));
+        }
+        if ![consts::TAX_INCLUDED, consts::TAX_EXCLUDED].contains(&request.tax_included_type) {
+            return Err(RecurringError::Validation(
+                "Invalid tax included type".to_string(),
+            ));
+        }
+        if request.detail.amount < 0 || request.detail.amount > 999_999_999 {
+            return Err(RecurringError::Validation(
+                "DETAIL.amount must be between 0 and 999,999,999".to_string(),
+            ));
+        }
+        if request.detail.tax_rate < 0 || request.detail.tax_rate > 100 {
+            return Err(RecurringError::Validation(
+                "DETAIL.tax_rate must be between 0 and 100".to_string(),
+            ));
+        }
+        if request.detail.tax_amount < 0 {
+            return Err(RecurringError::Validation(
+                "DETAIL.tax_amount cannot be negative".to_string(),
+            ));
+        }
+        // Latent-audit M17 — the rule has exactly one detail, so its total
+        // is derived from it the same way a transaction header's
+        // recommended total is; the request's `total_amount` is ignored.
+        // A typed total defaulted to 0 and was never checked against the
+        // detail, which generated 0-yen occurrences.
+        let total_amount = crate::services::transaction::calculate_recommended_total_with_settings(
+            &[crate::services::transaction::DetailForRecalc {
+                amount: request.detail.amount,
+                amount_including_tax: request.detail.amount_including_tax,
+                tax_rate: i64::from(request.detail.tax_rate),
+            }],
+            request.tax_rounding_type,
+            request.tax_included_type,
+        );
+        if !(0..=999_999_999).contains(&total_amount) {
+            return Err(RecurringError::Validation(
+                "TOTAL_AMOUNT must be between 0 and 999,999,999".to_string(),
+            ));
+        }
+        // The shop / product must belong to this user (latent-audit L2).
+        use crate::services::transaction::owned_by_user;
+        if !owned_by_user(&self.pool, sql_queries::SHOP_EXISTS_FOR_USER, user_id, request.shop_id).await? {
+            return Err(RecurringError::Validation("Shop not found".to_string()));
+        }
+        if !owned_by_user(
+            &self.pool,
+            sql_queries::PRODUCT_EXISTS_FOR_USER,
+            user_id,
+            request.detail.product_id,
+        )
+        .await?
+        {
+            return Err(RecurringError::Validation("Product not found".to_string()));
         }
 
         // Bounded-field length checks (Issue #37 Phase 2-3, character count).
@@ -711,14 +998,31 @@ impl RecurringService {
         validation::validate_memo("Detail memo", request.detail.detail_memo.as_ref())
             .map_err(RecurringError::Validation)?;
 
-        let anchor_date = match &request.anchor_date {
-            Some(s) => Some(
-                NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| {
-                    RecurringError::Validation(format!("Invalid anchor_date: {}", s))
-                })?,
-            ),
-            None => None,
+        // Latent-audit M15 / M18 — the period must stay within the years with
+        // seeded holiday data. Checked after the input-only validation above,
+        // since it reads the holiday table.
+        let (first, last) = self.period_limits().await?;
+        if start < first || end > last {
+            return Err(RecurringError::PeriodOutOfRange { first, last });
+        }
+
+        // A daily rule's anchor defaults to the start date when blank, and
+        // must not lie after the end date: the series only walks forward
+        // from the anchor, so a late anchor silently created a rule with
+        // missing or zero occurrences (latent-scan2 R2).
+        let is_daily = request.period_unit == consts::PERIOD_UNIT_DAY;
+        let anchor_date = match request.anchor_date.as_deref().map(str::trim) {
+            Some("") | None if is_daily => Some(start),
+            Some("") | None => None,
+            Some(s) => Some(NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| {
+                RecurringError::Validation(format!("Invalid anchor_date: {}", s))
+            })?),
         };
+        if is_daily && anchor_date.is_some_and(|a| a > end) {
+            return Err(RecurringError::Validation(
+                "anchor_date must be on or before end_date".to_string(),
+            ));
+        }
         let columns = CycleColumns {
             period_unit: request.period_unit.clone(),
             period_interval: request.period_interval,
@@ -739,7 +1043,8 @@ impl RecurringService {
             self.fetch_holidays_for(user_id, start, end).await?
         };
 
-        let dates = generate_dates(&spec, start, end, &holidays);
+        let dates = generate_dates_within_shift_window(&spec, start, end, &holidays)
+            .map_err(|date| RecurringError::HolidayShiftTooLong { date })?;
 
         // ----- Persist rule + instances atomically -----
         let mut tx = self.pool.begin().await?;
@@ -786,7 +1091,7 @@ impl RecurringService {
             .bind(&request.category1_code)
             .bind(&request.from_account_code)
             .bind(&request.to_account_code)
-            .bind(request.total_amount)
+            .bind(total_amount)
             .bind(request.tax_rounding_type)
             .bind(request.tax_included_type)
             .bind(header_memo_id)
@@ -821,7 +1126,7 @@ impl RecurringService {
                     .bind(&request.category1_code)
                     .bind(&request.from_account_code)
                     .bind(&request.to_account_code)
-                    .bind(request.total_amount)
+                    .bind(total_amount)
                     .bind(request.tax_rounding_type)
                     .bind(request.tax_included_type)
                     .bind(header_memo_id)
@@ -894,9 +1199,11 @@ impl RecurringService {
 
     /// Delete a recurring rule. The user picks one of two semantics in the UI:
     ///
-    /// - `cascade = true`  → also drop every generated TRANSACTIONS_HEADER (and
-    ///   their DETAILs via the existing FK) that points at this rule. Use when
-    ///   the user is throwing the whole template away including its history.
+    /// - `cascade = true`  → also drop the rule's still-scheduled
+    ///   TRANSACTIONS_HEADERs (and their DETAILs via the existing FK).
+    ///   Occurrences already confirmed (`IS_SCHEDULED = 0`) are real
+    ///   transactions: they are kept and detached, never deleted
+    ///   (latent-audit H2).
     /// - `cascade = false` → keep the generated occurrences as standalone
     ///   scheduled transactions; only their `RULE_ID` is cleared so they no
     ///   longer reference the now-deleted rule.
@@ -918,13 +1225,14 @@ impl RecurringService {
                 .bind(user_id)
                 .execute(&mut *tx)
                 .await?;
-        } else {
-            sqlx::query(sql_queries::TRANSACTIONS_HEADER_DETACH_FROM_RULE)
-                .bind(rule_id)
-                .bind(user_id)
-                .execute(&mut *tx)
-                .await?;
         }
+        // Detach whatever is left: every occurrence in detach mode, and the
+        // confirmed ones the cascade path deliberately kept.
+        sqlx::query(sql_queries::TRANSACTIONS_HEADER_DETACH_FROM_RULE)
+            .bind(rule_id)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
 
         // The rule delete itself must hit exactly one row. Zero means the
         // rule was already removed (concurrent op from another window, or
@@ -1511,8 +1819,35 @@ mod tests {
             d(2026, 1, 31),
             &holidays,
         );
-        // 2/1 は無いことに注意（end=2026-01-31）。1/1 → 12/31 の 1 件だけ
-        assert_eq!(result, vec![d(2025, 12, 31)]);
+        // 1/1 → 12/31（範囲外でも採用）。2/1(日) は暦日では範囲外だが、Prev で
+        // 1/30(金) と範囲内に入るので採用する (latent-scan2 R1)。
+        assert_eq!(result, vec![d(2025, 12, 31), d(2026, 1, 30)]);
+    }
+
+    /// More than 14 consecutive non-business days: day 1 / Prev with
+    /// 2026-01-17..=02-01 all holidays shifts Feb 1 back to Jan 16, beyond
+    /// the generation window, so creation is refused instead of silently
+    /// dropping it (CodeRabbit on #171). Exactly 14 days is still fine.
+    #[test]
+    fn shift_beyond_window_is_refused() {
+        let spec = spec_monthly_dom_with_shift(1, 1, HolidayShift::Prev);
+        let run = |from: NaiveDate, to: NaiveDate| -> HashSet<NaiveDate> {
+            from.iter_days().take_while(|x| *x <= to).collect()
+        };
+
+        let long = run(d(2026, 1, 17), d(2026, 2, 1));
+        assert!(
+            generate_dates_within_shift_window(&spec, d(2026, 1, 16), d(2026, 1, 16), &long)
+                .is_err()
+        );
+
+        // With Jan 20..=Feb 1 as holidays, Feb 1 shifts back 13 days to
+        // Mon Jan 19: within the window, so it is generated.
+        let short = run(d(2026, 1, 20), d(2026, 2, 1));
+        assert_eq!(
+            generate_dates_within_shift_window(&spec, d(2026, 1, 1), d(2026, 1, 31), &short),
+            Ok(vec![d(2026, 1, 1), d(2026, 1, 19)])
+        );
     }
 
     /// 入力境界：start > end は空。
@@ -1663,6 +1998,23 @@ mod tests {
         assert!(columns_to_cyclic_spec(&cols).is_err());
     }
 
+    /// An interval above MAX_PERIOD_INTERVAL is rejected: the generators step
+    /// months / years with signed arithmetic, so a huge value turned into a
+    /// negative step (CodeRabbit on #171). The limit itself is accepted.
+    #[test]
+    fn err_interval_above_max() {
+        let mut cols = cyclic_spec_to_columns(&CyclicSpec {
+            cycle: Cycle::Monthly { interval: 1, day_rule: MonthlyDayRule::DayOfMonth { day: 15 } },
+            holiday_shift: HolidayShift::Prev,
+        });
+        cols.period_interval = crate::consts::MAX_PERIOD_INTERVAL;
+        assert!(columns_to_cyclic_spec(&cols).is_ok());
+        cols.period_interval = crate::consts::MAX_PERIOD_INTERVAL + 1;
+        assert!(columns_to_cyclic_spec(&cols).is_err());
+        cols.period_interval = u32::MAX;
+        assert!(columns_to_cyclic_spec(&cols).is_err());
+    }
+
     #[test]
     fn err_monthly_missing_rule_type() {
         let mut cols = cyclic_spec_to_columns(&CyclicSpec {
@@ -1726,7 +2078,6 @@ mod tests {
             category1_code: "EXPENSE".to_string(),
             from_account_code: "BANK".to_string(),
             to_account_code: "OUT".to_string(),
-            total_amount: 100,
             tax_rounding_type: 0,
             tax_included_type: 1,
             header_memo: None,
@@ -1830,6 +2181,14 @@ mod tests {
     // UserManagementError precedent (PR #100/#101).
 
     #[test]
+    fn transfer_same_account_maps_to_transfer_same_account_code() {
+        // Latent-audit M16 — same wire code as the transaction screen, so
+        // recurring-rule.js can show `transaction_mgmt.transfer_same_account`.
+        let err: ApiError = RecurringError::TransferSameAccount.into();
+        assert_eq!(err.code, ApiError::CODE_TRANSFER_SAME_ACCOUNT);
+    }
+
+    #[test]
     fn not_found_maps_to_not_found_code_with_recurring_rule_entity() {
         let err: ApiError = RecurringError::NotFound.into();
         assert_eq!(err.code, ApiError::CODE_NOT_FOUND);
@@ -1880,3 +2239,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "latent_audit/recurring.rs"]
+mod latent_audit;

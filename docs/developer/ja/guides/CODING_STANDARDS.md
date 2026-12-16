@@ -1,7 +1,7 @@
 # コーディング規約
 
 **対象者**: 開発者・コントリビューター  
-**最終更新**: 2024-12-05 05:09 JST
+**最終更新**: 2026-10-09 01:56 JST
 
 ---
 
@@ -123,10 +123,10 @@ src/
 
 ```javascript
 // ✓ Good
-import { validatePassword } from './validation-helpers.js';
+import { showToast } from './toast.js';
 
 // ✗ Bad
-import { validatePassword } from './validation-helpers';
+import { showToast } from './toast';
 ```
 
 ### Async/Await
@@ -183,14 +183,12 @@ pub fn validate_password(password: &str) -> ValidationResult {
 ```
 
 ```javascript
-// res/js/validation-helpers.js
-export const MIN_PASSWORD_LENGTH = 16;
-
-export function validatePassword(password) {
-    if (password.length < MIN_PASSWORD_LENGTH) {
-        return { valid: false, error: 'Password too short' };
-    }
-    return { valid: true };
+// res/js/menu.js (handleAdminSetup) — UTF-16 の単位ではなく、
+// バックエンドの chars().count() と同じく文字 (コードポイント) で数える
+if ([...password].length < 16) {
+    messageDiv.textContent = i18n.t('error.password_too_short');
+    messageDiv.className = 'message error';
+    return;
 }
 ```
 
@@ -261,19 +259,24 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 "should [expected behavior] when [condition]"
 ```
 
+- JavaScript (Jest) のテスト名に適用する: `test('should ...')` / `it('should ...')`。
+- 新しく書くテストはこの形にする。
+- 既存テストの一部はまだこの形になっていない (`[ID] 説明` などの別の形式の名前と、"should" で始まるが "when" の部分がない名前)。テストの中身は変えずに、数ファイルずつ PR に分けて順次この形へ改名する。
+- Rust のテストは関数名 (`fn test_...`) で名前を付けるので、この形式の対象外とする。
+
 ### 構造（AAA）
 1. **Arrange**: テストデータ準備
 2. **Act**: テスト対象実行
 3. **Assert**: 結果検証
 
 ### 共通モジュールの再利用
-- フロントエンド: `*-validation-tests.js`からテストスイートをインポート
+- フロントエンド: `tests/frontend/pages/_page-harness.js` で実際の画面を起動する。複数画面で共通の確認は、使うテストの隣の補助ファイルにまとめる (例: `pages/_user-self-edit-checks.js`)
 - バックエンド: `src/test_helpers.rs`と`src/validation_tests.rs`を使用
 
 ### テストカウント
-- Rustバックエンド: 201テスト
-- JavaScriptフロントエンド: 手動テスト（ランナー未設定）
-- **合計**: 201+テスト
+件数はこの文書には書かない。件数はテスト一覧で確認する。
+- JavaScriptフロントエンド (Jest): `cd tests/frontend && npm test` で実行する。件数は [FRONTEND_TEST_INDEX](../../../testing/ja/FRONTEND_TEST_INDEX.md) に載っている。
+- Rustバックエンド: `cargo test` で実行する。[BACKEND_TEST_INDEX](../../../testing/ja/BACKEND_TEST_INDEX.md) の件数は `cargo test --lib` (ライブラリ crate 内のテスト) の件数。
 
 ---
 
@@ -336,6 +339,6 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 ---
 
 **関連ドキュメント**:
-- [開発環境セットアップ](./DEVELOPMENT_SETUP.md)
-- [テストガイド](./testing-guide.md)
-- [APIリファレンス](../../reference/ja/api/)
+- [開発環境セットアップ](../setup/DEVELOPMENT_SETUP.md)
+- [テストガイド](../../../testing/ja/TEST_OVERVIEW.md)
+- [APIリファレンス](../api/)

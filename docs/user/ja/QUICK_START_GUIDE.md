@@ -1,7 +1,7 @@
 # クイックスタートガイド
 
 **バージョン**: 1.1.0
-**最終更新**: 2026-01-18 JST
+**最終更新**: 2026-12-16 JST
 
 ---
 
@@ -24,7 +24,7 @@ cd /path/to/KakeiBonByRust
 ./KakeiBon
 ```
 
-**注意**: v1.0.1ではソースからのビルドが必要です。ビルド済みパッケージは今後のリリースで提供予定です。
+**注意**: Linux・Windows・macOS 向けのビルド済みパッケージは [Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)にあります。[インストールガイド](INSTALLATION_GUIDE.md)を参照してください。
 
 ### ステップ2: 管理者アカウントを作成
 

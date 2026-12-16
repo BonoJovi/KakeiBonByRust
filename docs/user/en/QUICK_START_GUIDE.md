@@ -1,7 +1,7 @@
 # Quick Start Guide
 
 **Version**: 1.0.1  
-**Last Updated**: 2025-12-03 15:28 JST
+**Last Updated**: 2026-12-16 JST
 
 ---
 
@@ -24,7 +24,7 @@ cd /path/to/KakeiBonByRust
 ./KakeiBon
 ```
 
-**Note**: v1.0.1 requires building from source. Pre-built packages are planned for future releases.
+**Note**: Pre-built packages for Linux, Windows and macOS are on the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest). See the [Installation Guide](INSTALLATION_GUIDE.md).
 
 ### Step 2: Create Administrator Account
 

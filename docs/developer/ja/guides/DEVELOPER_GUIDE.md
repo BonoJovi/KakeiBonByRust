@@ -37,18 +37,18 @@ KakeiBonByRust は、Tauri v2 で構築された家計簿（household budget）�
 | 日時 | `chrono` | 0.4 (serde) |
 | 暗号 | `argon2`, `aes-gcm`, `base64`, `rand` | — |
 | ロケール補助 | `glib` | 0.20 |
-| 祝日 | `jpholiday` | 0.1.4 |
+| 祝日 | `jpholiday` | 0.2.0 |
 
 > **注意**: 本番 DB アクセスは `rusqlite` ベースの自作レイヤ（`src/db.rs` + `src/sql_queries.rs`）を使用。`sqlx` は `src/test_helpers.rs` のテストインフラ専用です。
 
 - Rust edition: 2021
-- 最低 Rust バージョン: 1.77.2
+- 最低 Rust バージョン: 1.96 (jpholiday 0.2.0 の要件)
 
 ### 2.2 フロントエンド
 
 - **形態**: Vanilla JS + HTML + CSS（フレームワークなし）
 - **モジュール形式**: ES Modules（**`.js` 拡張子をインポート時に明記**）
-- **テスト**: Jest（`res/tests/` 以下）
+- **テスト**: Jest（`tests/frontend/` 以下）
 - **node/npm 管理**: nvm（非対話 zsh では PATH に npm が無いことに注意）
 
 ### 2.3 データベース
@@ -94,12 +94,14 @@ KakeiBonByRust/
 ├── res/                          # フロントエンドリソース
 │   ├── js/                       # ES Modules (~34 ファイル)
 │   ├── css/                      # スタイルシート
-│   ├── sql/                      # 初期 SQL / シード
-│   └── tests/                    # Jest テストスイート
+│   └── sql/                      # 初期 SQL / シード
+│
+├── tests/
+│   └── frontend/                 # Jest テストスイート
 │
 ├── docs/                         # ドキュメント (詳細は INDEX_ja.md)
 ├── scripts/                      # リリース・統計・i18n チェックスクリプト
-├── src-tauri ファイル群           # tauri.conf.json など
+├── tauri.conf.json               # Tauri 設定
 ├── CHANGELOG_ja.md / CHANGELOG_en.md  # リリースノート
 └── Cargo.toml / package.json     # 依存定義
 ```
@@ -114,7 +116,7 @@ KakeiBonByRust/
 要点だけ:
 - Linux 上では `apt`/`pacman` 等で WebKitGTK と関連パッケージが必要
 - node は **nvm 管理**を推奨（非対話シェル PATH に注意）
-- Rust は `rustup` で edition 2021 + 1.77.2 以上
+- Rust は `rustup` で edition 2021 + 1.96 以上
 
 ---
 
@@ -128,10 +130,10 @@ cargo tauri dev
 cargo test
 
 # フロントエンドテスト (Jest)
-cd res/tests && npm test
+cd tests/frontend && npm test
 
 # 全テスト一括実行（バックエンド + フロントエンド）
-./res/tests/run-all-tests.sh
+./scripts/run-all-tests.sh
 
 # リリース前チェック (3 version files 整合, etc.)
 ./scripts/check-release.sh
@@ -190,7 +192,7 @@ cargo tauri build
 
 3 つのバージョンファイルを必ず**同期**:
 1. `Cargo.toml` の `version`
-2. `src-tauri/tauri.conf.json` の `version`
+2. `tauri.conf.json` の `version`
 3. `package.json` の `version`
 
 その後:

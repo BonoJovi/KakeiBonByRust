@@ -55,7 +55,7 @@ KakeiBonのユーザーインターフェース設計について記述します
 ## 共通UI要素
 
 ### メニューバー
-**場所**: `res/js/modules/menu-bar.js`
+**場所**: `res/js/menu.js`
 
 **機能**:
 - ナビゲーションリンク
@@ -82,7 +82,7 @@ import { loadMenuBar } from './modules/menu-bar.js';
 **将来実装予定**: スクリーンリーダー対応（ARIA属性の追加）
 
 ### フォントサイズ調整
-**モジュール**: `res/js/modules/font-size.js`
+**モジュール**: `res/js/font-size.js`
 
 **サイズオプション**:
 - Small: 12px
@@ -318,7 +318,7 @@ import { loadMenuBar } from './modules/menu-bar.js';
 ## バリデーション
 
 ### クライアントサイド
-**モジュール**: `res/js/modules/validation-helpers.js`
+**モジュール**: 各画面の JS (`res/js/*.js`)。入力欄の下のエラー表示は `res/js/validation-display.js`
 
 **検証項目**:
 - 必須フィールド
@@ -343,8 +343,7 @@ import { loadMenuBar } from './modules/menu-bar.js';
 - 英語
 
 ### 翻訳ファイル
-- `res/locales/ja.json`
-- `res/locales/en.json`
+- `res/sql/dbaccess.sql` の `I18N_RESOURCES` (日本語・英語)
 
 ### 実装
 ```javascript
@@ -412,12 +411,8 @@ switchLanguage('en');
 
 ## テスト
 
-### 手動テスト
-**テストファイル**:
-- `res/tests/admin-setup.test.html`
-- `res/tests/login-integration.test.html`
-- `res/tests/user-addition.test.html`
-- `res/tests/tax-rounding-tests.html`
+### 自動テスト
+画面のテストは Jest で実行します（`cd tests/frontend && npm test`）。一覧は [FRONTEND_TEST_INDEX](../testing/ja/FRONTEND_TEST_INDEX.md) を参照してください。
 
 ### テスト項目
 - ✅ フォームバリデーション
@@ -447,5 +442,5 @@ switchLanguage('en');
 
 **関連ドキュメント**:
 - [アーキテクチャ設計](./ARCHITECTURE.md)
-- [データベース設計](./DATABASE_DESIGN.md)
-- [API仕様書](../api/)
+- [データベース設計](../developer/ja/design/DATABASE_DESIGN.md)
+- [API仕様書](../developer/ja/api/)

@@ -4,8 +4,12 @@
 
 `INSERT OR IGNORE` silently skips duplicate IDs. **Always check MAX ID first.**
 
+A reused RESOURCE_ID or a second row for the same key + language also fails `cargo test` (`should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read`).
+
+To change the wording of an existing key, edit its row in `res/sql/dbaccess.sql`: at startup the i18n rows run as an upsert, so existing databases get the new text too (latent-audit L33). Do not add a second row for the key.
+
 ```bash
-grep -oP '^\(\K[0-9]+' res/sql/dbaccess.sql | sort -n | tail -1
+grep -oP '(^\(|VALUES \()\K[0-9]+' res/sql/dbaccess.sql | sort -n | tail -1
 ```
 
 ## Adding Resources

@@ -68,6 +68,16 @@ pub struct CategoryService {
     pool: SqlitePool,
 }
 
+/// First character of a CATEGORY1 code, used in generated CATEGORY2 codes
+/// (`C2_<initial>_<n>`). Taken by character, not by byte: `&code[0..1]`
+/// panicked on an empty or multibyte code (latent-audit L20).
+fn category1_initial(category1_code: &str) -> Result<char, CategoryError> {
+    category1_code
+        .chars()
+        .next()
+        .ok_or(CategoryError::NotFound)
+}
+
 impl CategoryService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -195,7 +205,9 @@ impl CategoryService {
     // returns None, which the `if let Some(...)` arm already
     // treats as a no-op. Two internal helpers below (one per level)
     // consume `delta = ±1`, and the 4 publics each collapse to a
-    // one-line wrapper.
+    // one-line wrapper. Since scan2-M5 the sign of `delta` only picks
+    // the direction: the sibling is the nearest visible one, whose
+    // order number need not be adjacent.
 
     async fn swap_category2_with_sibling(
         &self,
@@ -204,27 +216,34 @@ impl CategoryService {
         category2_code: &str,
         delta: i64,
     ) -> Result<(), CategoryError> {
+        // A missing row is `not_found`, not a raw RowNotFound database error
+        // (latent-audit L19).
         let current_order: i64 = sqlx::query_scalar(sql_queries::CATEGORY2_GET_ORDER)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
-            .fetch_one(&self.pool)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(CategoryError::NotFound)?;
+
+        // Swap with the nearest *visible* sibling: hidden ones are listed
+        // after the visible ones, so swapping with one moves nothing on
+        // screen (scan2-M5). A missing sibling means there is nothing to
+        // swap with (no-op). Any other database error must reach the
+        // caller instead of being reported as success.
+        let sibling_query = if delta < 0 {
+            sql_queries::CATEGORY2_GET_PREV_VISIBLE_SIBLING
+        } else {
+            sql_queries::CATEGORY2_GET_NEXT_VISIBLE_SIBLING
+        };
+        let sibling: Option<(String, i64)> = sqlx::query_as(sibling_query)
+            .bind(user_id)
+            .bind(category1_code)
+            .bind(current_order)
+            .fetch_optional(&self.pool)
             .await?;
 
-        let target_order = current_order + delta;
-
-        // A missing sibling means there is nothing to swap with
-        // (no-op). Any other database error must reach the caller
-        // instead of being reported as success.
-        let sibling_code: Option<String> =
-            sqlx::query_scalar(sql_queries::CATEGORY2_GET_SIBLING_BY_ORDER)
-                .bind(user_id)
-                .bind(category1_code)
-                .bind(target_order)
-                .fetch_optional(&self.pool)
-                .await?;
-
-        if let Some(sibling_code) = sibling_code {
+        if let Some((sibling_code, target_order)) = sibling {
             let mut tx = self.pool.begin().await?;
             // Move current to target.
             sqlx::query(sql_queries::CATEGORY2_UPDATE_ORDER)
@@ -256,26 +275,32 @@ impl CategoryService {
         category3_code: &str,
         delta: i64,
     ) -> Result<(), CategoryError> {
+        // A missing row is `not_found`, not a raw RowNotFound database error
+        // (latent-audit L19).
         let current_order: i64 = sqlx::query_scalar(sql_queries::CATEGORY3_GET_ORDER)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
             .bind(category3_code)
-            .fetch_one(&self.pool)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(CategoryError::NotFound)?;
+
+        // Nearest visible sibling, as for CATEGORY2 (scan2-M5).
+        let sibling_query = if delta < 0 {
+            sql_queries::CATEGORY3_GET_PREV_VISIBLE_SIBLING
+        } else {
+            sql_queries::CATEGORY3_GET_NEXT_VISIBLE_SIBLING
+        };
+        let sibling: Option<(String, i64)> = sqlx::query_as(sibling_query)
+            .bind(user_id)
+            .bind(category1_code)
+            .bind(category2_code)
+            .bind(current_order)
+            .fetch_optional(&self.pool)
             .await?;
 
-        let target_order = current_order + delta;
-
-        let sibling_code: Option<String> =
-            sqlx::query_scalar(sql_queries::CATEGORY3_GET_SIBLING_BY_ORDER)
-                .bind(user_id)
-                .bind(category1_code)
-                .bind(category2_code)
-                .bind(target_order)
-                .fetch_optional(&self.pool)
-                .await?;
-
-        if let Some(sibling_code) = sibling_code {
+        if let Some((sibling_code, target_order)) = sibling {
             let mut tx = self.pool.begin().await?;
             sqlx::query(sql_queries::CATEGORY3_UPDATE_ORDER)
                 .bind(target_order)
@@ -302,103 +327,115 @@ impl CategoryService {
     /// Populate default categories for a new user
     /// This will be called when a general user is registered
     pub async fn populate_default_categories(&self, user_id: i64) -> Result<(), CategoryError> {
-        // Check if categories already exist for this user (check CATEGORY2, not CATEGORY1)
-        let count: i64 = sqlx::query_scalar(sql_queries::CATEGORY2_COUNT_BY_USER)
-            .bind(user_id)
-            .fetch_one(&self.pool)
-            .await?;
-        
-        if count > 0 {
-            // Categories already populated
-            return Ok(());
-        }
-        
-        // Seed SQL is embedded at compile time. Reading from a CWD-relative
-        // path silently works under `cargo tauri dev` (CWD = project root) but
-        // crashes installed .msi/.exe builds because the install directory is
-        // the CWD and `res/sql/default_categories_seed.sql` isn't shipped there.
-        const DEFAULT_CATEGORIES_SEED: &str = include_str!("../../res/sql/default_categories_seed.sql");
-
-        // Replace :pUserID placeholder with actual user_id
-        let sql_content = DEFAULT_CATEGORIES_SEED.replace(":pUserID", &user_id.to_string());
-        
-        // Start transaction
         let mut tx = self.pool.begin().await?;
-        
-        // First, create CATEGORY1 (fixed categories)
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        
-        // Insert CATEGORY1 records
-        let category1_data = [
-            ("EXPENSE", 1, "支出"),
-            ("INCOME", 2, "収入"),
-            ("TRANSFER", 3, "振替"),
-        ];
-        
-        for (code, order, name) in category1_data.iter() {
-            sqlx::query(sql_queries::CATEGORY_INSERT_CATEGORY1)
-                .bind(user_id)
-                .bind(code)
-                .bind(order)
-                .bind(name)
-                .bind(&now)
-                .execute(&mut *tx)
-                .await?;
-        }
-        
-        // Insert CATEGORY1_I18N records
-        let cat1_i18n = [
-            ("EXPENSE", "en", "Expense"),
-            ("EXPENSE", "ja", "支出"),
-            ("INCOME", "en", "Income"),
-            ("INCOME", "ja", "収入"),
-            ("TRANSFER", "en", "Transfer"),
-            ("TRANSFER", "ja", "振替"),
-        ];
-        
-        for (code, lang, name) in cat1_i18n.iter() {
-            sqlx::query(sql_queries::CATEGORY_INSERT_CATEGORY1_I18N)
-                .bind(user_id)
-                .bind(code)
-                .bind(lang)
-                .bind(name)
-                .bind(&now)
-                .execute(&mut *tx)
-                .await?;
-        }
-        
-        // Execute SQL statements
-        // Split by semicolon and filter out comments and empty lines
-        for statement in sql_content.split(';') {
-            let stmt = statement.trim();
-            
-            // Skip empty statements
-            if stmt.is_empty() {
-                continue;
-            }
-            
-            // Skip comment-only statements
-            let lines: Vec<&str> = stmt.lines()
-                .map(|l| l.trim())
-                .filter(|l| !l.is_empty() && !l.starts_with("--"))
-                .collect();
-            
-            if lines.is_empty() {
-                continue;
-            }
-            
-            // Reconstruct statement without comment-only lines
-            let clean_stmt = lines.join(" ");
-            
-            sqlx::query(&clean_stmt)
-                .execute(&mut *tx)
-                .await?;
-        }
-        
+        populate_default_categories_in_tx(&mut tx, user_id).await?;
         tx.commit().await?;
-        
         Ok(())
     }
+}
+
+/// Seed the default categories for `user_id` inside the caller's
+/// transaction, so user registration can create the user and its
+/// categories atomically (latent-audit L26). A no-op when the user already
+/// has CATEGORY2 rows.
+pub(crate) async fn populate_default_categories_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+) -> Result<(), CategoryError> {
+    // Check if categories already exist for this user (check CATEGORY2, not CATEGORY1)
+    let count: i64 = sqlx::query_scalar(sql_queries::CATEGORY2_COUNT_BY_USER)
+        .bind(user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    
+    if count > 0 {
+        // Categories already populated
+        return Ok(());
+    }
+    
+    // Seed SQL is embedded at compile time. Reading from a CWD-relative
+    // path silently works under `cargo tauri dev` (CWD = project root) but
+    // crashes installed .msi/.exe builds because the install directory is
+    // the CWD and `res/sql/default_categories_seed.sql` isn't shipped there.
+    const DEFAULT_CATEGORIES_SEED: &str = include_str!("../../res/sql/default_categories_seed.sql");
+
+    // Replace :pUserID placeholder with actual user_id
+    let sql_content = DEFAULT_CATEGORIES_SEED.replace(":pUserID", &user_id.to_string());
+    
+    // First, create CATEGORY1 (fixed categories)
+    let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    
+    // Insert CATEGORY1 records
+    let category1_data = [
+        ("EXPENSE", 1, "支出"),
+        ("INCOME", 2, "収入"),
+        ("TRANSFER", 3, "振替"),
+    ];
+    
+    for (code, order, name) in category1_data.iter() {
+        sqlx::query(sql_queries::CATEGORY_INSERT_CATEGORY1)
+            .bind(user_id)
+            .bind(code)
+            .bind(order)
+            .bind(name)
+            .bind(&now)
+            .execute(&mut **tx)
+            .await?;
+    }
+    
+    // Insert CATEGORY1_I18N records
+    let cat1_i18n = [
+        ("EXPENSE", "en", "Expense"),
+        ("EXPENSE", "ja", "支出"),
+        ("INCOME", "en", "Income"),
+        ("INCOME", "ja", "収入"),
+        ("TRANSFER", "en", "Transfer"),
+        ("TRANSFER", "ja", "振替"),
+    ];
+    
+    for (code, lang, name) in cat1_i18n.iter() {
+        sqlx::query(sql_queries::CATEGORY_INSERT_CATEGORY1_I18N)
+            .bind(user_id)
+            .bind(code)
+            .bind(lang)
+            .bind(name)
+            .bind(&now)
+            .execute(&mut **tx)
+            .await?;
+    }
+    
+    // Execute SQL statements
+    // Split by semicolon and filter out comments and empty lines
+    for statement in sql_content.split(';') {
+        let stmt = statement.trim();
+        
+        // Skip empty statements
+        if stmt.is_empty() {
+            continue;
+        }
+        
+        // Skip comment-only statements
+        let lines: Vec<&str> = stmt.lines()
+            .map(|l| l.trim())
+            .filter(|l| !l.is_empty() && !l.starts_with("--"))
+            .collect();
+        
+        if lines.is_empty() {
+            continue;
+        }
+        
+        // Reconstruct statement without comment-only lines
+        let clean_stmt = lines.join(" ");
+        
+        sqlx::query(&clean_stmt)
+            .execute(&mut **tx)
+            .await?;
+    }
+    
+    Ok(())
+}
+
+impl CategoryService {
     
     /// Get all category1 for a user
     pub async fn get_category1_list(&self, user_id: i64, lang_code: &str) -> Result<Vec<Category1>, CategoryError> {
@@ -579,19 +616,54 @@ impl CategoryService {
         Ok(json!(categories))
     }
 
-    /// Re-enable a disabled CATEGORY2 and its child CATEGORY3 entries
+    /// Re-enable a disabled CATEGORY2 and its child CATEGORY3 entries —
+    /// the mirror of `disable_category2`, which hides both. Without the
+    /// child step the CATEGORY2 came back with an empty CATEGORY3 dropdown
+    /// (latent-audit M8).
+    /// Every child comes back, including a CATEGORY3 that was hidden on its
+    /// own before the CATEGORY2 was hidden: accepted as the specification
+    /// and documented in the user manual (scan2-M6).
     pub async fn enable_category2(
         &self,
         user_id: i64,
         category1_code: &str,
         category2_code: &str,
     ) -> Result<(), CategoryError> {
-        sqlx::query(sql_queries::CATEGORY2_ENABLE)
+        let mut tx = self.pool.begin().await?;
+
+        // Re-enable the CATEGORY2 itself. The UPDATE only matches a disabled
+        // row, so zero rows means it is already enabled or does not exist.
+        let result = sqlx::query(sql_queries::CATEGORY2_ENABLE)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+
+        if result.rows_affected() == 0 {
+            // Already enabled: nothing to do, and the children must stay as
+            // they are — a CATEGORY3 hidden on its own would otherwise be
+            // shown again by a repeated / stale enable (CodeRabbit on #146).
+            let exists = sqlx::query(sql_queries::CATEGORY2_GET_ORDER)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(category2_code)
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_some();
+            return if exists { Ok(()) } else { Err(CategoryError::NotFound) };
+        }
+
+        // Hidden → shown: re-enable its child CATEGORY3 entries
+        // (may be zero — that is fine)
+        sqlx::query(sql_queries::CATEGORY3_ENABLE_BY_CATEGORY2)
+            .bind(user_id)
+            .bind(category1_code)
+            .bind(category2_code)
+            .execute(&mut *tx)
+            .await?;
+
+        tx.commit().await?;
         Ok(())
     }
 
@@ -603,13 +675,18 @@ impl CategoryService {
         category2_code: &str,
         category3_code: &str,
     ) -> Result<(), CategoryError> {
-        sqlx::query(sql_queries::CATEGORY3_ENABLE)
+        let result = sqlx::query(sql_queries::CATEGORY3_ENABLE)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
             .bind(category3_code)
             .execute(&self.pool)
             .await?;
+        // Must hit exactly one row; zero means the CATEGORY3 does not exist
+        // (latent-audit L19).
+        if result.rows_affected() == 0 {
+            return Err(CategoryError::NotFound);
+        }
         Ok(())
     }
 
@@ -634,23 +711,52 @@ impl CategoryService {
         )
         .await?;
 
-        // Generate new category2_code
+        // Everything below runs in one transaction, so a failure (e.g. on
+        // an i18n insert) leaves no half-created CATEGORY2 behind
+        // (latent-audit L18).
+        let mut tx = self.pool.begin().await?;
+
+        // The parent must exist. This also rejects an empty or unknown
+        // code before it is used to build the new code (latent-audit L20).
+        let category1_exists = sqlx::query(sql_queries::CATEGORY1_EXISTS)
+            .bind(user_id)
+            .bind(category1_code)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some();
+        if !category1_exists {
+            return Err(CategoryError::NotFound);
+        }
+        let initial = category1_initial(category1_code)?;
+
+        // Generate new category2_code: count + 1, skipping any code already
+        // taken under this CATEGORY1 (e.g. after rows were added out of
+        // sequence).
         let count: i64 = sqlx::query_scalar(sql_queries::CATEGORY2_COUNT_BY_USER_AND_CATEGORY1)
             .bind(user_id)
             .bind(category1_code)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await?;
-        
-        let category2_code = format!("C2_{}_{}", 
-            &category1_code[0..1], 
-            count + 1
-        );
+        let mut n = count + 1;
+        let category2_code = loop {
+            let candidate = format!("C2_{}_{}", initial, n);
+            let taken: Option<i64> = sqlx::query_scalar(sql_queries::CATEGORY2_GET_ORDER)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(&candidate)
+                .fetch_optional(&mut *tx)
+                .await?;
+            if taken.is_none() {
+                break candidate;
+            }
+            n += 1;
+        };
         
         // Get max display_order
         let max_order_row = sqlx::query(sql_queries::CATEGORY2_GET_MAX_ORDER)
             .bind(user_id)
             .bind(category1_code)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await?;
         let max_order: i64 = max_order_row.get("max_order");
         let new_order = max_order + 1;
@@ -662,27 +768,21 @@ impl CategoryService {
             .bind(&category2_code)
             .bind(new_order)
             .bind(category2_name_en) // Default name (English)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         
         // Insert i18n records
-        sqlx::query(sql_queries::CATEGORY2_I18N_INSERT)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(&category2_code)
-            .bind("ja")
-            .bind(category2_name_ja)
-            .execute(&self.pool)
-            .await?;
-        
-        sqlx::query(sql_queries::CATEGORY2_I18N_INSERT)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(&category2_code)
-            .bind("en")
-            .bind(category2_name_en)
-            .execute(&self.pool)
-            .await?;
+        for (lang, name) in [("ja", category2_name_ja), ("en", category2_name_en)] {
+            sqlx::query(sql_queries::CATEGORY2_I18N_INSERT)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(&category2_code)
+                .bind(lang)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         
         Ok(category2_code)
     }
@@ -711,26 +811,58 @@ impl CategoryService {
         )
         .await?;
 
-        // Generate new category3_code
+        // One transaction for the whole insert (latent-audit L18).
+        let mut tx = self.pool.begin().await?;
+
+        // The parent CATEGORY2 (and so its CATEGORY1) must exist; this also
+        // rejects an empty or unknown code before any code is built from it
+        // (latent-audit L20).
+        let parent_exists: Option<i64> = sqlx::query_scalar(sql_queries::CATEGORY2_GET_ORDER)
+            .bind(user_id)
+            .bind(category1_code)
+            .bind(category2_code)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if parent_exists.is_none() {
+            return Err(CategoryError::NotFound);
+        }
+
+        // Generate new category3_code from the parent's full code: C2_E_11
+        // → C3_E_11_<n>, matching the seed data (C3_E_1_1 under C2_E_1).
+        // The old code used only the parent code's last character, so
+        // C2_E_1 and C2_E_11 both produced C3_E_1_<n>. The transaction
+        // search filters on the CATEGORY3 code alone, so such a collision
+        // matched the wrong transactions (latent-audit L20). The number
+        // starts at count + 1 and skips any code used anywhere in the
+        // user's tree.
+        let parent_part = category2_code.strip_prefix("C2_").unwrap_or(category2_code);
         let count: i64 = sqlx::query_scalar(sql_queries::CATEGORY3_COUNT_BY_USER_AND_CATEGORY2)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await?;
-        
-        let category3_code = format!("C3_{}_{}_{}", 
-            &category1_code[0..1],
-            &category2_code.chars().rev().take(1).collect::<String>(),
-            count + 1
-        );
+        let mut n = count + 1;
+        let category3_code = loop {
+            let candidate = format!("C3_{}_{}", parent_part, n);
+            let taken = sqlx::query(sql_queries::CATEGORY3_CODE_EXISTS_FOR_USER)
+                .bind(user_id)
+                .bind(&candidate)
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_some();
+            if !taken {
+                break candidate;
+            }
+            n += 1;
+        };
         
         // Get max display_order
         let max_order_row = sqlx::query(sql_queries::CATEGORY3_GET_MAX_ORDER)
             .bind(user_id)
             .bind(category1_code)
             .bind(category2_code)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *tx)
             .await?;
         let max_order: i64 = max_order_row.get("max_order");
         let new_order = max_order + 1;
@@ -743,29 +875,22 @@ impl CategoryService {
             .bind(&category3_code)
             .bind(new_order)
             .bind(category3_name_en) // Default name (English)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         
         // Insert i18n records
-        sqlx::query(sql_queries::CATEGORY3_I18N_INSERT)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind(&category3_code)
-            .bind("ja")
-            .bind(category3_name_ja)
-            .execute(&self.pool)
-            .await?;
-        
-        sqlx::query(sql_queries::CATEGORY3_I18N_INSERT)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind(&category3_code)
-            .bind("en")
-            .bind(category3_name_en)
-            .execute(&self.pool)
-            .await?;
+        for (lang, name) in [("ja", category3_name_ja), ("en", category3_name_en)] {
+            sqlx::query(sql_queries::CATEGORY3_I18N_INSERT)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(category2_code)
+                .bind(&category3_code)
+                .bind(lang)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         
         Ok(category3_code)
     }
@@ -847,26 +972,25 @@ impl CategoryService {
         )
         .await?;
 
-        // Update Japanese name
-        sqlx::query(sql_queries::CATEGORY2_I18N_UPDATE)
-            .bind(name_ja)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind("ja")
-            .execute(&self.pool)
-            .await?;
-        
-        // Update English name
-        sqlx::query(sql_queries::CATEGORY2_I18N_UPDATE)
-            .bind(name_en)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind("en")
-            .execute(&self.pool)
-            .await?;
-        
+        // Both names in one transaction, and each must hit its row: a missing
+        // CATEGORY2 is `not_found` instead of a silent success, and a
+        // failure leaves neither name changed (latent-audit L18).
+        let mut tx = self.pool.begin().await?;
+        for (name, lang) in [(name_ja, "ja"), (name_en, "en")] {
+            let result = sqlx::query(sql_queries::CATEGORY2_I18N_UPDATE)
+                .bind(name)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(category2_code)
+                .bind(lang)
+                .execute(&mut *tx)
+                .await?;
+            if result.rows_affected() == 0 {
+                return Err(CategoryError::NotFound);
+            }
+        }
+        tx.commit().await?;
+
         Ok(())
     }
     
@@ -895,35 +1019,33 @@ impl CategoryService {
         )
         .await?;
 
-        // Update Japanese name
-        sqlx::query(sql_queries::CATEGORY3_I18N_UPDATE)
-            .bind(name_ja)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind(category3_code)
-            .bind("ja")
-            .execute(&self.pool)
-            .await?;
-        
-        // Update English name
-        sqlx::query(sql_queries::CATEGORY3_I18N_UPDATE)
-            .bind(name_en)
-            .bind(user_id)
-            .bind(category1_code)
-            .bind(category2_code)
-            .bind(category3_code)
-            .bind("en")
-            .execute(&self.pool)
-            .await?;
-        
+        // Both names in one transaction, and each must hit its row: a missing
+        // CATEGORY3 is `not_found` instead of a silent success, and a
+        // failure leaves neither name changed (latent-audit L18).
+        let mut tx = self.pool.begin().await?;
+        for (name, lang) in [(name_ja, "ja"), (name_en, "en")] {
+            let result = sqlx::query(sql_queries::CATEGORY3_I18N_UPDATE)
+                .bind(name)
+                .bind(user_id)
+                .bind(category1_code)
+                .bind(category2_code)
+                .bind(category3_code)
+                .bind(lang)
+                .execute(&mut *tx)
+                .await?;
+            if result.rows_affected() == 0 {
+                return Err(CategoryError::NotFound);
+            }
+        }
+        tx.commit().await?;
+
         Ok(())
     }
     
     /// Move a CATEGORY2 up in the display order. PR9 (Fable-5 #27):
     /// one-line wrapper over the shared swap helper. The old
     /// `current_order <= 1` early-return was redundant because the
-    /// sibling lookup at `target_order = 0` returns None and the
+    /// sibling lookup finds nothing before the first row and the
     /// helper's `if let Some(...)` arm already treats that as a no-op.
     pub async fn move_category2_up(
         &self,
@@ -2158,3 +2280,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "latent_audit/category.rs"]
+mod latent_audit;

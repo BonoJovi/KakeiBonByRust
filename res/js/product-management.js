@@ -34,6 +34,9 @@ let showDisabledItems = false;
 // module-level variable so saveProduct() can update the persisted detail
 // draft with the newly created product id.
 let returnToTransactionId = null;
+// Side-trip return while a save is running (see the modal's onSave / onClose).
+let saveInFlight = false;
+let returnAfterSave = false;
 const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
 
 // Holds the in-flight product-modal state while the user side-jumps to
@@ -101,7 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const draft = consumeProductDraft();
             if (draft) {
                 returnToTransactionId = draft.return_to_transaction_id || null;
-                openModal('add');
+                await reopenProductModalForDraft(draft);
                 document.getElementById('product-name').value = draft.product_name || '';
                 document.getElementById('product-manufacturer').value = draft.manufacturer_id || '';
                 document.getElementById('product-memo').value = draft.memo || '';
@@ -116,17 +119,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const backBtn = document.getElementById('back-to-detail-btn');
             if (backBtn) {
                 backBtn.style.display = '';
-                backBtn.addEventListener('click', () => {
-                    const params = new URLSearchParams();
-                    params.set('transaction_id', returnToTransactionId);
-                    params.set('restore', '1');
-                    window.location.href = HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT + '?' + params.toString();
-                });
+                backBtn.addEventListener('click', goBackToDetail);
             }
         }
 
+        // On the side trip from the detail modal the Add window opens by
+        // itself, with the typed item name when there is one.
         const prefillName = urlParams.get('prefill_name') || '';
-        if (prefillName && !shouldRestoreProduct) {
+        if ((prefillName || returnToTransactionId) && !shouldRestoreProduct) {
             openModal('add');
             const productNameInput = document.getElementById('product-name');
             if (productNameInput) {
@@ -171,7 +171,19 @@ function initProductModal() {
 
                 // Populate form
                 productNameInput.value = data.product_name;
-                document.getElementById('product-manufacturer').value = data.manufacturer_id || '';
+                const manufacturerSelect = document.getElementById('product-manufacturer');
+                // The dropdown lists enabled manufacturers only. A product
+                // linked to a disabled one would otherwise land on "none" and
+                // saving it (even unchanged) would drop the link
+                // (latent-audit M5), so keep its manufacturer selectable.
+                if (data.manufacturer_id != null
+                    && !manufacturers.some(m => m.manufacturer_id === data.manufacturer_id)) {
+                    const option = document.createElement('option');
+                    option.value = data.manufacturer_id;
+                    option.textContent = `${data.manufacturer_name || ''} ${i18n.t('common.disabled_label')}`.trim();
+                    manufacturerSelect.appendChild(option);
+                }
+                manufacturerSelect.value = data.manufacturer_id || '';
                 productMemoInput.value = data.memo || '';
                 document.getElementById('product-is-disabled').checked = data.is_disabled === 1;
 
@@ -184,12 +196,48 @@ function initProductModal() {
             productMemoInput?.dispatchEvent(new Event('input'));
         },
         onSave: async (formData) => {
-            await saveProduct();
+            saveInFlight = true;
+            try {
+                await saveProduct();
+            } catch (error) {
+                // Closed while this save was running and the save failed:
+                // the Modal stays as it is, so go back from here.
+                if (returnAfterSave) goBackToDetail();
+                throw error;
+            } finally {
+                saveInFlight = false;
+            }
+            // On success the Modal closes the window again, and onClose
+            // goes back.
         },
         onClose: () => {
+            const wasAdd = editingProductId === null;
             editingProductId = null;
+            // On the side trip from the detail modal, closing the Add window
+            // goes straight back to the detail modal: after Save (the new
+            // product is already linked into the draft by saveProduct) and
+            // after Cancel (the draft is unchanged).
+            // Closed while a save is running: wait for it, so the new entry
+            // is linked into the draft before the page is left.
+            if (returnToTransactionId && wasAdd) {
+                if (saveInFlight) {
+                    returnAfterSave = true;
+                } else {
+                    returnAfterSave = false;
+                    goBackToDetail();
+                }
+            }
         }
     });
+}
+
+// Return from the side trip to the detail modal, which is restored from the
+// draft in sessionStorage.
+function goBackToDetail() {
+    const params = new URLSearchParams();
+    params.set('transaction_id', returnToTransactionId);
+    params.set('restore', '1');
+    window.location.href = HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT + '?' + params.toString();
 }
 
 function initDeleteModal() {
@@ -435,6 +483,8 @@ async function saveProduct() {
     const manufacturerIdValue = document.getElementById('product-manufacturer').value;
     const manufacturerId = manufacturerIdValue ? parseInt(manufacturerIdValue) : null;
     const isDisabled = document.getElementById('product-is-disabled').checked ? 1 : 0;
+    // Read before the save: closing the window while it runs resets the form.
+    const savedName = productNameInput.value.trim();
 
     const result = await saveMasterEntry({
         nameInput: productNameInput,
@@ -477,7 +527,6 @@ async function saveProduct() {
     // array reassignment) are independent and each self-handles its
     // errors — running them concurrently halves the wait before the
     // Modal auto-close without any behavioural change.
-    const savedName = productNameInput.value.trim();
     const tasks = [loadProducts()];
     if (result.mode === 'add' && returnToTransactionId) {
         // If this add was triggered by the detail-jump flow, look up the
@@ -493,8 +542,35 @@ async function saveProduct() {
 // manufacturer-management and come back to a pre-filled product modal. We
 // carry return_to_transaction_id forward so the eventual "Back to detail
 // entry" path still works two hops down.
+// Reopen the modal the draft came from: an edit goes back to editing the
+// same product. It used to always reopen as "Add", so saving re-added the
+// edited product (a duplicate-name error, or a second master row when it had
+// been renamed) (latent-scan2 M2). A disabled product is not in the list
+// cache unless disabled items are shown, so it is fetched again.
+async function reopenProductModalForDraft(draft) {
+    const id = draft.editing_product_id;
+    if (id == null) {
+        openModal('add');
+        return;
+    }
+    let product = products.find(p => p.product_id === id);
+    if (!product) {
+        const all = await invoke('get_products', { includeDisabled: true });
+        product = (all || []).find(p => p.product_id === id);
+        if (product) products.push(product);
+    }
+    if (product) {
+        openModal('edit', product);
+    } else {
+        // Deleted meanwhile: keep the user's input as a new product.
+        showToast(i18n.t('product_mgmt.not_found'), { variant: 'error' });
+        openModal('add');
+    }
+}
+
 function buildProductDraftFromForm() {
     return {
+        editing_product_id: editingProductId,
         product_name: document.getElementById('product-name')?.value || '',
         manufacturer_id: document.getElementById('product-manufacturer')?.value || '',
         memo: document.getElementById('product-memo')?.value || '',
@@ -532,8 +608,10 @@ async function linkNewProductToDraft(productName) {
         const raw = sessionStorage.getItem(DETAIL_DRAFT_KEY);
         if (!raw) return;
         const candidates = await invoke('search_products_by_name', { query: productName });
-        if (!candidates || candidates.length === 0) return;
-        const match = candidates.find(c => c.product_name === productName) || candidates[0];
+        // Link only the product just saved. The search is a partial match,
+        // so any other candidate is a different product (latent-audit L17).
+        const match = (candidates || []).find(c => c.product_name === productName);
+        if (!match) return;
         const draft = JSON.parse(raw);
         draft.selected_product_id = match.product_id;
         draft.item_name = match.product_name;

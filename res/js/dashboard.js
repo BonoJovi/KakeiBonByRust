@@ -1,13 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Chart } from 'chart.js';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar } from './menu.js';
-import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds } from './period.js';
+import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
+import { escapeHtml } from './escape-html.js';
 
 console.log('dashboard.js loaded');
 
@@ -79,7 +81,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     await applyFontSize();
 
     // Initialize filter defaults
-    initializeFilterDefaults();
+    await initializeFilterDefaults();
 
     // Setup event handlers
     setupEventHandlers();
@@ -94,16 +96,16 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log('[DOMContentLoaded] Initialization complete');
 });
 
-function initializeFilterDefaults() {
-    const now = new Date();
+async function initializeFilterDefaults() {
     const yearInput = document.getElementById('year');
     const monthSelect = document.getElementById('month');
 
-    // Set current year
-    yearInput.value = now.getFullYear();
-
-    // Set current month
-    monthSelect.value = now.getMonth() + 1;
+    // Open on the monthly period that contains today, not the calendar
+    // month: with a custom start day the calendar month can name a future
+    // period (latent-scan2 A3).
+    const { year, month } = await findMonthlyPeriodContaining(new Date());
+    yearInput.value = year;
+    monthSelect.value = month;
 }
 
 function setupEventHandlers() {
@@ -157,7 +159,14 @@ function setupEventHandlers() {
     });
 }
 
+// Bumped per loadDashboardData() call: when the user switches months
+// quickly, a slower, older load must not redraw the charts and titles over
+// the newer month (latent-scan2 A4; the account balances have their own
+// token, accountBalancesToken).
+let dashboardLoadToken = 0;
+
 async function loadDashboardData() {
+    const token = ++dashboardLoadToken;
     const user = await getCurrentSessionUser();
     if (!user) {
         showMessage('error', 'User not authenticated');
@@ -236,6 +245,8 @@ async function loadDashboardData() {
             }
         }
 
+        if (token !== dashboardLoadToken) return;
+
         // Update chart titles with period
         updateChartTitles(monthPeriod, trendPeriod);
 
@@ -250,6 +261,7 @@ async function loadDashboardData() {
 
     } catch (error) {
         console.error('Failed to load dashboard data:', error);
+        if (token !== dashboardLoadToken) return;
         showMessage('error', error.toString());
     }
 }
@@ -328,7 +340,7 @@ function updateExpensePieChart(data, colorMap) {
     charts.expensePie = new Chart(ctx, {
         type: 'pie',
         data: {
-            labels: expenses.map(d => d.group_name),
+            labels: expenses.map(groupLabel),
             datasets: [{
                 data: expenses.map(d => Math.abs(d.total_amount)),
                 backgroundColor: colors,
@@ -362,15 +374,21 @@ function updateExpensePieChart(data, colorMap) {
     });
 }
 
+// Details without a category2 form a group with an empty name; label it like
+// the aggregation screens do (latent-scan2 A6).
+function groupLabel(d) {
+    return d.group_name || i18n.t('common.unspecified');
+}
+
 function updateCategoryBarChart(data, colorMap) {
     const ctx = document.getElementById('category-bar-chart');
     const noDataEl = document.getElementById('category-bar-no-data');
 
-    // Separate expenses and income by group_key prefix
+    // The bar chart plots expenses only, so a month with income alone has
+    // nothing to draw and shows the "no data" message (latent-scan2 A1).
     const expenses = data.filter(d => d.group_key && d.group_key.startsWith('EXPENSE/'));
-    const income = data.filter(d => d.group_key && d.group_key.startsWith('INCOME/'));
 
-    if (expenses.length === 0 && income.length === 0) {
+    if (expenses.length === 0) {
         if (charts.categoryBar) {
             charts.categoryBar.destroy();
             charts.categoryBar = null;
@@ -388,8 +406,13 @@ function updateCategoryBarChart(data, colorMap) {
         charts.categoryBar.destroy();
     }
 
-    // Sort expenses by amount (largest first, descending order)
-    const sortedExpenses = [...expenses].sort((a, b) => b.total_amount - a.total_amount);
+    // Largest expense first. Expense totals are negative (signed by
+    // category1), so sort by magnitude; sorting the signed values put the
+    // smallest expenses first and dropped the largest from the top 10
+    // (latent-scan2 A1).
+    const sortedExpenses = [...expenses].sort(
+        (a, b) => Math.abs(b.total_amount) - Math.abs(a.total_amount)
+    );
     const top10Expenses = sortedExpenses.slice(0, 10);
 
     // Use color map for consistent colors with pie chart
@@ -398,7 +421,7 @@ function updateCategoryBarChart(data, colorMap) {
     charts.categoryBar = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: top10Expenses.map(d => truncateLabel(d.group_name, 15)),
+            labels: top10Expenses.map(d => truncateLabel(groupLabel(d), 15)),
             datasets: [{
                 label: i18n.t('dashboard.expense') || 'Expense',
                 data: top10Expenses.map(d => Math.abs(d.total_amount)),
@@ -428,7 +451,7 @@ function updateCategoryBarChart(data, colorMap) {
                     beginAtZero: true,
                     ticks: {
                         callback: function(value) {
-                            return formatAmountShort(value);
+                            return formatAmount(value);
                         }
                     }
                 },
@@ -528,7 +551,7 @@ function updateMonthlyTrendChart(monthlyData) {
                     beginAtZero: true,
                     ticks: {
                         callback: function(value) {
-                            return formatAmountShort(value);
+                            return formatAmount(value);
                         }
                     }
                 }
@@ -585,17 +608,14 @@ function darkenColor(hex) {
     return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
 }
 
+// Sign before the currency symbol ("-¥30,000"), as on the aggregation
+// screens (latent-audit L12). The expense charts pass absolute values, but
+// the trend chart's Balance series and the account balances can be negative
+// (latent-scan2 A2). Axis ticks use the same full form rather than K / M
+// abbreviations, which read poorly aloud and are unclear to many users.
 function formatAmount(amount) {
-    return '¥' + Math.abs(amount).toLocaleString('ja-JP');
-}
-
-function formatAmountShort(amount) {
-    if (amount >= 1000000) {
-        return '¥' + (amount / 1000000).toFixed(1) + 'M';
-    } else if (amount >= 1000) {
-        return '¥' + (amount / 1000).toFixed(0) + 'K';
-    }
-    return '¥' + amount.toLocaleString('ja-JP');
+    const formatted = '¥' + Math.abs(amount).toLocaleString('ja-JP');
+    return amount < 0 ? `-${formatted}` : formatted;
 }
 
 function truncateLabel(label, maxLength) {
@@ -976,9 +996,11 @@ function renderChangelog(changes) {
 }
 
 async function handleRecalcAllTotals() {
-    if (!confirm(i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'))) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'),
+        confirmLabel: i18n.t('maintenance.recalc_button'),
+    });
+    if (!confirmed) return;
 
     const recalcBtn = document.getElementById('recalc-totals-btn');
     recalcBtn.disabled = true;
@@ -1020,9 +1042,11 @@ async function handleRollbackTotals() {
         showMaintenanceMessage('error', i18n.t('maintenance.rollback_no_backup'));
         return;
     }
-    if (!confirm(i18n.t('maintenance.rollback_confirm').replace(/\\n/g, '\n'))) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: i18n.t('maintenance.rollback_confirm').replace(/\\n/g, '\n'),
+        confirmLabel: i18n.t('maintenance.rollback_button'),
+    });
+    if (!confirmed) return;
 
     const rollbackBtn = document.getElementById('rollback-totals-btn');
     rollbackBtn.disabled = true;
@@ -1056,17 +1080,19 @@ async function handleRollbackTotals() {
 // =============================================================================
 
 /**
- * Load the per-account balance snapshot for the end of the given month and
- * render it into the table. The "as of" date displayed to the user is the
- * last day of `month`, computed locally so it stays meaningful for past
- * months that are not the current one.
+ * Load the per-account balance snapshot for the end of the given month's
+ * period and render it into the table. The "as of" date is the last day of
+ * the user's monthly period (custom start day and holiday shift applied), so
+ * the balances line up with the charts' period (latent-audit L14).
  */
+// Bumped per loadAccountBalancesAsOf() call: when the month changes quickly,
+// a slower, older request must not overwrite the newer month's label or rows.
+let accountBalancesToken = 0;
+
 async function loadAccountBalancesAsOf(year, month) {
-    // JS Date trick: day=0 of month+1 == last day of month. month is 1-indexed
-    // here, so passing it directly to the constructor (which is 0-indexed)
-    // gives "the next month", and day=0 rolls back one day.
-    const lastDay = new Date(year, month, 0).getDate();
-    const asOf = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const token = ++accountBalancesToken;
+    const asOf = await fetchMonthlyPeriodEndDate(year, month);
+    if (token !== accountBalancesToken) return;
 
     const asOfDateEl = document.getElementById('account-balances-as-of-date');
     const tbody = document.getElementById('account-balances-tbody');
@@ -1082,11 +1108,13 @@ async function loadAccountBalancesAsOf(year, month) {
     try {
         balances = await invoke('get_account_balances_as_of', { asOfDate: asOf });
     } catch (error) {
+        if (token !== accountBalancesToken) return;
         tbody.innerHTML = `<tr><td colspan="2" class="account-balances-empty">${
             i18n.t('dashboard.balances_error') || 'Failed to load balances'
-        }: ${error.message || error}</td></tr>`;
+        }: ${escapeHtml(error.message || error)}</td></tr>`;
         return;
     }
+    if (token !== accountBalancesToken) return;
 
     if (!balances || balances.length === 0) {
         tbody.innerHTML = `<tr><td colspan="2" class="account-balances-empty">${
@@ -1102,18 +1130,15 @@ async function loadAccountBalancesAsOf(year, month) {
     tbody.innerHTML = visible
         .map((b) => {
             const cls = b.balance < 0 ? 'balance-negative' : 'balance-positive';
+            // A disabled (closed) account is listed only while it still holds
+            // money; mark it so the user knows why it is here.
+            const disabledLabel = b.is_disabled === 1
+                ? ` ${escapeHtml(i18n.t('common.disabled_label'))}`
+                : '';
             return `<tr>
-                <td>${escapeHtml(b.account_name)}</td>
-                <td class="balance-col ${cls}">¥${b.balance.toLocaleString()}</td>
+                <td>${escapeHtml(b.account_name)}${disabledLabel}</td>
+                <td class="balance-col ${cls}">${escapeHtml(formatAmount(b.balance))}</td>
             </tr>`;
         })
         .join('');
-}
-
-// Tiny HTML escaper used by the balances table. Names come from user-typed
-// account labels, so we render them safely instead of inserting raw HTML.
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text == null ? '' : String(text);
-    return div.innerHTML;
 }

@@ -46,7 +46,7 @@
 以下のツールをインストールする必要があります：
 
 1. **Rust**（1.70以降推奨）
-2. **Node.js**（16.x以降）
+2. **Node.js**（20以降）
 3. **npm**（8.x以降）
 
 ### OS別の追加要件
@@ -216,4 +216,4 @@ sudo dnf install webkit2gtk4.1 gtk3
 ---
 
 **関連ドキュメント**:
-- [開発環境セットアップガイド](../../developer/ja/guides/SETUP_GUIDE.md)
+- [開発環境セットアップガイド](../../developer/ja/setup/DEVELOPMENT_SETUP.md)

@@ -8,10 +8,17 @@ import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar, setupLanguageMenu, setupLanguageMenuHandlers } from './menu.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
-import { MAX_RULE_NAME_LEN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN } from './consts.js';
+import {
+    MAX_RULE_NAME_LEN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN,
+    HOLIDAY_SEED_YEARS_BACK, HOLIDAY_SEED_YEARS_AHEAD,
+} from './consts.js';
 import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { missingRequiredAccounts } from './required-accounts.js';
+import { singleFlight } from './single-flight.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { formatLocalDate } from './format-local-date.js';
+import { calculateRecommendedTotal } from './tax-calc.js';
+import { setupFocusTrap, setupEscapeKeyHandler } from './modal-utils.js';
 
 console.log('=== RECURRING-RULE.JS LOADED ===');
 
@@ -50,27 +57,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         await loadShops();
 
         setupCycleKindToggle();
+        setupAnchorFollowsStart();
         setupCategoryChainHandlers();
         setupDetailTaxCalculation();
+        setupDerivedTotal();
         setupBoundedFieldCounters();
         setupFormSubmit();
         setupResetButton();
         setupDeleteModal();
         await loadRules();
 
-        // Default start_date to today, end_date to one year out.
-        // Fable-5 review #13 — the pre-fix defaults used
-        // `new Date().toISOString().slice(0, 10)` which yields the UTC
-        // date. A JST user opening the modal before 09:00 JST saw
-        // yesterday in all three fields (Daily-interval-1 then wrote
-        // a spurious occurrence, Monthly-day-of-month could skip a
-        // cycle). `formatLocalDate` uses the browser's local getters
-        // so the default matches the user's wall clock.
-        const today = new Date();
-        const oneYearLater = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
-        document.getElementById('start-date').value = formatLocalDate(today);
-        document.getElementById('end-date').value = formatLocalDate(oneYearLater);
-        document.getElementById('anchor-date').value = formatLocalDate(today);
+        applyDefaultDates();
+        // A rule may only span the years with holiday data (latent-audit
+        // M15 / M18); the date pickers stop at the bounds the backend enforces.
+        applyPeriodLimits(await loadPeriodLimits());
 
         await fitWindowToScreen();
         // Form is taller than the window; ensure the user starts at the top
@@ -106,7 +106,7 @@ async function loadCategoryTree() {
 }
 
 async function loadAccounts() {
-    const accounts = await invoke('get_accounts', {});
+    const accounts = await invoke('get_accounts', { includeDisabled: false });
     const fromSel = document.getElementById('from-account');
     const toSel = document.getElementById('to-account');
     fromSel.innerHTML = '';
@@ -143,7 +143,7 @@ async function loadAccounts() {
 }
 
 async function loadShops() {
-    const shops = await invoke('get_shops', {});
+    const shops = await invoke('get_shops', { includeDisabled: false });
     const shopSel = document.getElementById('shop');
     shopSel.innerHTML = '';
     const noneOpt = document.createElement('option');
@@ -157,6 +157,26 @@ async function loadShops() {
         opt.textContent = s.shop_name;
         shopSel.appendChild(opt);
     });
+}
+
+// ----- Daily anchor follows the start date -----
+
+// The anchor (起点日) of a daily rule starts out as the start date and keeps
+// following it until the user edits the anchor. It used to default to today
+// on its own, so moving the start date back silently skipped the days before
+// today, and a past period produced no occurrences (latent-scan2 R2).
+let anchorEditedByUser = false;
+
+function setupAnchorFollowsStart() {
+    const start = document.getElementById('start-date');
+    const anchor = document.getElementById('anchor-date');
+    if (!start || !anchor) return;
+    const follow = () => {
+        if (!anchorEditedByUser) anchor.value = start.value;
+    };
+    start.addEventListener('input', follow);
+    start.addEventListener('change', follow);
+    anchor.addEventListener('input', () => { anchorEditedByUser = true; });
 }
 
 // ----- Cycle kind: show/hide anchor vs day-of-month -----
@@ -179,6 +199,13 @@ function updateCycleVisibility() {
     const isMonthNth = isMonth && monthlyMode === 'NTH_WEEKDAY';
 
     document.getElementById('anchor-date-group').classList.toggle('visible', isDay);
+    // Latent-audit L13 — a daily rule has no holiday shift: moving a daily
+    // occurrence off a holiday lands it on a day that already has one.
+    const holidayShift = document.getElementById('holiday-shift-type');
+    if (holidayShift) {
+        if (isDay) holidayShift.value = '0';
+        holidayShift.disabled = isDay;
+    }
     document.getElementById('monthly-mode-group').classList.toggle('visible', isMonth);
     document.getElementById('day-of-month-group').classList.toggle('visible', isMonthDay);
     document.getElementById('week-of-month-group').classList.toggle('visible', isMonthNth);
@@ -252,19 +279,61 @@ function setupDetailTaxCalculation() {
     if (!taxRate || !amountExcludingTax || !amountIncludingTax || !taxAmount) {
         return;
     }
-    setupTaxCalculationListeners(
+    const { recalculate } = setupTaxCalculationListeners(
         { taxRate, amountExcludingTax, amountIncludingTax, taxAmount },
         {
             getRoundingType: () =>
                 parseInt(document.getElementById('tax-rounding-type').value, 10) || 0,
         }
     );
+    // The detail's tax fields depend on the rounding too: without this they
+    // kept the values of the old rounding while the derived total followed
+    // the new one, and every occurrence stored both (scan2-R5). Registered
+    // before setupDerivedTotal(), so the total sees the recomputed fields.
+    document.getElementById('tax-rounding-type')?.addEventListener('change', recalculate);
+}
+
+// ----- Total derived from the detail (latent-audit M17) -----
+
+// The rule has exactly one detail, so its total is that detail's price under
+// the header's rounding / tax-included settings — the same value the Rust
+// side stores. The field is read-only; it used to be typed separately,
+// defaulted to 0, and was never checked against the detail.
+function updateDerivedTotal() {
+    const amount = parseAmountStrict(document.getElementById('amount-excluding-tax').value);
+    const taxRate = parseAmountStrict(document.getElementById('tax-rate').value);
+    const includingRaw = document.getElementById('amount-including-tax').value.trim();
+    const including = includingRaw === '' ? null : parseAmountStrict(includingRaw);
+    const totalInput = document.getElementById('total-amount');
+    if (amount === null || taxRate === null || (includingRaw !== '' && including === null)) {
+        totalInput.value = '';
+        return;
+    }
+    totalInput.value = calculateRecommendedTotal(
+        [{ amount, amount_including_tax: including, tax_rate: taxRate }],
+        parseInt(document.getElementById('tax-rounding-type').value, 10) || 0,
+        parseInt(document.getElementById('tax-included-type').value, 10),
+    );
+}
+
+function setupDerivedTotal() {
+    // Registered after setupDetailTaxCalculation(), so the tax fields it
+    // fills in are already updated when these handlers run.
+    for (const id of ['amount-excluding-tax', 'amount-including-tax', 'tax-amount', 'tax-rate']) {
+        document.getElementById(id)?.addEventListener('input', updateDerivedTotal);
+    }
+    for (const id of ['tax-rate', 'tax-rounding-type', 'tax-included-type']) {
+        document.getElementById(id)?.addEventListener('change', updateDerivedTotal);
+    }
+    updateDerivedTotal();
 }
 
 // ----- Form submit -----
 
 function setupFormSubmit() {
-    document.getElementById('recurring-rule-form').addEventListener('submit', async (e) => {
+    // singleFlight: a double click / repeated Enter while the rule is being
+    // created must not create it (and its occurrences) twice (latent-audit M19).
+    document.getElementById('recurring-rule-form').addEventListener('submit', singleFlight(async (e) => {
         e.preventDefault();
         hideResult();
 
@@ -279,8 +348,12 @@ function setupFormSubmit() {
         let dayOfWeek = null;
         if (cycleKind === 'MONTH') {
             if (monthlyMode === 'DAY') {
-                monthDayRuleType = 'DAY';
+                // Latent-audit M14 — a day the month does not have (29–31)
+                // falls on the month's last day instead of being skipped.
+                monthDayRuleType = 'DAY_OR_END';
                 dayOfMonth = parseInt(document.getElementById('day-of-month').value, 10);
+            } else if (monthlyMode === 'END') {
+                monthDayRuleType = 'END';
             } else if (monthlyMode === 'NTH_WEEKDAY') {
                 monthDayRuleType = 'NTH_WEEKDAY';
                 weekOfMonth = parseInt(document.getElementById('week-of-month').value, 10);
@@ -291,21 +364,18 @@ function setupFormSubmit() {
         // Fable-5 review #10 — money fields on this form used to be
         // read with `parseInt(el.value) || 0` (or `intOrNull`), which
         // silently truncated decimals and locale-comma inputs. The
-        // five money / rate fields are now parsed with the strict
+        // money / rate fields are now parsed with the strict
         // helper up front; a rejection surfaces a field-level error
         // and aborts before we build the request.
-        const totalAmountInput = document.getElementById('total-amount');
         const amountExcludingTaxInput = document.getElementById('amount-excluding-tax');
         const taxAmountInput = document.getElementById('tax-amount');
         const taxRateInput = document.getElementById('tax-rate');
         const amountIncludingTaxInput = document.getElementById('amount-including-tax');
-        clearValidationError(totalAmountInput);
         clearValidationError(amountExcludingTaxInput);
         clearValidationError(taxAmountInput);
         clearValidationError(taxRateInput);
         clearValidationError(amountIncludingTaxInput);
 
-        const totalAmount = parseAmountStrict(totalAmountInput.value);
         const amountExcludingTax = parseAmountStrict(amountExcludingTaxInput.value);
         const taxAmount = parseAmountStrict(taxAmountInput.value);
         const taxRate = parseAmountStrict(taxRateInput.value);
@@ -317,10 +387,6 @@ function setupFormSubmit() {
             ? null
             : parseAmountStrict(amountIncludingTaxRaw);
 
-        if (totalAmount === null) {
-            showValidationError(totalAmountInput, i18n.t('common.error_amount_not_integer'));
-            return;
-        }
         if (amountExcludingTax === null) {
             showValidationError(amountExcludingTaxInput, i18n.t('common.error_amount_not_integer'));
             return;
@@ -341,11 +407,66 @@ function setupFormSubmit() {
             return;
         }
 
+        // The account the category needs must be chosen (EXPENSE: From,
+        // INCOME: To, TRANSFER: both), as on the transaction screen; the
+        // Rust side refuses it too (account_required).
+        const missingAccounts = missingRequiredAccounts(
+            document.getElementById('category1').value,
+            document.getElementById('from-account').value,
+            document.getElementById('to-account').value,
+        );
+        if (missingAccounts.from) {
+            showResult('error', i18n.t('transaction_mgmt.from_account_required'));
+            return;
+        }
+        if (missingAccounts.to) {
+            showResult('error', i18n.t('transaction_mgmt.to_account_required'));
+            return;
+        }
+
+        // Latent-audit M16 — a TRANSFER from an account to itself is
+        // rejected by the transaction screen and by the Rust side; catch it
+        // here with the same message before any occurrence is generated.
+        if (document.getElementById('category1').value === 'TRANSFER'
+            && document.getElementById('from-account').value
+                === document.getElementById('to-account').value) {
+            showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
+            return;
+        }
+
+        // The Rust side rejects a missing date, start > end and a daily
+        // anchor after the end date with English-only messages; check them
+        // here so the user sees a localized one (latent-scan2 R8).
+        const startDate = document.getElementById('start-date').value;
+        const endDate = document.getElementById('end-date').value;
+        const anchorDate = document.getElementById('anchor-date').value;
+        if (!startDate || !endDate) {
+            showResult('error', i18n.t('recurring_rule.err_dates_required'));
+            return;
+        }
+        if (startDate > endDate) {
+            showResult('error', i18n.t('recurring_rule.err_start_after_end'));
+            return;
+        }
+        if (cycleKind === 'DAY' && anchorDate && anchorDate > endDate) {
+            showResult('error', i18n.t('recurring_rule.err_anchor_after_end'));
+            return;
+        }
+
+        // Latent-audit M15 / M18 — the period must stay within the years
+        // with holiday data; the Rust side enforces the same bounds.
+        const limits = await loadPeriodLimits();
+        applyPeriodLimits(limits);
+        if (startDate < limits.min || endDate > limits.max) {
+            showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
+            return;
+        }
+
         const request = {
             rule_name: stringOrNull(document.getElementById('rule-name').value),
             period_unit: cycleKind,
             period_interval: periodInterval,
-            anchor_date: cycleKind === 'DAY' ? document.getElementById('anchor-date').value : null,
+            anchor_date: cycleKind === 'DAY' ? anchorDate : null,
             day_of_week: dayOfWeek,
             month_day_rule_type: monthDayRuleType,
             day_of_month: dayOfMonth,
@@ -353,14 +474,13 @@ function setupFormSubmit() {
             month_of_year: null,
             holiday_shift_type: parseInt(document.getElementById('holiday-shift-type').value, 10),
 
-            start_date: document.getElementById('start-date').value,
-            end_date: document.getElementById('end-date').value,
+            start_date: startDate,
+            end_date: endDate,
 
             shop_id: intOrNull(document.getElementById('shop').value),
             category1_code: document.getElementById('category1').value,
             from_account_code: document.getElementById('from-account').value,
             to_account_code: document.getElementById('to-account').value,
-            total_amount: totalAmount,
             tax_rounding_type: parseInt(document.getElementById('tax-rounding-type').value, 10),
             tax_included_type: parseInt(document.getElementById('tax-included-type').value, 10),
             header_memo: stringOrNull(document.getElementById('header-memo').value),
@@ -471,16 +591,103 @@ function setupFormSubmit() {
                 }
             }
 
+            if (err && typeof err === 'object'
+                && err.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
+                showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
+                return;
+            }
+
+            if (err && typeof err === 'object'
+                && err.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+                showResult('error', i18n.t('transaction_mgmt.account_required'));
+                return;
+            }
+
+            if (err && typeof err === 'object'
+                && err.code === API_ERROR_CODES.RECURRING_PERIOD_OUT_OF_RANGE) {
+                const limits = await loadPeriodLimits();
+                applyPeriodLimits(limits);
+                showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
+                return;
+            }
+
+            if (err && typeof err === 'object'
+                && err.code === API_ERROR_CODES.RECURRING_HOLIDAY_SHIFT_TOO_LONG) {
+                showResult('error', i18n.t('recurring_rule.holiday_shift_too_long'));
+                return;
+            }
+
             const prefix = i18n.t('recurring_rule.create_failed') || 'Failed to create rule:';
             showResult('error', `${prefix} ${formatApiError(err)}`);
         }
-    });
+    }));
+}
+
+// First and last date (YYYY-MM-DD) a recurring rule may cover, as the
+// backend enforces them (latent-audit M15 / M18): the seeded holiday years,
+// which can lag the calendar when the app runs across New Year. Asked on
+// every use so the pickers, the pre-check and the message stay in step with
+// the backend; the local calculation is only a fallback.
+async function loadPeriodLimits() {
+    try {
+        const limits = await invoke('get_recurring_period_limits');
+        return { min: limits.first, max: limits.last };
+    } catch (error) {
+        console.warn('Failed to load recurring period limits, using the local calculation:', error);
+        return recurringPeriodLimits(new Date());
+    }
+}
+
+// Keep the date pickers on the latest bounds, so a date they offer is never
+// one the pre-check or the backend then rejects.
+function applyPeriodLimits(limits) {
+    for (const id of ['start-date', 'end-date']) {
+        const input = document.getElementById(id);
+        input.min = limits.min;
+        input.max = limits.max;
+    }
+}
+
+// Local fallback for loadPeriodLimits(): the years whose holidays are seeded
+// at startup, counted from this year.
+function recurringPeriodLimits(today) {
+    const year = today.getFullYear();
+    return {
+        min: `${year - HOLIDAY_SEED_YEARS_BACK}-01-01`,
+        max: `${year + HOLIDAY_SEED_YEARS_AHEAD}-12-31`,
+    };
+}
+
+function periodOutOfRangeMessage(min, max) {
+    return i18n.t('recurring_rule.period_out_of_range', { start: min, end: max });
+}
+
+// Default start_date to today, end_date to one year out, and the daily
+// anchor to the start date. Fable-5 review #13 — the pre-fix defaults used
+// `new Date().toISOString().slice(0, 10)` which yields the UTC date. A JST
+// user opening the modal before 09:00 JST saw yesterday in all three fields
+// (Daily-interval-1 then wrote a spurious occurrence, Monthly-day-of-month
+// could skip a cycle). `formatLocalDate` uses the browser's local getters so
+// the default matches the user's wall clock.
+function applyDefaultDates() {
+    const today = new Date();
+    const oneYearLater = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+    document.getElementById('start-date').value = formatLocalDate(today);
+    document.getElementById('end-date').value = formatLocalDate(oneYearLater);
+    document.getElementById('anchor-date').value = document.getElementById('start-date').value;
 }
 
 function setupResetButton() {
     document.getElementById('reset-btn').addEventListener('click', () => {
         document.getElementById('recurring-rule-form').reset();
+        anchorEditedByUser = false;
+        // form.reset() empties the dates set from JS and fires no 'change',
+        // so re-apply the defaults and bring the cycle fields back in line
+        // with the checked radio (latent-scan2 R4).
+        applyDefaultDates();
+        updateCycleVisibility();
         hideResult();
+        updateDerivedTotal();
         // form.reset() does not fire 'input', so refresh counters manually.
         ['rule-name', 'header-memo', 'item-name', 'detail-memo'].forEach((id) => {
             const el = document.getElementById(id);
@@ -582,9 +789,9 @@ function renderRules(rules) {
 function formatCycle(unit, interval, shiftType) {
     const unitLabel = {
         DAY: i18n.t('recurring_rule.cycle_daily') || 'Daily',
-        WEEK: 'Weekly',
+        WEEK: i18n.t('recurring_rule.cycle_weekly') || 'Weekly',
         MONTH: i18n.t('recurring_rule.cycle_monthly') || 'Monthly',
-        YEAR: 'Yearly',
+        YEAR: i18n.t('recurring_rule.cycle_yearly') || 'Yearly',
     }[unit] || unit;
     const shiftLabel = [
         i18n.t('recurring_rule.holiday_shift_none') || 'no shift',
@@ -601,16 +808,20 @@ function setupDeleteModal() {
     document.getElementById('delete-modal-close').addEventListener('click', closeDeleteModal);
     document.getElementById('delete-detach-btn').addEventListener('click', () => deleteRule(false));
     document.getElementById('delete-cascade-btn').addEventListener('click', () => deleteRule(true));
+    // Keep Tab inside the window while it is open (it does not use the Modal class).
+    setupFocusTrap('delete-rule-modal');
+    // Esc closes it like Cancel (nothing is deleted).
+    setupEscapeKeyHandler({ 'delete-rule-modal': closeDeleteModal });
 }
 
 function openDeleteModal(rule) {
     pendingDeleteRule = rule;
-    const tmpl = i18n.t('recurring_rule.delete_confirm_message')
-        || 'Delete rule "{0}"? It currently has {1} generated occurrence(s).';
     const name = rule.rule_name || `#${rule.rule_id}`;
-    document.getElementById('delete-modal-message').textContent = tmpl
-        .replace('{0}', name)
-        .replace('{1}', rule.occurrence_count);
+    // i18n.t() inserts the rule name literally ($&, {1} ... included) (scan2-C4).
+    document.getElementById('delete-modal-message').textContent = i18n.t(
+        'recurring_rule.delete_confirm_message',
+        { 0: name, 1: rule.occurrence_count }
+    );
     document.getElementById('delete-rule-modal').classList.remove('hidden');
 }
 

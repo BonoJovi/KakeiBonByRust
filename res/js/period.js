@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { formatLocalDate } from './format-local-date.js';
 
 let cachedSettings = null;
 
@@ -30,6 +31,65 @@ export async function fetchMonthlyPeriodBounds(year, month) {
     };
 }
 
+/// (year, month) of the user's monthly period that contains `date`. A period
+/// is named by its start month, so with a custom start day or a holiday
+/// shift the calendar month can name a period that starts after `date`
+/// (start day 25, 09-10 -> the "September" period is 09-25..10-24) or ended
+/// before it (start day 1 shifted back to 11-30 -> on 11-30 the period is
+/// "December"). It can even be two months away: start day 31 with the next
+/// business day, 2026-01-31 and 02-28 are Saturdays, so "January" runs
+/// 02-02..03-01 and 03-01 belongs to it. So step one month at a time until
+/// the bounds contain `date` (periods are contiguous, so this converges);
+/// MAX_PERIOD_STEPS only guards against a backend that never answers with
+/// a matching period (latent-scan2 A3). Falls back to the calendar month
+/// when the backend cannot answer.
+const MAX_PERIOD_STEPS = 6;
+
+export async function findMonthlyPeriodContaining(date) {
+    const day = formatLocalDate(date);
+    const calendar = { year: date.getFullYear(), month: date.getMonth() + 1 };
+    let { year, month } = calendar;
+    try {
+        for (let step = 0; step < MAX_PERIOD_STEPS; step++) {
+            const b = await invoke('get_monthly_period_bounds', { year, month });
+            if (day < b.start) {
+                month -= 1;
+                if (month === 0) {
+                    month = 12;
+                    year -= 1;
+                }
+            } else if (day > b.end) {
+                month += 1;
+                if (month === 13) {
+                    month = 1;
+                    year += 1;
+                }
+            } else {
+                return { year, month };
+            }
+        }
+        console.warn('No monthly period contains', day, '- using the calendar month');
+    } catch (e) {
+        console.warn('Failed to load period bounds, using the calendar month:', e);
+    }
+    return calendar;
+}
+
+/// Last day (YYYY-MM-DD) of the user's monthly period for (year, month),
+/// following the custom start day and holiday shift (latent-audit L14). Falls
+/// back to the calendar month end when the backend cannot answer.
+export async function fetchMonthlyPeriodEndDate(year, month) {
+    try {
+        const b = await invoke('get_monthly_period_bounds', { year, month });
+        return b.end;
+    } catch (e) {
+        console.warn('Failed to load period bounds, using the calendar month end:', e);
+        // day 0 of the next month is the last day of this one (month is 1-based)
+        const lastDay = new Date(year, month, 0).getDate();
+        return `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    }
+}
+
 export function invalidatePeriodSettingsCache() {
     cachedSettings = null;
 }
@@ -57,6 +117,29 @@ export function yearlyPeriodBounds(year, startMonth, startDay) {
     const nextPeriodStart = new Date(year + 1, startMonth - 1, resolveDayOrEnd(year + 1, startMonth, startDay));
     const endDate = new Date(nextPeriodStart.getTime() - 24 * 60 * 60 * 1000);
     return { start: startDate, end: endDate };
+}
+
+/// Year of the user's yearly period that contains `date`. A yearly period is
+/// named by its start year, so with a start other than 01-01 the calendar
+/// year can name a period that starts after `date` (start 04-01, 2026-02-10
+/// -> the "2026" period is 2026-04-01..2027-03-31; the date is in "2025").
+/// Yearly periods have no holiday shift today, so the answer is the calendar
+/// year or the one before; the loop does not rely on that, so a future shift
+/// keeps working (latent-scan2 A3). MAX_PERIOD_STEPS only guards the loop.
+export function findYearlyPeriodContaining(date, startMonth, startDay) {
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    let year = date.getFullYear();
+    for (let step = 0; step < MAX_PERIOD_STEPS; step++) {
+        const { start, end } = yearlyPeriodBounds(year, startMonth, startDay);
+        if (day < start) {
+            year -= 1;
+        } else if (day > end) {
+            year += 1;
+        } else {
+            return year;
+        }
+    }
+    return date.getFullYear();
 }
 
 function fmtMonthDay(date, lang) {

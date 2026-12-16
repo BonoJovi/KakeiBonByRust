@@ -12,7 +12,7 @@ const SPEC: MasterCrudSpec = MasterCrudSpec {
     name_label: "Manufacturer name",
     check_duplicate_for_add_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_ADD,
     check_duplicate_for_update_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_UPDATE,
-    delete_logical_sql: sql_queries::MANUFACTURER_DELETE_LOGICAL,
+    delete_sql: sql_queries::MANUFACTURER_DELETE,
 };
 
 #[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
@@ -92,15 +92,32 @@ pub async fn add_manufacturer(
     .await?;
 
     let is_disabled = request.is_disabled.unwrap_or(0);
+    master_data::validate_is_disabled(is_disabled)?;
 
-    sqlx::query(sql_queries::MANUFACTURER_INSERT)
-        .bind(user_id)
-        .bind(&request.manufacturer_name)
+    // A disabled / logically deleted manufacturer with the same name still
+    // holds the UNIQUE slot, so reuse that row instead of inserting
+    // (latent-audit M6).
+    let revived = sqlx::query(sql_queries::MANUFACTURER_REVIVE_DISABLED_BY_NAME)
+        .bind(is_disabled)
         .bind(&request.memo)
         .bind(display_order)
-        .bind(is_disabled)
+        .bind(user_id)
+        .bind(&request.manufacturer_name)
         .execute(pool)
-        .await?;
+        .await?
+        .rows_affected();
+
+    if revived == 0 {
+        sqlx::query(sql_queries::MANUFACTURER_INSERT)
+            .bind(user_id)
+            .bind(&request.manufacturer_name)
+            .bind(&request.memo)
+            .bind(display_order)
+            .bind(is_disabled)
+            .execute(pool)
+            .await
+            .map_err(|e| master_data::map_insert_error(&SPEC, e))?;
+    }
 
     Ok("Manufacturer added successfully".to_string())
 }
@@ -116,6 +133,7 @@ pub async fn update_manufacturer(
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
+    master_data::validate_is_disabled(request.is_disabled)?;
 
     master_data::check_duplicate_for_update(
         &SPEC,
@@ -144,10 +162,11 @@ pub async fn update_manufacturer(
     Ok("Manufacturer updated successfully".to_string())
 }
 
-/// Delete a manufacturer (logical deletion). Rejected with
-/// `ApiError::in_use("Manufacturer")` when any product row (active or
-/// disabled) still points at it via `MANUFACTURER_ID`. See
-/// `sql_queries::MANUFACTURER_CHECK_IN_USE`.
+/// Delete a manufacturer. Rejected with `ApiError::in_use("Manufacturer")`
+/// when any product row (active or disabled) still points at it via
+/// `MANUFACTURER_ID` (see `sql_queries::MANUFACTURER_CHECK_IN_USE`);
+/// otherwise the row is removed. Hiding a manufacturer that is still in use
+/// is what `IS_DISABLED` is for (latent-audit M7).
 pub async fn delete_manufacturer(
     pool: &SqlitePool,
     user_id: i64,
@@ -281,9 +300,69 @@ mod tests {
         let result = delete_manufacturer(&pool, 2, manufacturer_id).await;
         assert!(result.is_ok());
 
-        // Verify manufacturer is disabled
-        let manufacturers = get_manufacturers(&pool, 2, false).await.unwrap();
+        // An unused manufacturer is removed, not just hidden (latent-audit M7).
+        let manufacturers = get_manufacturers(&pool, 2, true).await.unwrap();
         assert_eq!(manufacturers.len(), 0);
+    }
+
+    /// Latent-audit M7: a disabled manufacturer that nothing uses can still
+    /// be deleted, which removes the row.
+    #[tokio::test]
+    async fn test_delete_disabled_manufacturer_removes_row() {
+        let pool = setup_test_db().await;
+
+        add_manufacturer(&pool, 2, AddManufacturerRequest {
+            manufacturer_name: "ニッスイ".to_string(),
+            memo: None,
+            is_disabled: Some(1),
+        })
+        .await
+        .unwrap();
+        let manufacturer_id = get_manufacturers(&pool, 2, true).await.unwrap()[0].manufacturer_id;
+
+        delete_manufacturer(&pool, 2, manufacturer_id).await.unwrap();
+
+        assert!(get_manufacturers(&pool, 2, true).await.unwrap().is_empty());
+    }
+
+    /// Latent-audit M7: a manufacturer still used by a product cannot be
+    /// deleted, but it can be disabled; the product keeps showing its name.
+    #[tokio::test]
+    async fn test_disable_manufacturer_allowed_while_referenced() {
+        let pool = setup_test_db().await;
+
+        add_manufacturer(&pool, 2, AddManufacturerRequest {
+            manufacturer_name: "ニッスイ".to_string(),
+            memo: None,
+            is_disabled: None,
+        })
+        .await
+        .unwrap();
+        let manufacturer_id = get_manufacturers(&pool, 2, false).await.unwrap()[0].manufacturer_id;
+        sqlx::query(sql_queries::TEST_INSERT_PRODUCT_WITH_MANUFACTURER)
+            .bind(2_i64)
+            .bind("サバ缶")
+            .bind(manufacturer_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        update_manufacturer(&pool, 2, manufacturer_id, UpdateManufacturerRequest {
+            manufacturer_name: "ニッスイ".to_string(),
+            memo: None,
+            display_order: 1,
+            is_disabled: 1,
+        })
+        .await
+        .unwrap();
+
+        assert!(get_manufacturers(&pool, 2, false).await.unwrap().is_empty());
+        let all = get_manufacturers(&pool, 2, true).await.unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].is_disabled, 1);
+
+        let products = crate::services::product::get_products(&pool, 2, false).await.unwrap();
+        assert_eq!(products[0].manufacturer_name.as_deref(), Some("ニッスイ"));
     }
 
     #[tokio::test]
@@ -596,3 +675,7 @@ mod tests {
             "error should reference the limit: {}", err.message);
     }
 }
+
+#[cfg(test)]
+#[path = "latent_audit/manufacturer.rs"]
+mod latent_audit;
