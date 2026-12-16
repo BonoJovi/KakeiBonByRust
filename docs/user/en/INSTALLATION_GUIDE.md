@@ -33,9 +33,23 @@
 
 ## Linux Installation
 
-### Method 1: Using Pre-built Binary (Recommended)
+### Method 1: Using a Pre-built Package (Recommended)
 
-**Note**: Currently, we do not distribute pre-built binaries. Please use Method 2 (build from source).
+Download one of these files from the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest):
+
+- **Debian / Ubuntu**: `KakeiBon_x.y.z_amd64.deb`
+  ```bash
+  sudo apt install ./KakeiBon_x.y.z_amd64.deb
+  ```
+- **Fedora / RHEL**: `KakeiBon-x.y.z-1.x86_64.rpm`
+  ```bash
+  sudo dnf install ./KakeiBon-x.y.z-1.x86_64.rpm
+  ```
+- **Other distributions**: `KakeiBon_x.y.z_amd64.AppImage`
+  ```bash
+  chmod +x KakeiBon_x.y.z_amd64.AppImage
+  ./KakeiBon_x.y.z_amd64.AppImage
+  ```
 
 ### Method 2: Build from Source
 
@@ -100,8 +114,8 @@ source $HOME/.cargo/env
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# Checkout stable version
-git checkout v1.0.1
+# Check out the latest release (the default branch is dev)
+git checkout main
 
 # Build
 cargo tauri build
@@ -147,8 +161,8 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# Checkout stable version
-git checkout v1.0.1
+# Check out the latest release (the default branch is dev)
+git checkout main
 
 # Build
 cargo tauri build
@@ -157,15 +171,19 @@ cargo tauri build
 # .\target\release\
 ```
 
-**Note**: Windows build instructions are based on Tauri documentation and have not been verified in actual environment. If you encounter issues, please report via [GitHub Issues](https://github.com/BonoJovi/KakeiBonByRust/issues).
+If you encounter issues, please report them via [GitHub Issues](https://github.com/BonoJovi/KakeiBonByRust/issues).
 
 ---
 
 ## macOS Installation
 
-### Method 1: Using DMG (Coming Soon)
+### Method 1: Using the DMG (Recommended)
 
-Pre-built macOS DMG will be available in future releases.
+1. Download the DMG from the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest): `KakeiBon_x.y.z_aarch64.dmg` for Apple Silicon (M1 and later), `KakeiBon_x.y.z_x64.dmg` for Intel Macs.
+2. Open the DMG and drag **KakeiBon** to the **Applications** folder.
+3. Open KakeiBon. The app is not signed by Apple, so macOS says it cannot be opened. Open **System Settings** → **Privacy & Security**, click **"Open Anyway"** next to the message about KakeiBon, and confirm.
+
+The warning appears because the app is not signed; it does not mean that a problem was found in the app.
 
 ### Method 2: Build from Source
 
@@ -189,8 +207,8 @@ Pre-built macOS DMG will be available in future releases.
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# Checkout stable version
-git checkout v1.0.1
+# Check out the latest release (the default branch is dev)
+git checkout main
 
 # Build
 cargo tauri build
@@ -247,7 +265,7 @@ After login, you can:
 - Add accounts (bank accounts, cash, credit cards)
 - Start recording transactions
 
-For detailed usage, see [Quick Start Guide](QUICK_START_GUIDE.md) (coming soon).
+For detailed usage, see [Quick Start Guide](QUICK_START_GUIDE.md).
 
 ---
 
@@ -302,4 +320,4 @@ If you encounter issues not covered in this guide, please:
 
 ---
 
-**Next**: [Quick Start Guide](QUICK_START_GUIDE.md) (coming soon)
+**Next**: [Quick Start Guide](QUICK_START_GUIDE.md)
