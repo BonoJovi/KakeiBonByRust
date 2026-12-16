@@ -216,6 +216,16 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 ## [Package] インストール
 
+### Windows: リリース版のインストール
+
+1. [Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)から `KakeiBon_x.y.z_x64-setup.exe`（または `KakeiBon_x.y.z_x64_en-US.msi`）をダウンロードします。ダウンロードは必ずこのページから行ってください。
+2. ダウンロードしたファイルを実行します。
+3. 「WindowsによってPCが保護されました」（SmartScreen）と表示されたら、「詳細情報」をクリックし、続けて「実行」をクリックします。
+
+インストーラにコード署名がないため、Windows がこの警告を出します。ファイルに問題が見つかったという意味ではありません。
+
+ソースからビルドする場合は、以下を参照してください。
+
 ### 前提条件
 - Rust 1.70+ ([rustup](https://rustup.rs/)でインストール)
 - Node.js 20+ (Tauri CLI・フロントエンドテスト用)

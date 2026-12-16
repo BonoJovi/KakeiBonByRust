@@ -216,6 +216,16 @@ Switch between Japanese and English seamlessly
 
 ## [Package] Installation
 
+### Windows: Installing a Release
+
+1. Download `KakeiBon_x.y.z_x64-setup.exe` (or `KakeiBon_x.y.z_x64_en-US.msi`) from the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest). Download it only from this page.
+2. Run the downloaded file.
+3. If Windows shows **"Windows protected your PC"** (SmartScreen), click **"More info"**, then **"Run anyway"**.
+
+The installer is not code-signed, so Windows shows this warning for it. The warning does not mean that a problem was found in the file.
+
+To build from source instead, see below.
+
 ### Prerequisites
 - Rust 1.70+ (Install via [rustup](https://rustup.rs/))
 - Node.js 20+ (for Tauri CLI and the frontend tests)

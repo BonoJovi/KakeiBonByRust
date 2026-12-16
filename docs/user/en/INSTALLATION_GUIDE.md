@@ -1,7 +1,7 @@
 # Installation Guide
 
 **Version**: 1.0.1  
-**Last Updated**: 2025-12-03 14:40 JST
+**Last Updated**: 2026-12-16 JST
 
 ---
 
@@ -124,9 +124,13 @@ sudo dpkg -i target/release/bundle/deb/kakeibon_1.0.1_amd64.deb
 
 ## Windows Installation
 
-### Method 1: Using Installer (Coming Soon)
+### Method 1: Using the Installer (Recommended)
 
-Pre-built Windows installer will be available in future releases.
+1. Download `KakeiBon_x.y.z_x64-setup.exe` (or `KakeiBon_x.y.z_x64_en-US.msi`) from the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest). Download it only from this page.
+2. Run the downloaded file.
+3. If Windows shows **"Windows protected your PC"** (SmartScreen), click **"More info"**, then **"Run anyway"**.
+
+The installer is not code-signed, so Windows shows this warning for it. The warning does not mean that a problem was found in the file.
 
 ### Method 2: Build from Source
 
