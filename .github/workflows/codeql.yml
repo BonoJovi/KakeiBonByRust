@@ -103,3 +103,30 @@ jobs:
       uses: github/codeql-action/analyze@v4
       with:
         category: "/language:${{matrix.language}}"
+        upload: ${{ matrix.language == 'rust' && 'never' || 'always' }}
+        output: sarif-results
+
+    # Rust unit tests live in test-only files (#[cfg(test)] modules loaded via
+    # #[path]): src/**/unit_tests/*.rs and src/**/latent_audit/*.rs. Their
+    # dummy passwords and assert messages are never shipped, so drop results in
+    # those paths instead of dismissing the same false positives every time
+    # the test code shifts. All other Rust results are uploaded unchanged.
+    - name: Drop results in Rust test-only files
+      if: matrix.language == 'rust'
+      shell: bash
+      run: |
+        for f in sarif-results/*.sarif; do
+          jq '.runs[].results |= map(select(
+                [.locations[]?.physicalLocation.artifactLocation.uri // ""]
+                | any(test("(^|/)src/(.+/)?(unit_tests|latent_audit)/")) | not
+              ))' "$f" > "$f.tmp"
+          echo "$f: $(jq '[.runs[].results[]] | length' "$f") -> $(jq '[.runs[].results[]] | length' "$f.tmp") results"
+          mv "$f.tmp" "$f"
+        done
+
+    - name: Upload filtered Rust results
+      if: matrix.language == 'rust'
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: sarif-results
+        category: "/language:${{matrix.language}}"

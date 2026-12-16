@@ -1,8 +1,7 @@
 //! Latent-audit 2026-09 regression tests for `services::recurring`.
 //!
-//! TDD red phase: every test asserts the CORRECT behaviour and is expected to
-//! FAIL against the current code. All are `#[ignore]`d so the normal suite
-//! stays green; run them with `cargo test --lib latent_ -- --ignored`.
+//! Each test pins a bug found in the 2026-09 latent-bug audit. The bugs are
+//! fixed, and the tests run in the normal `cargo test` suite.
 //!
 //! Schema note: the shared `test_helpers::database::setup_test_db` schema
 //! lacks `TRANSACTIONS_HEADER.IS_SCHEDULED` and the migrated DETAIL columns,
@@ -55,7 +54,7 @@ async fn setup_recurring_db() -> SqlitePool {
             TAX_INCLUDED_TYPE INTEGER DEFAULT 1 NOT NULL,
             MEMO_ID INTEGER,
             IS_DISABLED INTEGER DEFAULT 0,
-            ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
+            ENTRY_DT DATETIME NOT NULL DEFAULT (datetime('now')),
             UPDATE_DT DATETIME
         )",
         "CREATE TABLE RECURRING_RULE_DETAILS (
@@ -351,6 +350,39 @@ async fn latent_m16_transfer_same_account_rejected() {
         "TRANSFER with from_account == to_account must be rejected, got {:?}",
         result.ok()
     );
+}
+
+/// A rule whose category needs an account (EXPENSE: FROM, INCOME: TO,
+/// TRANSFER: both) is refused when that side is the NONE account, as
+/// `save_transaction_header` refuses it; otherwise every generated
+/// occurrence would count as an expense or income on no account.
+#[tokio::test]
+async fn recurring_rule_rejects_missing_account_when_category_needs_it() {
+    let pool = setup_recurring_db().await;
+    let service = RecurringService::new(pool.clone());
+    assert_baseline_ok(&service).await;
+
+    for (category1, from, to) in [
+        ("EXPENSE", "NONE", "BANK"),
+        ("INCOME", "BANK", "NONE"),
+        ("TRANSFER", "NONE", "BANK"),
+        ("TRANSFER", "BANK", "NONE"),
+    ] {
+        let mut request = valid_request();
+        request.category1_code = category1.to_string();
+        request.detail.category1_code = category1.to_string();
+        request.from_account_code = from.to_string();
+        request.to_account_code = to.to_string();
+
+        let result = service.create_rule_with_instances(USER_ID, request).await;
+        let code = result.err().map(|e| ApiError::from(e).code);
+        assert_eq!(
+            code.as_deref(),
+            Some("account_required"),
+            "{} with FROM={} TO={} must be refused with account_required",
+            category1, from, to
+        );
+    }
 }
 
 /// M16: recurring creation accepts any TAX_ROUNDING_TYPE value.
@@ -786,8 +818,8 @@ fn latent_l10_generation_terminates_at_the_end_of_the_date_range() {
 
 // ===========================================================================
 // Latent-bug scan 2 (2026-09-29): R1, R2, R6, R7
-// (R3 lives in src/latent_audit/db.rs; R4, R5, R8 are Jest tests under
-// res/tests/latent-audit/scan2-r*.test.js)
+// (R3 lives in src/latent_audit/db.rs; R4, R5, R8 are Jest tests in
+// tests/frontend/pages/recurring-rule-*.test.js)
 // ===========================================================================
 
 async fn occurrence_dates(pool: &SqlitePool, rule_id: i64) -> Vec<String> {

@@ -10,7 +10,7 @@
         <script type="importmap">
         {
             "imports": {
-                "@tauri-apps/api/core": "https://esm.sh/@tauri-apps/api@2/core"
+                "@tauri-apps/api/core": "./vendor/tauri-api-core.js"
             }
         }
         </script>
@@ -21,6 +21,9 @@
         <div id="main-content">
             <div class="shop-management-container">
                 <h1 data-i18n="shop_mgmt.title">Shop Management</h1>
+
+                <!-- Shown only on the side trip from the transaction window ("Manage shops"). -->
+                <button id="back-to-transaction-btn" class="btn-secondary btn-nav back-to-transaction-btn" style="display: none;" data-i18n="shop_mgmt.back_to_transaction">← Back to transaction entry</button>
                 
                 <!-- Shop List Section -->
                 <div class="section">

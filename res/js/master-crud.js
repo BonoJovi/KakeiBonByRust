@@ -45,6 +45,9 @@ export const API_ERROR_CODES = Object.freeze({
     // Fable-5 #20 — TRANSFER save/update rejected because FROM and
     // TO are the same account.
     TRANSFER_SAME_ACCOUNT: 'transfer_same_account',
+    // A transaction or recurring rule left the account its category needs
+    // as the NONE account.
+    ACCOUNT_REQUIRED: 'account_required',
     // Latent-audit M15 / M18 — recurring rule period outside the years
     // with seeded holiday data.
     RECURRING_PERIOD_OUT_OF_RANGE: 'recurring_period_out_of_range',
@@ -56,6 +59,15 @@ export const API_ERROR_CODES = Object.freeze({
     CATEGORY1_HAS_DETAILS: 'category1_has_details',
     // scan2-C5 — user delete rejected because it is the only general user.
     LAST_GENERAL_USER: 'last_general_user',
+    // Latent-audit L23 — the administrator's password reset was refused
+    // because the user has encrypted data.
+    PASSWORD_RESET_ENCRYPTED_DATA: 'password_reset_encrypted_data',
+    // Transaction cancellation (a whole expense + its refund): the
+    // transaction cannot be cancelled, the refund date is before the
+    // expense, or an edit would change a cancelled pair.
+    CANCELLATION_NOT_ALLOWED: 'cancellation_not_allowed',
+    CANCELLATION_DATE_BEFORE_EXPENSE: 'cancellation_date_before_expense',
+    CANCELLATION_LOCKED: 'cancellation_locked',
 });
 
 /**

@@ -3,7 +3,7 @@ use argon2::{
         rand_core::{OsRng, RngCore},
         PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
     },
-    Argon2,
+    Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
 
 /// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
@@ -12,6 +12,14 @@ use argon2::{
 /// `user_id` width the pre-fix code used), while still small enough to
 /// go into the row without ceremony.
 pub const ENCRYPTION_SALT_LEN: usize = 16;
+
+/// Argon2 associated data for the field-encryption key (Devin security
+/// review, round 3). It keeps the key apart from the password hash in
+/// `USERS.PAW`: both use the same Argon2id parameters, and without this
+/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
+/// could use the stored hash bytes as the key. Changing it changes every
+/// key, so bump the version only together with a re-encryption step.
+const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
 
 #[derive(Debug)]
 pub enum SecurityError {
@@ -111,8 +119,8 @@ pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], Se
     }
     
     let mut output_key = [0u8; 32];
-    let argon2 = Argon2::default();
-    
+    let argon2 = encryption_key_hasher()?;
+
     argon2
         .hash_password_into(password.as_bytes(), salt, &mut output_key)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
@@ -120,151 +128,19 @@ pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], Se
     Ok(output_key)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_hash_password() {
-        let password = "testPassword123";
-        let hash = hash_password(password).expect("Failed to hash password");
-        
-        assert!(!hash.is_empty());
-        assert!(hash.starts_with("$argon2"));
-    }
-
-    #[test]
-    fn test_verify_password_success() {
-        let password = "testPassword123";
-        let hash = hash_password(password).expect("Failed to hash password");
-        
-        let result = verify_password(password, &hash).expect("Failed to verify password");
-        assert!(result);
-    }
-
-    #[test]
-    fn test_verify_password_failure() {
-        let password = "testPassword123";
-        let wrong_password = "wrongPassword";
-        let hash = hash_password(password).expect("Failed to hash password");
-        
-        let result = verify_password(wrong_password, &hash).expect("Failed to verify password");
-        assert!(!result);
-    }
-
-    #[test]
-    fn test_verify_password_reports_non_argon2_hash_as_error() {
-        // A well-formed PHC string from another algorithm parses, but argon2
-        // cannot verify it. That must surface as an error rather than as a
-        // plain "wrong password" answer.
-        // Built at runtime so the secret scanner does not treat it as a
-        // hard-coded credential.
-        let password: String = ('a'..='m').collect();
-        let argon2_hash = hash_password(&password).expect("Failed to hash password");
-        let foreign_hash = argon2_hash.replacen("$argon2id$", "$pbkdf2-sha256$", 1);
-        assert_ne!(argon2_hash, foreign_hash);
-
-        let result = verify_password(&password, &foreign_hash);
-        assert!(matches!(result, Err(SecurityError::VerifyError(_))), "got {:?}", result);
-    }
-
-    #[test]
-    fn test_hash_uniqueness() {
-        let password = "testPassword123";
-        let hash1 = hash_password(password).expect("Failed to hash password");
-        let hash2 = hash_password(password).expect("Failed to hash password");
-        
-        // Different salts should produce different hashes
-        assert_ne!(hash1, hash2);
-        
-        // But both should verify correctly
-        assert!(verify_password(password, &hash1).unwrap());
-        assert!(verify_password(password, &hash2).unwrap());
-    }
-
-    #[test]
-    fn test_derive_encryption_key() {
-        let password = "testPassword123";
-        let salt = b"testsalt12345678";
-        
-        let key = derive_encryption_key(password, salt).expect("Failed to derive key");
-        
-        assert_eq!(key.len(), 32);
-    }
-
-    #[test]
-    fn test_derive_encryption_key_deterministic() {
-        let password = "testPassword123";
-        let salt = b"testsalt12345678";
-        
-        let key1 = derive_encryption_key(password, salt).expect("Failed to derive key");
-        let key2 = derive_encryption_key(password, salt).expect("Failed to derive key");
-        
-        // Same password and salt should produce same key
-        assert_eq!(key1, key2);
-    }
-
-    #[test]
-    fn test_derive_encryption_key_different_passwords() {
-        let salt = b"testsalt12345678";
-        
-        let key1 = derive_encryption_key("password1", salt).expect("Failed to derive key");
-        let key2 = derive_encryption_key("password2", salt).expect("Failed to derive key");
-        
-        // Different passwords should produce different keys
-        assert_ne!(key1, key2);
-    }
-
-    #[test]
-    fn test_derive_encryption_key_different_salts() {
-        let password = "testPassword123";
-        
-        let key1 = derive_encryption_key(password, b"salt1_1234567890")
-            .expect("Failed to derive key");
-        let key2 = derive_encryption_key(password, b"salt2_1234567890")
-            .expect("Failed to derive key");
-        
-        // Different salts should produce different keys
-        assert_ne!(key1, key2);
-    }
-
-    #[test]
-    fn test_derive_encryption_key_short_salt() {
-        let password = "testPassword123";
-        let short_salt = b"short";
-        
-        let result = derive_encryption_key(password, short_salt);
-        
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_empty_password_hash() {
-        let hash = hash_password("").expect("Failed to hash empty password");
-        assert!(!hash.is_empty());
-    }
-
-    #[test]
-    fn test_long_password() {
-        let long_password = "a".repeat(1000);
-        let hash = hash_password(&long_password).expect("Failed to hash long password");
-        
-        assert!(verify_password(&long_password, &hash).unwrap());
-    }
-
-    #[test]
-    fn test_unicode_password() {
-        let password = "パスワード123";
-        let hash = hash_password(password).expect("Failed to hash unicode password");
-        
-        assert!(verify_password(password, &hash).unwrap());
-    }
-
-    #[test]
-    fn test_special_characters_password() {
-        let password = "P@ssw0rd!#$%^&*()";
-        let hash = hash_password(password).expect("Failed to hash password with special chars");
-        
-        assert!(verify_password(password, &hash).unwrap());
-    }
+/// Argon2id with the default cost parameters, plus the
+/// [`ENCRYPTION_KEY_CONTEXT`] tag that password hashing does not use.
+fn encryption_key_hasher() -> Result<Argon2<'static>, SecurityError> {
+    let data = AssociatedData::new(ENCRYPTION_KEY_CONTEXT)
+        .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
+    let mut builder = ParamsBuilder::new();
+    builder.data(data);
+    let params = builder
+        .build()
+        .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
+
+#[cfg(test)]
+#[path = "unit_tests/security.rs"]
+mod tests;

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupFocusTrap } from './modal-utils.js';
 
 /**
  * Reconcile a transaction header's cached TOTAL_AMOUNT with what its current
@@ -135,5 +136,8 @@ function ensureRecalcModal() {
         </div>
     `;
     document.body.appendChild(modal);
+    // Keep Tab inside the prompt while it waits for an answer; the buttons
+    // behind it must not be reachable (it does not use the Modal class).
+    setupFocusTrap(modal);
     return modal;
 }

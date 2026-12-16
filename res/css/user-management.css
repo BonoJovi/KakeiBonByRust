@@ -153,6 +153,11 @@ body {
     min-width: 8em;
 }
 
+/* A long username with no spaces wraps instead of widening the column */
+#user-table td:nth-child(2) {
+    overflow-wrap: anywhere;
+}
+
 #user-table th:nth-child(3),
 #user-table td:nth-child(3) {
     width: 10%;
@@ -470,4 +475,11 @@ body {
 .radio-option input[type="radio"] {
     margin: 0;
     cursor: pointer;
+}
+
+/* Note above the password fields when the administrator edits another user (latent-audit L23). */
+.form-hint {
+    margin: 0 0 12px;
+    font-size: 0.9em;
+    color: #555;
 }

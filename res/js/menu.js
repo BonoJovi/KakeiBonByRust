@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupCustomValidationMessages } from './custom-validity.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu } from './language-menu.js';
@@ -763,24 +764,6 @@ async function handleQuit() {
         console.error('Quit failed:', error);
         showToast(i18n.t('error.quit_failed') + ': ' + error, { variant: 'error' });
     }
-}
-
-function setupCustomValidationMessages() {
-    // Set custom validation messages for required fields
-    const requiredInputs = document.querySelectorAll('input[required], select[required], textarea[required]');
-    
-    requiredInputs.forEach(input => {
-        input.addEventListener('invalid', function(e) {
-            if (this.validity.valueMissing) {
-                this.setCustomValidity(i18n.t('validation.required'));
-            }
-        });
-        
-        // Clear custom validity on input
-        input.addEventListener('input', function() {
-            this.setCustomValidity('');
-        });
-    });
 }
 
 /**

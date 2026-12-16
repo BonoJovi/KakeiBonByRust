@@ -93,6 +93,25 @@ fn require_admin_session(state: &tauri::State<'_, AppState>) -> Result<(), Strin
     }
 }
 
+/// Whether a user may be renamed without the current password: only by
+/// an administrator renaming someone else, who cannot know that user's
+/// password. Users renaming themselves (the administrator included) must
+/// use the `*_with_reencryption` command, which checks the current
+/// password against the stored hash before renaming.
+fn check_rename_without_password(
+    session_user_id: i64,
+    session_is_admin: bool,
+    target_user_id: i64,
+) -> Result<(), String> {
+    if target_user_id == session_user_id {
+        return Err("Your current password is required to change your own account.".to_string());
+    }
+    if !session_is_admin {
+        return Err("Administrator privileges are required for this operation.".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn login_user(
     username: String,
@@ -376,19 +395,50 @@ async fn update_general_user_info(
     // `USERS.PAW` update commit as one atomic step
     // (Fable-5 review #1, #5).
     //
-    // Fable-5 review #19 — the target `user_id` now comes from the
-    // frontend rather than being derived from the session, so an
-    // administrator can rename other users from the user-management
-    // screen. Anyone editing themselves is allowed; editing anyone
-    // else requires an admin session.
-    let session_user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if user_id != session_user_id {
-        require_admin_session(&state).map_err(api_error::ApiError::validation)?;
-    }
+    // Fable-5 review #19 — the target `user_id` comes from the frontend
+    // so an administrator can rename other users from the
+    // user-management screen. Renaming oneself needs the current
+    // password, so it goes through `update_general_user_with_reencryption`
+    // instead.
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
 
     let user_mgmt = state.user_mgmt.lock().await;
     user_mgmt.update_general_user(
         user_id,
+        username.as_deref(),
+    ).await?;
+    Ok(())
+}
+
+/// An administrator sets a new password for a general user who forgot
+/// theirs (latent-audit L23). The target's current password is not needed,
+/// so this is limited to an administrator acting on someone else, exactly
+/// like the rename-only path; changing one's own password still needs the
+/// current one. `username` renames the user in the same transaction.
+#[tauri::command]
+async fn reset_general_user_password(
+    user_id: i64,
+    username: Option<String>,
+    new_password: String,
+    state: tauri::State<'_, AppState>
+) -> Result<(), api_error::ApiError> {
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
+    validate_password(&new_password).map_err(api_error::ApiError::validation)?;
+
+    let user_mgmt = state.user_mgmt.lock().await;
+    user_mgmt.reset_general_user_password(
+        user_id,
+        &new_password,
         username.as_deref(),
     ).await?;
     Ok(())
@@ -424,10 +474,12 @@ async fn update_admin_user_info(
 ) -> Result<(), api_error::ApiError> {
     // Rename-only path. See `update_general_user_info` for the
     // password-routing and Fable-5 #19 authorization contract.
-    let session_user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if user_id != session_user_id {
-        require_admin_session(&state).map_err(api_error::ApiError::validation)?;
-    }
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
 
     let user_mgmt = state.user_mgmt.lock().await;
     user_mgmt.update_admin_user(
@@ -947,6 +999,15 @@ fn deactivate_fcitx_ime() -> Result<(), String> {
     Ok(())
 }
 
+// A window the user maximized or made fullscreen is left alone: the fit runs
+// on every page load, and breaking out of a state the user chose on each
+// screen change was the bug (the window kept dropping back to its default
+// size). The fit is only for a normal window.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+fn keep_user_window_state(maximized: bool, fullscreen: bool) -> bool {
+    maximized || fullscreen
+}
+
 // Resize the window to (width, height) and center it on the monitor it
 // currently lives on. Implemented as a single synchronous command on purpose:
 // the previous split-into-two-commands version raced the X11/XCB sequence
@@ -976,20 +1037,9 @@ fn fit_window_to_monitor(width: f64, height: f64, window: tauri::Window) -> Resu
         maximized, fullscreen, minimized, decorated, resizable
     );
 
-    if fullscreen {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-        eprintln!("[fit_window_to_monitor] exited fullscreen");
-        std::thread::sleep(std::time::Duration::from_millis(80));
-    }
-
-    if maximized {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
-        eprintln!("[fit_window_to_monitor] unmaximized");
-        std::thread::sleep(std::time::Duration::from_millis(80));
+    if keep_user_window_state(maximized, fullscreen) {
+        eprintln!("[fit_window_to_monitor] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -1086,15 +1136,12 @@ fn fit_window_to_monitor_windows(width: f64, height: f64, window: tauri::Window)
 
     eprintln!("[fit_window_to_monitor_windows] enter: requested={}x{}", width, height);
 
-    if window.is_fullscreen().unwrap_or(false) {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-    }
-    if window.is_maximized().unwrap_or(false) {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
+    if keep_user_window_state(
+        window.is_maximized().unwrap_or(false),
+        window.is_fullscreen().unwrap_or(false),
+    ) {
+        eprintln!("[fit_window_to_monitor_windows] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -1376,6 +1423,21 @@ async fn delete_transaction(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let transaction = state.transaction.lock().await;
     Ok(transaction.delete_transaction(user_id, transaction_id).await?)
+}
+
+/// Cancel an actual expense as a whole: the app creates the refund (an income
+/// of the same total, into the account the expense was paid from, dated
+/// `refund_date` "YYYY-MM-DD HH:MM:SS") and pairs the two, so both drop out
+/// of every aggregation. Returns the refund's transaction id.
+#[tauri::command]
+async fn cancel_transaction(
+    transaction_id: i64,
+    refund_date: String,
+    state: tauri::State<'_, AppState>
+) -> Result<i64, api_error::ApiError> {
+    let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let transaction = state.transaction.lock().await;
+    Ok(transaction.cancel_transaction(user_id, transaction_id, &refund_date).await?)
 }
 
 // ============================================================================
@@ -1676,14 +1738,24 @@ async fn delete_product(
     services::product::delete_product(db.pool(), user_id, product_id).await
 }
 
+/// Product suggestions for the detail item-name field. The categories of the
+/// detail being entered are optional and only affect the ranking.
 #[tauri::command]
 async fn search_products_by_name(
     query: String,
+    category1_code: Option<String>,
+    category2_code: Option<String>,
+    category3_code: Option<String>,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::product::Product>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let db = &state.db;
-    services::product::search_products_by_name(db.pool(), user_id, &query).await
+    let category = services::product::SuggestCategory {
+        category1_code,
+        category2_code,
+        category3_code,
+    };
+    services::product::suggest_products(db.pool(), user_id, &query, &category).await
 }
 
 // ============================================================================
@@ -1732,7 +1804,9 @@ async fn get_transaction_header(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let (header, memo_text) = transaction.get_transaction_header_with_memo(user_id, transaction_id).await?;
-    
+    // Whether it is in a cancelled pair, for the edit window's note and lock.
+    let info = transaction.get_transaction_header_with_info(user_id, transaction_id).await?;
+
     Ok(serde_json::json!({
         "transaction_id": header.transaction_id,
         "user_id": header.user_id,
@@ -1749,7 +1823,9 @@ async fn get_transaction_header(
         "is_scheduled": header.is_scheduled,
         "entry_dt": header.entry_dt,
         "update_dt": header.update_dt,
-        "memo": memo_text
+        "memo": memo_text,
+        "cancel_role": info.cancel_role,
+        "cancel_partner_date": info.cancel_partner_date
     }))
 }
 
@@ -2371,6 +2447,7 @@ pub fn run() {
             create_general_user,
             update_general_user_info,
             update_general_user_with_reencryption,
+            reset_general_user_password,
             update_admin_user_info,
             update_admin_user_with_reencryption,
             delete_general_user_info,
@@ -2412,6 +2489,7 @@ pub fn run() {
             disable_category3,
             get_transactions,
             delete_transaction,
+            cancel_transaction,
             get_account_templates,
             get_accounts,
             get_account_balances_as_of,
@@ -2547,6 +2625,31 @@ pub fn run() {
 }
 
 #[cfg(test)]
+mod rename_without_password_tests {
+    use super::*;
+
+    #[test]
+    fn should_refuse_when_a_user_renames_themselves_without_a_password() {
+        assert!(check_rename_without_password(2, false, 2).is_err());
+    }
+
+    #[test]
+    fn should_refuse_when_an_administrator_renames_themselves_without_a_password() {
+        assert!(check_rename_without_password(1, true, 1).is_err());
+    }
+
+    #[test]
+    fn should_allow_when_an_administrator_renames_another_user() {
+        assert!(check_rename_without_password(1, true, 2).is_ok());
+    }
+
+    #[test]
+    fn should_refuse_when_a_general_user_renames_another_user() {
+        assert!(check_rename_without_password(2, false, 3).is_err());
+    }
+}
+
+#[cfg(test)]
 mod settings_validation_tests {
     use super::*;
 
@@ -2635,5 +2738,132 @@ mod settings_validation_tests {
                 result.err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod csp_tests {
+    // latent-audit L32: the CSP allowed every inline script ('unsafe-inline')
+    // only because of the importmap in each page. Tauri adds a sha256 hash of
+    // each inline <script> (importmap included) to script-src when it embeds
+    // the pages, so the importmap runs without it.
+
+    fn script_src() -> String {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("tauri.conf.json should be valid JSON");
+        let csp = conf["app"]["security"]["csp"]
+            .as_str()
+            .expect("app.security.csp should be a string");
+        csp.split(';')
+            .map(str::trim)
+            .find(|d| d.starts_with("script-src "))
+            .expect("the CSP should have a script-src directive")
+            .to_string()
+    }
+
+    #[test]
+    fn should_not_allow_every_inline_script_when_the_csp_is_read() {
+        let directive = script_src();
+        assert!(
+            !directive.contains("'unsafe-inline'"),
+            "script-src must not contain 'unsafe-inline': {directive}"
+        );
+        assert!(directive.contains("'self'"), "script-src must keep 'self': {directive}");
+    }
+
+    // Tauri hashes <script> elements only. An inline event handler attribute
+    // (onclick="...") would be blocked once 'unsafe-inline' is gone.
+    #[test]
+    fn should_have_no_inline_event_handler_when_the_pages_are_read() {
+        let res = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res");
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(&res).expect("res/ should be readable") {
+            let path = entry.expect("res/ entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("html") {
+                continue;
+            }
+            let html = std::fs::read_to_string(&path).expect("page should be readable");
+            found.extend(
+                inline_event_handlers(&html)
+                    .into_iter()
+                    .map(|h| format!("{}: {}", path.display(), h)),
+            );
+        }
+        assert!(found.is_empty(), "inline event handlers: {found:?}");
+    }
+
+    /// `on<name>=` attributes in `html`. An attribute may follow any ASCII
+    /// whitespace (space, tab, newline), not only a space.
+    fn inline_event_handlers(html: &str) -> Vec<String> {
+        let lower = html.to_ascii_lowercase();
+        let bytes = lower.as_bytes();
+        let mut found = Vec::new();
+        for (pos, _) in lower.match_indices("on") {
+            if pos == 0 || !bytes[pos - 1].is_ascii_whitespace() {
+                continue;
+            }
+            let rest = &lower[pos + 2..];
+            let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
+            if name_len > 0 && rest[name_len..].trim_start().starts_with('=') {
+                found.push(lower[pos..pos + 2 + name_len].to_string());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn should_find_an_inline_event_handler_when_any_whitespace_comes_before_it() {
+        assert_eq!(inline_event_handlers(r#"<button onclick="save()">"#), ["onclick"]);
+        assert_eq!(inline_event_handlers("<button\nonclick=\"save()\">"), ["onclick"]);
+        assert_eq!(inline_event_handlers("<body\tONLOAD = \"init()\">"), ["onload"]);
+        assert!(inline_event_handlers(r#"<p class="icon">Phone on desk</p>"#).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod window_state_tests {
+    use super::keep_user_window_state;
+
+    // The window fit runs on every page load. It used to unmaximize the
+    // window first, so a maximized window dropped back to its default size
+    // on every screen change.
+    #[test]
+    fn should_leave_the_window_alone_when_it_is_maximized_or_fullscreen() {
+        assert!(keep_user_window_state(true, false));
+        assert!(keep_user_window_state(false, true));
+        assert!(keep_user_window_state(true, true));
+    }
+
+    #[test]
+    fn should_fit_the_window_when_it_is_neither_maximized_nor_fullscreen() {
+        assert!(!keep_user_window_state(false, false));
+    }
+}
+
+#[cfg(test)]
+mod capability_tests {
+    // Devin security review #1: `core:default` let the webview call the
+    // core window / tray / image / menu / path / event APIs, which the app
+    // does not use. Injected script could, for example, write a tray icon
+    // PNG into any folder. The pages only call the app's own commands,
+    // which need no capability, so the main window gets no permissions.
+
+    fn capability() -> serde_json::Value {
+        serde_json::from_str(include_str!("../capabilities/default.json"))
+            .expect("capabilities/default.json should be valid JSON")
+    }
+
+    #[test]
+    fn should_grant_no_core_permission_when_the_main_window_capability_is_read() {
+        let cap = capability();
+        let permissions = cap["permissions"]
+            .as_array()
+            .expect("permissions should be an array");
+        assert!(
+            permissions.is_empty(),
+            "the main window needs no permissions; found {:?}",
+            permissions
+        );
+        assert_eq!(cap["windows"], serde_json::json!(["main"]));
     }
 }

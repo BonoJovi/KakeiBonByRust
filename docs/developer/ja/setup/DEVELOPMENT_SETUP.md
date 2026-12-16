@@ -43,13 +43,13 @@ rustc --version
 cargo --version
 ```
 
-### 2. Node.js (18以上推奨)
+### 2. Node.js (20以上)
 
 ```bash
 # nvm経由でのインストール推奨
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-nvm install 18
-nvm use 18
+nvm install --lts
+nvm use --lts
 
 # バージョン確認
 node --version
@@ -262,8 +262,8 @@ cargo test
 セットアップが完了したら、以下のドキュメントを参照してください:
 
 - [開発者ガイド](../guides/DEVELOPER_GUIDE.md) - コーディング規約とベストプラクティス
-- [アーキテクチャ設計](../../design/ja/ARCHITECTURE.md) - システム全体像
-- [API仕様書](../api/ja/) - 各種APIの詳細仕様
+- [アーキテクチャ設計](../../../design/ARCHITECTURE.md) - システム全体像
+- [API仕様書](../api/) - 各種APIの詳細仕様
 
 ---
 

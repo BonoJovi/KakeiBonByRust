@@ -13,10 +13,12 @@ import {
     HOLIDAY_SEED_YEARS_BACK, HOLIDAY_SEED_YEARS_AHEAD,
 } from './consts.js';
 import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { missingRequiredAccounts } from './required-accounts.js';
 import { singleFlight } from './single-flight.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { formatLocalDate } from './format-local-date.js';
 import { calculateRecommendedTotal } from './tax-calc.js';
+import { setupFocusTrap, setupEscapeKeyHandler } from './modal-utils.js';
 
 console.log('=== RECURRING-RULE.JS LOADED ===');
 
@@ -405,6 +407,23 @@ function setupFormSubmit() {
             return;
         }
 
+        // The account the category needs must be chosen (EXPENSE: From,
+        // INCOME: To, TRANSFER: both), as on the transaction screen; the
+        // Rust side refuses it too (account_required).
+        const missingAccounts = missingRequiredAccounts(
+            document.getElementById('category1').value,
+            document.getElementById('from-account').value,
+            document.getElementById('to-account').value,
+        );
+        if (missingAccounts.from) {
+            showResult('error', i18n.t('transaction_mgmt.from_account_required'));
+            return;
+        }
+        if (missingAccounts.to) {
+            showResult('error', i18n.t('transaction_mgmt.to_account_required'));
+            return;
+        }
+
         // Latent-audit M16 — a TRANSFER from an account to itself is
         // rejected by the transaction screen and by the Rust side; catch it
         // here with the same message before any occurrence is generated.
@@ -575,6 +594,12 @@ function setupFormSubmit() {
             if (err && typeof err === 'object'
                 && err.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
                 showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
+                return;
+            }
+
+            if (err && typeof err === 'object'
+                && err.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+                showResult('error', i18n.t('transaction_mgmt.account_required'));
                 return;
             }
 
@@ -764,9 +789,9 @@ function renderRules(rules) {
 function formatCycle(unit, interval, shiftType) {
     const unitLabel = {
         DAY: i18n.t('recurring_rule.cycle_daily') || 'Daily',
-        WEEK: 'Weekly',
+        WEEK: i18n.t('recurring_rule.cycle_weekly') || 'Weekly',
         MONTH: i18n.t('recurring_rule.cycle_monthly') || 'Monthly',
-        YEAR: 'Yearly',
+        YEAR: i18n.t('recurring_rule.cycle_yearly') || 'Yearly',
     }[unit] || unit;
     const shiftLabel = [
         i18n.t('recurring_rule.holiday_shift_none') || 'no shift',
@@ -783,6 +808,10 @@ function setupDeleteModal() {
     document.getElementById('delete-modal-close').addEventListener('click', closeDeleteModal);
     document.getElementById('delete-detach-btn').addEventListener('click', () => deleteRule(false));
     document.getElementById('delete-cascade-btn').addEventListener('click', () => deleteRule(true));
+    // Keep Tab inside the window while it is open (it does not use the Modal class).
+    setupFocusTrap('delete-rule-modal');
+    // Esc closes it like Cancel (nothing is deleted).
+    setupEscapeKeyHandler({ 'delete-rule-modal': closeDeleteModal });
 }
 
 function openDeleteModal(rule) {

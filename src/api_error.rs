@@ -66,6 +66,9 @@ impl ApiError {
     // `transaction_mgmt.transfer_same_account` toast instead of the
     // raw English fallback via `formatApiError`.
     pub const CODE_TRANSFER_SAME_ACCOUNT: &'static str = "transfer_same_account";
+    // A transaction or recurring rule left the account its category needs
+    // (EXPENSE: FROM, INCOME: TO, TRANSFER: both) as the NONE account.
+    pub const CODE_ACCOUNT_REQUIRED: &'static str = "account_required";
     // Latent-audit M15 / M18 — a recurring rule's period falls outside the
     // years with seeded holiday data.
     pub const CODE_RECURRING_PERIOD_OUT_OF_RANGE: &'static str = "recurring_period_out_of_range";
@@ -80,6 +83,18 @@ impl ApiError {
     // scan2-C5 — delete refused because the user is the only general user
     // left (the admin would otherwise be sent to user setup on every login).
     pub const CODE_LAST_GENERAL_USER: &'static str = "last_general_user";
+    pub const CODE_PASSWORD_RESET_ENCRYPTED_DATA: &'static str = "password_reset_encrypted_data";
+    // Transaction cancellation (an expense cancelled as a whole, paired with
+    // the refund the app creates for it).
+    // Only an actual (not scheduled) expense that is not already in a pair
+    // can be cancelled.
+    pub const CODE_CANCELLATION_NOT_ALLOWED: &'static str = "cancellation_not_allowed";
+    // The refund date is before the expense date.
+    pub const CODE_CANCELLATION_DATE_BEFORE_EXPENSE: &'static str =
+        "cancellation_date_before_expense";
+    // An edit would change the amount, category, account or scheduled flag of
+    // a transaction in a pair, or move its date out of order.
+    pub const CODE_CANCELLATION_LOCKED: &'static str = "cancellation_locked";
 
     // ---- Constructors --------------------------------------------------
 
@@ -215,6 +230,17 @@ impl ApiError {
         }
     }
 
+    /// Transaction or recurring rule refused because the account its
+    /// category needs is the NONE account. The frontend shows the
+    /// `transaction_mgmt.account_required` message for this code.
+    pub fn account_required() -> Self {
+        Self {
+            code: Self::CODE_ACCOUNT_REQUIRED.to_string(),
+            message: "An account is required for this category".to_string(),
+            entity: None,
+        }
+    }
+
     /// Recurring rule refused because its period is outside `first..=last`,
     /// the years with seeded holiday data (latent-audit M15 / M18).
     pub fn recurring_period_out_of_range(first: &str, last: &str) -> Self {
@@ -245,12 +271,51 @@ impl ApiError {
         }
     }
 
+    /// Cancellation refused: the transaction is not an actual expense, or it
+    /// is already part of a cancelled pair.
+    pub fn cancellation_not_allowed() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_NOT_ALLOWED.to_string(),
+            message: "Only an actual expense that is not cancelled yet can be cancelled".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Cancellation refused: the refund date is before the expense date.
+    pub fn cancellation_date_before_expense() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_DATE_BEFORE_EXPENSE.to_string(),
+            message: "The refund date cannot be before the expense date".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Edit refused: the transaction is part of a cancelled pair, whose
+    /// amount, category, accounts, scheduled flag and date order are fixed.
+    pub fn cancellation_locked() -> Self {
+        Self {
+            code: Self::CODE_CANCELLATION_LOCKED.to_string(),
+            message: "A cancelled transaction or its refund cannot have its amount, category, account or date order changed".to_string(),
+            entity: None,
+        }
+    }
+
     /// Delete refused because the user is the only general user left
     /// (scan2-C5).
     pub fn last_general_user() -> Self {
         Self {
             code: Self::CODE_LAST_GENERAL_USER.to_string(),
             message: "The last general user cannot be deleted".to_string(),
+            entity: None,
+        }
+    }
+
+    /// Password reset refused because the user has encrypted values that
+    /// only their old password can decrypt (latent-audit L23).
+    pub fn password_reset_encrypted_data() -> Self {
+        Self {
+            code: Self::CODE_PASSWORD_RESET_ENCRYPTED_DATA.to_string(),
+            message: "The password cannot be reset because the user has encrypted data".to_string(),
             entity: None,
         }
     }

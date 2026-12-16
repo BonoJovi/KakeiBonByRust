@@ -1,4 +1,7 @@
-//! Latent-audit 2026-09 regression tests for the Category master (TDD red phase).
+//! Latent-audit 2026-09 regression tests for the Category master.
+//!
+//! Each test pins a bug found in the 2026-09 latent-bug audit. The bugs are
+//! fixed, and the tests run in the normal `cargo test` suite.
 
 use super::*;
 use crate::test_helpers::database::setup_test_db;
@@ -515,6 +518,7 @@ async fn setup_transaction_db() -> SqlitePool {
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_CASH,
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_BANK,
         sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE,
+        sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_CATEGORY2,

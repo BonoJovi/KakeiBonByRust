@@ -78,6 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         initDeleteModal();
         setupIndicators();
         setupEventListeners();
+        setupBackToTransactionButton();
         await loadShops();
 
         // Fit + center the window on this monitor
@@ -87,6 +88,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         showToast(i18n.t('shop_mgmt.failed_to_initialize'), { variant: 'error' });
     }
 });
+
+// On the side trip from the transaction window ("Manage shops"), show the
+// button that goes back to it. The transaction page restores its window
+// from the saved modal state when it loads, so going back is just a move.
+function setupBackToTransactionButton() {
+    if (sideTripSource !== SOURCE_SCREEN_TRANSACTION_MGMT) return;
+    const backBtn = document.getElementById('back-to-transaction-btn');
+    if (!backBtn) return;
+    backBtn.style.display = '';
+    backBtn.addEventListener('click', () => {
+        window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
+    });
+}
 
 function initShopModal() {
     shopModal = new Modal('shop-modal', {

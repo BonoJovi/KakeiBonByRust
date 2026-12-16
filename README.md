@@ -311,10 +311,10 @@ Development is progressing smoothly, and we strive to update daily!
 
 | Metric | Count |
 |--------|-------|
-| 👁️ **Total Views** / 総閲覧数 | **177** |
-| 📦 **Total Clones** / 総クローン数 | **1,561** |
+| 👁️ **Total Views** / 総閲覧数 | **73** |
+| 📦 **Total Clones** / 総クローン数 | **1,288** |
 
-*Last Updated / 最終更新: 2026-10-07 01:39 UTC*
+*Last Updated / 最終更新: 2026-12-16 01:12 UTC*
 
 </div>
 <!-- STATS_END -->
@@ -433,7 +433,7 @@ Switch between Japanese and English seamlessly
 
 ### Prerequisites / 前提条件
 - Rust 1.70+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
-- Node.js 18+ (for Tauri CLI / Tauri CLI用)
+- Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行
 
@@ -495,12 +495,8 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details / 詳細は [�
 #### API Documentation / API ドキュメント
 - [Folder] **Category Management API / 費目管理 API**
   - [English](docs/developer/en/api/API_CATEGORY.md) / [日本語](docs/developer/ja/api/API_CATEGORY.md)
-- [Shop] **Shop Management API / 店舗管理 API**
-  - [English](docs/developer/en/api/API_SHOP.md) / [日本語](docs/developer/ja/api/API_SHOP.md)
-- [Factory] **Manufacturer Management API / メーカー管理 API**
-  - [English](docs/developer/en/api/API_MANUFACTURER.md) / [日本語](docs/developer/ja/api/API_MANUFACTURER.md)
-- [Package] **Product Management API / 商品管理 API**
-  - [English](docs/developer/en/api/API_PRODUCT.md) / [日本語](docs/developer/ja/api/API_PRODUCT.md)
+- [Shop] **Master Data API (Shop, Manufacturer, Product) / マスタデータ API (店舗・メーカー・商品)**
+  - [English](docs/developer/en/api/API_MASTER_DATA.md) / [日本語](docs/developer/ja/api/API_MASTER_DATA.md)
 - [Money] **Transaction Management API / 入出金管理 API**
   - [English](docs/developer/en/api/API_TRANSACTION.md) / [日本語](docs/developer/ja/api/API_TRANSACTION.md)
 

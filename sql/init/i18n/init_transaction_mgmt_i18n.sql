@@ -142,3 +142,51 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 VALUES
 (2463, 'transaction_mgmt.category1_has_details', 'en', 'The category cannot be changed while the transaction has details. Delete the details first.', 'transaction_mgmt', 'Toast when changing the category1 of a header that has details (latent-audit M2)', datetime('now')),
 (2464, 'transaction_mgmt.category1_has_details', 'ja', '明細がある取引は大分類を変更できません。明細を削除してから変更してください。', 'transaction_mgmt', '明細があるヘッダーの大分類変更を拒否したときのトースト (潜在監査 M2)', datetime('now'));
+
+-- Transaction cancellation (a whole expense + the refund the app creates for it)
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
+VALUES
+(2527, 'transaction_mgmt.cancel_register_btn', 'en', 'Register Cancellation', 'transaction_mgmt', 'Button in the edit window: cancel this expense as a whole', datetime('now')),
+(2528, 'transaction_mgmt.cancel_register_btn', 'ja', '取引のキャンセルを登録', 'transaction_mgmt', '編集ウィンドウのボタン：この支出を取引全体でキャンセルする', datetime('now')),
+(2529, 'transaction_mgmt.cancel_dialog_title', 'en', 'Cancel This Transaction', 'transaction_mgmt', 'Title of the cancellation dialog', datetime('now')),
+(2530, 'transaction_mgmt.cancel_dialog_title', 'ja', '取引のキャンセル', 'transaction_mgmt', 'キャンセル登録ダイアログの見出し', datetime('now')),
+(2531, 'transaction_mgmt.cancel_dialog_desc', 'en', 'This cancels the whole expense and registers a refund of the same amount into the account it was paid from. The expense and the refund are both left out of the totals, and they cancel each other out in the account balance. Partial refunds are not supported.', 'transaction_mgmt', 'Explanation in the cancellation dialog', datetime('now')),
+(2532, 'transaction_mgmt.cancel_dialog_desc', 'ja', 'この支出を取引全体でキャンセルし、同じ金額の返金（入金）を支払元の口座に登録します。支出と返金の2件は集計から外れ、口座残高では相殺されます。一部だけの返金には対応していません。', 'transaction_mgmt', 'キャンセル登録ダイアログの説明', datetime('now')),
+(2533, 'transaction_mgmt.cancel_refund_date', 'en', 'Refund Date:', 'transaction_mgmt', 'Label of the refund date field', datetime('now')),
+(2534, 'transaction_mgmt.cancel_refund_date', 'ja', '返金日時:', 'transaction_mgmt', '返金日時欄のラベル', datetime('now')),
+(2535, 'transaction_mgmt.cancel_confirm_btn', 'en', 'Register', 'transaction_mgmt', 'Button that registers the cancellation', datetime('now')),
+(2536, 'transaction_mgmt.cancel_confirm_btn', 'ja', '登録する', 'transaction_mgmt', 'キャンセルを登録するボタン', datetime('now')),
+(2537, 'transaction_mgmt.cancel_dialog_close', 'en', 'Close', 'transaction_mgmt', 'Button that closes the cancellation dialog without registering', datetime('now')),
+(2538, 'transaction_mgmt.cancel_dialog_close', 'ja', '閉じる', 'transaction_mgmt', '登録せずにキャンセル登録ダイアログを閉じるボタン', datetime('now')),
+(2539, 'transaction_mgmt.cancel_success', 'en', 'The cancellation was registered.', 'transaction_mgmt', 'Toast after a cancellation is registered', datetime('now')),
+(2540, 'transaction_mgmt.cancel_success', 'ja', '取引のキャンセルを登録しました。', 'transaction_mgmt', 'キャンセル登録後のトースト', datetime('now')),
+(2541, 'transaction_mgmt.cancel_failed', 'en', 'Failed to register the cancellation', 'transaction_mgmt', 'Prefix of the error toast when the cancellation fails', datetime('now')),
+(2542, 'transaction_mgmt.cancel_failed', 'ja', 'キャンセルの登録に失敗しました', 'transaction_mgmt', 'キャンセル登録失敗時のトーストの前半', datetime('now')),
+(2543, 'transaction_mgmt.cancelled_label', 'en', 'Cancelled', 'transaction_mgmt', 'Badge on a cancelled expense in the list', datetime('now')),
+(2544, 'transaction_mgmt.cancelled_label', 'ja', 'キャンセル済', 'transaction_mgmt', '一覧でキャンセル済みの支出に付ける印', datetime('now')),
+(2545, 'transaction_mgmt.refund_label', 'en', 'Refund', 'transaction_mgmt', 'Badge on the refund of a cancelled expense in the list', datetime('now')),
+(2546, 'transaction_mgmt.refund_label', 'ja', 'キャンセル返金', 'transaction_mgmt', '一覧でキャンセル返金の入金に付ける印', datetime('now')),
+(2547, 'transaction_mgmt.cancelled_status', 'en', 'This expense is cancelled (refund date: {date}). Its amount, category and account cannot be changed. To undo the cancellation, delete the refund.', 'transaction_mgmt', 'Note in the edit window of a cancelled expense', datetime('now')),
+(2548, 'transaction_mgmt.cancelled_status', 'ja', 'この支出はキャンセル済みです（返金日時: {date}）。金額・種別・口座は変更できません。キャンセルを取り消すには、返金の取引を削除してください。', 'transaction_mgmt', 'キャンセル済みの支出の編集ウィンドウに出す説明', datetime('now')),
+(2549, 'transaction_mgmt.refund_status', 'en', 'This income is the refund of the expense on {date}. Its amount, category and account cannot be changed. Deleting it undoes the cancellation.', 'transaction_mgmt', 'Note in the edit window of a refund', datetime('now')),
+(2550, 'transaction_mgmt.refund_status', 'ja', 'この入金は {date} の支出のキャンセル返金です。金額・種別・口座は変更できません。この返金を削除すると、キャンセルが取り消されます。', 'transaction_mgmt', 'キャンセル返金の編集ウィンドウに出す説明', datetime('now')),
+(2551, 'transaction_mgmt.cancellation_not_allowed', 'en', 'Only an actual (not scheduled) expense that is not cancelled yet can be cancelled.', 'transaction_mgmt', 'Error: the transaction cannot be cancelled', datetime('now')),
+(2552, 'transaction_mgmt.cancellation_not_allowed', 'ja', 'キャンセルできるのは、予定ではない支出で、まだキャンセルしていないものだけです。', 'transaction_mgmt', 'エラー：この取引はキャンセルできない', datetime('now')),
+(2553, 'transaction_mgmt.cancellation_date_before_expense', 'en', 'The refund date cannot be before the date of the expense.', 'transaction_mgmt', 'Error: the refund date is before the expense', datetime('now')),
+(2554, 'transaction_mgmt.cancellation_date_before_expense', 'ja', '返金日時は、支出の日時より前にはできません。', 'transaction_mgmt', 'エラー：返金日時が支出より前', datetime('now')),
+(2555, 'transaction_mgmt.cancellation_locked', 'en', 'A cancelled expense and its refund cannot have their amount, category, account or scheduled setting changed, and the refund cannot be dated before the expense.', 'transaction_mgmt', 'Error: an edit would change a cancelled pair', datetime('now')),
+(2556, 'transaction_mgmt.cancellation_locked', 'ja', 'キャンセル済みの支出とその返金は、金額・種別・口座・予定の設定を変更できません。返金日時を支出より前にすることもできません。', 'transaction_mgmt', 'エラー：キャンセル済みの組を崩す編集', datetime('now')),
+(2557, 'transaction_mgmt.delete_cancelled_confirm', 'en', 'Deleting this cancelled expense also deletes its refund. Are you sure?', 'transaction_mgmt', 'Delete confirmation for a cancelled expense', datetime('now')),
+(2558, 'transaction_mgmt.delete_cancelled_confirm', 'ja', 'このキャンセル済みの支出を削除すると、その返金の取引も一緒に削除されます。よろしいですか？', 'transaction_mgmt', 'キャンセル済みの支出の削除確認', datetime('now')),
+(2559, 'transaction_mgmt.delete_refund_confirm', 'en', 'Deleting this refund undoes the cancellation, and the expense is counted in the totals again. Are you sure?', 'transaction_mgmt', 'Delete confirmation for a refund', datetime('now')),
+(2560, 'transaction_mgmt.delete_refund_confirm', 'ja', 'この返金を削除すると、元の支出のキャンセルが取り消され、支出が再び集計に含まれます。よろしいですか？', 'transaction_mgmt', 'キャンセル返金の削除確認', datetime('now')),
+(2561, 'transaction_mgmt.cancel_save_first', 'en', 'Save or undo your changes before registering the cancellation.', 'transaction_mgmt', 'Error: the edit window has unsaved changes', datetime('now')),
+(2562, 'transaction_mgmt.cancel_save_first', 'ja', 'キャンセルを登録する前に、変更を保存するか元に戻してください。', 'transaction_mgmt', 'エラー：編集ウィンドウに未保存の変更がある', datetime('now'));
+
+-- Transaction list description (first detail's item name)
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
+VALUES
+(2563, 'transaction_mgmt.summary_label', 'en', 'Description', 'transaction_mgmt', 'List column: item name of the first detail', datetime('now')),
+(2564, 'transaction_mgmt.summary_label', 'ja', '摘要', 'transaction_mgmt', '一覧の列：先頭の明細の品名', datetime('now')),
+(2565, 'transaction_mgmt.summary_etc', 'en', 'etc.', 'transaction_mgmt', 'After the description when the transaction has more than one detail', datetime('now')),
+(2566, 'transaction_mgmt.summary_etc', 'ja', 'etc.', 'transaction_mgmt', '明細が複数あるとき摘要の後ろに付ける', datetime('now'));

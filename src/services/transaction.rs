@@ -159,6 +159,11 @@ pub struct TransactionHeaderWithInfo {
     pub is_scheduled: i64,
     pub entry_dt: String,
     pub update_dt: Option<String>,
+    /// `"expense"` (this expense was cancelled) or `"refund"` (this income is
+    /// the refund of a cancelled expense); `None` outside a cancelled pair.
+    pub cancel_role: Option<String>,
+    /// The date of the other transaction of the pair, when in one.
+    pub cancel_partner_date: Option<String>,
 }
 
 /// Transaction data structure for list display (header-based)
@@ -192,6 +197,15 @@ pub struct Transaction {
     pub to_account_name: Option<String>,
     #[sqlx(rename = "MEMO_TEXT")]
     pub memo_text: Option<String>,
+    /// `"expense"` / `"refund"` in a cancelled pair, `None` otherwise.
+    #[sqlx(rename = "CANCEL_ROLE")]
+    pub cancel_role: Option<String>,
+    /// Item name of the first detail (lowest DETAIL_ID), shown as the
+    /// list's description; None when the transaction has no details.
+    #[sqlx(rename = "FIRST_ITEM_NAME")]
+    pub first_item_name: Option<String>,
+    #[sqlx(rename = "DETAIL_COUNT")]
+    pub detail_count: i64,
 }
 
 /// Transaction list response with pagination
@@ -228,6 +242,18 @@ pub enum TransactionError {
     /// `category1_has_details` code) instead of leaving header and details
     /// disagreeing on income / expense.
     Category1HasDetails,
+    /// The account the category needs is the NONE account; see
+    /// `missing_required_account`. Mapped to the `account_required` code.
+    AccountRequired,
+    /// Cancel refused: not an actual (non-scheduled) expense, or already in
+    /// a cancelled pair (as the expense or as a refund).
+    CancellationNotAllowed,
+    /// Cancel refused: the refund date is before the expense date.
+    CancellationDateBeforeExpense,
+    /// Edit refused: it would change the amount, category1, accounts or
+    /// scheduled flag of a transaction in a cancelled pair, or put the
+    /// refund before the expense.
+    CancellationLocked,
 }
 
 impl std::fmt::Display for TransactionError {
@@ -241,6 +267,18 @@ impl std::fmt::Display for TransactionError {
             }
             TransactionError::Category1HasDetails => {
                 write!(f, "Category cannot be changed while the transaction has details")
+            }
+            TransactionError::AccountRequired => {
+                write!(f, "An account is required for this category")
+            }
+            TransactionError::CancellationNotAllowed => {
+                write!(f, "Only an actual expense that is not cancelled yet can be cancelled")
+            }
+            TransactionError::CancellationDateBeforeExpense => {
+                write!(f, "The refund date cannot be before the expense date")
+            }
+            TransactionError::CancellationLocked => {
+                write!(f, "A cancelled transaction or its refund cannot be changed this way")
             }
         }
     }
@@ -279,7 +317,28 @@ impl From<TransactionError> for ApiError {
             TransactionError::DatabaseError(msg) => ApiError::database(msg),
             TransactionError::TransferSameAccount => ApiError::transfer_same_account(),
             TransactionError::Category1HasDetails => ApiError::category1_has_details(),
+            TransactionError::AccountRequired => ApiError::account_required(),
+            TransactionError::CancellationNotAllowed => ApiError::cancellation_not_allowed(),
+            TransactionError::CancellationDateBeforeExpense => {
+                ApiError::cancellation_date_before_expense()
+            }
+            TransactionError::CancellationLocked => ApiError::cancellation_locked(),
         }
+    }
+}
+
+/// Whether the account the category needs is left as the NONE account: an
+/// EXPENSE needs FROM, an INCOME needs TO and a TRANSFER needs both. Such a
+/// row counts as an expense or income but moves no account balance, since
+/// the dashboard hides NONE. Shared with the recurring rule write path.
+pub(crate) fn missing_required_account(category1_code: &str, from: &str, to: &str) -> bool {
+    let from_missing = from == consts::NONE_ACCOUNT_CODE;
+    let to_missing = to == consts::NONE_ACCOUNT_CODE;
+    match category1_code {
+        "EXPENSE" => from_missing,
+        "INCOME" => to_missing,
+        "TRANSFER" => from_missing || to_missing,
+        _ => false,
     }
 }
 
@@ -670,6 +729,13 @@ impl TransactionService {
         // account balance by the transfer amount. Reject the write
         // outright; the CASE was made symmetric in the same PR as a
         // second line of defence for legacy rows.
+        if missing_required_account(
+            &request.category1_code,
+            &request.from_account_code,
+            &request.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
         if request.category1_code == "TRANSFER"
             && request.from_account_code == request.to_account_code
         {
@@ -927,23 +993,137 @@ impl TransactionService {
         })
     }
 
-    /// Delete a transaction
+    /// Delete a transaction.
+    ///
+    /// In a cancelled pair: deleting the refund undoes the cancellation (the
+    /// pair row goes with it, by FK cascade, and the expense counts again).
+    /// Deleting the expense also deletes its refund, which the app created
+    /// for it and which would otherwise stay behind as a plain income.
     pub async fn delete_transaction(
         &self,
         user_id: i64,
         transaction_id: i64,
     ) -> Result<(), TransactionError> {
+        let mut tx = self.pool.begin().await?;
+
+        let pair = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(transaction_id)
+            .bind(transaction_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let refund_to_delete = pair.and_then(|row| {
+            let expense_id: i64 = row.get("EXPENSE_TRANSACTION_ID");
+            let refund_id: i64 = row.get("REFUND_TRANSACTION_ID");
+            (expense_id == transaction_id).then_some(refund_id)
+        });
+
         let result = sqlx::query(sql_queries::TRANSACTION_DELETE)
             .bind(user_id)
             .bind(transaction_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
         if result.rows_affected() == 0 {
             return Err(TransactionError::NotFound);
         }
 
+        if let Some(refund_id) = refund_to_delete {
+            sqlx::query(sql_queries::TRANSACTION_DELETE)
+                .bind(user_id)
+                .bind(refund_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await?;
         Ok(())
+    }
+
+    /// The cancelled pair `transaction_id` belongs to, as
+    /// `(expense id, refund id)`, if any.
+    async fn find_cancellation(
+        &self,
+        user_id: i64,
+        transaction_id: i64,
+    ) -> Result<Option<(i64, i64)>, TransactionError> {
+        let row = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(transaction_id)
+            .bind(transaction_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|r| (r.get("EXPENSE_TRANSACTION_ID"), r.get("REFUND_TRANSACTION_ID"))))
+    }
+
+    /// Cancel an actual expense as a whole: create the refund (an INCOME of
+    /// the same total, into the account the expense was paid from, on
+    /// `refund_date`) and record the pair. Both rows then drop out of every
+    /// aggregation; account balances keep them, where they net to 0.
+    /// Partial refunds are not supported. Returns the refund's transaction id.
+    pub async fn cancel_transaction(
+        &self,
+        user_id: i64,
+        expense_transaction_id: i64,
+        refund_date: &str,
+    ) -> Result<i64, TransactionError> {
+        validate_transaction_datetime(refund_date)?;
+
+        let mut tx = self.pool.begin().await?;
+
+        let expense = sqlx::query_as::<_, TransactionHeader>(sql_queries::TRANSACTION_HEADER_GET_BY_ID)
+            .bind(expense_transaction_id)
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(TransactionError::NotFound)?;
+
+        if expense.category1_code != "EXPENSE"
+            || expense.is_scheduled != 0
+            || expense.from_account_code == consts::NONE_ACCOUNT_CODE
+        {
+            return Err(TransactionError::CancellationNotAllowed);
+        }
+        let in_pair = sqlx::query(sql_queries::TRANSACTION_CANCELLATION_FIND_BY_TRANSACTION)
+            .bind(user_id)
+            .bind(expense_transaction_id)
+            .bind(expense_transaction_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some();
+        if in_pair {
+            return Err(TransactionError::CancellationNotAllowed);
+        }
+        // Both are "YYYY-MM-DD HH:MM:SS", so the text order is the time order.
+        if refund_date < expense.transaction_date.as_str() {
+            return Err(TransactionError::CancellationDateBeforeExpense);
+        }
+
+        let refund = sqlx::query(sql_queries::TRANSACTION_HEADER_INSERT)
+            .bind(user_id)
+            .bind(expense.shop_id)
+            .bind(refund_date)
+            .bind("INCOME")
+            .bind(consts::NONE_ACCOUNT_CODE)
+            .bind(&expense.from_account_code)
+            .bind(expense.total_amount)
+            .bind(expense.tax_rounding_type)
+            .bind(expense.tax_included_type)
+            .bind(None::<i64>)
+            .bind(0_i64)
+            .execute(&mut *tx)
+            .await?;
+        let refund_id = refund.last_insert_rowid();
+
+        sqlx::query(sql_queries::TRANSACTION_CANCELLATION_INSERT)
+            .bind(user_id)
+            .bind(expense_transaction_id)
+            .bind(refund_id)
+            .execute(&mut *tx)
+            .await?;
+
+        tx.commit().await?;
+        Ok(refund_id)
     }
 
     /// Confirm a scheduled transaction (set IS_SCHEDULED from 1 to 0)
@@ -952,6 +1132,19 @@ impl TransactionService {
         user_id: i64,
         transaction_id: i64,
     ) -> Result<(), TransactionError> {
+        // A scheduled header saved before the account check can lack the
+        // account its category needs; confirming it would make an actual
+        // transaction that moves no account balance. The user chooses the
+        // account with Edit first.
+        let header = self.get_transaction_header(user_id, transaction_id).await?;
+        if missing_required_account(
+            &header.category1_code,
+            &header.from_account_code,
+            &header.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
+
         let result = sqlx::query(sql_queries::TRANSACTION_HEADER_CONFIRM_SCHEDULED)
             .bind(transaction_id)
             .bind(user_id)
@@ -1168,6 +1361,13 @@ impl TransactionService {
         // account balance by the transfer amount. Reject the write
         // outright; the CASE was made symmetric in the same PR as a
         // second line of defence for legacy rows.
+        if missing_required_account(
+            &request.category1_code,
+            &request.from_account_code,
+            &request.to_account_code,
+        ) {
+            return Err(TransactionError::AccountRequired);
+        }
         if request.category1_code == "TRANSFER"
             && request.from_account_code == request.to_account_code
         {
@@ -1176,6 +1376,35 @@ impl TransactionService {
 
         // Get current transaction header to check current memo_id
         let current_header = self.get_transaction_header(user_id, transaction_id).await?;
+
+        // A transaction in a cancelled pair keeps what makes it a whole
+        // refund of the other: the same total, its category, the account
+        // the money left and came back to, actual (not scheduled), and the
+        // refund not before the expense. Memo, shop, tax settings and a date
+        // that keeps that order can still change.
+        if let Some((expense_id, refund_id)) =
+            self.find_cancellation(user_id, transaction_id).await?
+        {
+            let locked_field_changed = request.total_amount != current_header.total_amount
+                || request.category1_code != current_header.category1_code
+                || request.from_account_code != current_header.from_account_code
+                || request.to_account_code != current_header.to_account_code
+                || request.is_scheduled.unwrap_or(current_header.is_scheduled)
+                    != current_header.is_scheduled;
+            if locked_field_changed {
+                return Err(TransactionError::CancellationLocked);
+            }
+            let partner_id = if transaction_id == expense_id { refund_id } else { expense_id };
+            let partner = self.get_transaction_header(user_id, partner_id).await?;
+            let (expense_date, refund_date) = if transaction_id == expense_id {
+                (request.transaction_date.as_str(), partner.transaction_date.as_str())
+            } else {
+                (partner.transaction_date.as_str(), request.transaction_date.as_str())
+            };
+            if refund_date < expense_date {
+                return Err(TransactionError::CancellationLocked);
+            }
+        }
 
 
         // The details' category2/3 belong to the header's category1, so it
@@ -1267,6 +1496,8 @@ impl TransactionService {
                 is_scheduled: row.get("IS_SCHEDULED"),
                 entry_dt: row.get("ENTRY_DT"),
                 update_dt: row.get("UPDATE_DT"),
+                cancel_role: row.get("CANCEL_ROLE"),
+                cancel_partner_date: row.get("CANCEL_PARTNER_DATE"),
             }),
             None => Err(TransactionError::NotFound),
         }
@@ -1653,6 +1884,12 @@ impl TransactionService {
         let rounding_type: i64 = header_row.get("TAX_ROUNDING_TYPE");
         let included_type: i64 = header_row.get("TAX_INCLUDED_TYPE");
 
+        // A cancelled expense and its refund keep their total (the refund is
+        // the whole amount), so there is no other total to offer.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            return Ok(None);
+        }
+
         let detail_rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_FOR_RECALC)
             .bind(transaction_id)
             .bind(user_id)
@@ -1758,6 +1995,17 @@ impl TransactionService {
             });
         }
 
+        // A cancelled pair keeps equal totals on both sides, so the recalc
+        // leaves both of its headers as they are.
+        let cancelled_ids: std::collections::HashSet<i64> =
+            sqlx::query_scalar(sql_queries::TRANSACTION_CANCELLATION_IDS_FOR_USER)
+                .bind(user_id)
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .collect();
+
         let total_headers = header_rows.len() as i64;
         let mut settings_corrected = 0i64;
         let mut total_overwritten = 0i64;
@@ -1776,6 +2024,11 @@ impl TransactionService {
             // release memory as we go); a header with no detail rows
             // yields an empty Vec, matching the prior fetch behaviour.
             let details = details_by_txn.remove(&txn_id).unwrap_or_default();
+
+            if cancelled_ids.contains(&txn_id) {
+                skipped += 1;
+                continue;
+            }
 
             // A header without details (e.g. a salary entered as a bare
             // total) has nothing to recompute from: every pattern yields 0,
@@ -2011,6 +2264,14 @@ impl TransactionService {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
+        }
+
+        // The total of a cancelled pair stays equal on both sides.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            let current = self.get_transaction_header(user_id, transaction_id).await?;
+            if current.total_amount != new_total {
+                return Err(TransactionError::CancellationLocked);
+            }
         }
 
         let result = sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TOTAL_ONLY)
@@ -2307,6 +2568,10 @@ mod tests {
 
         // Create TRANSACTIONS_HEADER table
         sqlx::query(sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE)
             .execute(&pool)
             .await
             .unwrap();
@@ -3632,6 +3897,86 @@ mod tests {
         );
     }
 
+    /// A header whose category needs an account (EXPENSE: FROM, INCOME: TO,
+    /// TRANSFER: both) was saved with that side left as the NONE account.
+    /// The dashboard hides NONE, so the amount was counted as an expense or
+    /// income but moved no account balance.
+    fn account_request(category1: &str, from: &str, to: &str) -> SaveTransactionRequest {
+        SaveTransactionRequest {
+            shop_id: None,
+            category1_code: category1.to_string(),
+            from_account_code: from.to_string(),
+            to_account_code: to.to_string(),
+            transaction_date: "2024-01-01 10:00:00".to_string(),
+            total_amount: 1000,
+            tax_rounding_type: consts::TAX_ROUND_DOWN,
+            tax_included_type: consts::TAX_EXCLUDED,
+            memo: None,
+            is_scheduled: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_save_header_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+
+        for (category1, from, to) in [
+            ("EXPENSE", "NONE", "NONE"),
+            ("INCOME", "NONE", "NONE"),
+            ("TRANSFER", "NONE", "BANK"),
+            ("TRANSFER", "CASH", "NONE"),
+        ] {
+            let result = service
+                .save_transaction_header(2, account_request(category1, from, to))
+                .await;
+            let code = result.err().map(|e| ApiError::from(e).code);
+            assert_eq!(
+                code.as_deref(),
+                Some("account_required"),
+                "{} with FROM={} TO={} must be refused with account_required",
+                category1, from, to
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_update_header_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+        let transaction_id = create_test_header(&service).await;
+
+        for (category1, from, to) in [
+            ("EXPENSE", "NONE", "BANK"),
+            ("INCOME", "CASH", "NONE"),
+            ("TRANSFER", "NONE", "BANK"),
+        ] {
+            let result = service
+                .update_transaction_header(2, transaction_id, account_request(category1, from, to))
+                .await;
+            let code = result.err().map(|e| ApiError::from(e).code);
+            assert_eq!(
+                code.as_deref(),
+                Some("account_required"),
+                "{} with FROM={} TO={} must be refused on update with account_required",
+                category1, from, to
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_update_header_accepts_income_when_only_to_account_is_given() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool);
+        let transaction_id = create_test_header(&service).await;
+
+        // Only the TO side is required for an income; FROM stays NONE.
+        let result = service
+            .update_transaction_header(2, transaction_id, account_request("INCOME", "NONE", "BANK"))
+            .await;
+        assert!(result.is_ok(), "an income with a TO account must be saved, got {:?}", result);
+    }
+
     /// Fable-5 review #6 — `save_transaction_header` used to run the
     /// MEMO insert and the TRANSACTION_HEADER insert on separate pool
     /// connections. If the HEADER insert tripped an FK, the MEMO row
@@ -3827,6 +4172,44 @@ mod tests {
         // Verify it's now actual
         let header = service.get_transaction_header(2, transaction_id).await.unwrap();
         assert_eq!(header.is_scheduled, 0);
+    }
+
+    /// A scheduled header saved before the account check (#238) can lack the
+    /// account its category needs. Confirming it must not turn it into an
+    /// actual transaction that moves no account balance; the user is asked
+    /// to choose the account first (`account_required`).
+    #[tokio::test]
+    async fn test_confirm_scheduled_rejects_missing_account_when_category_needs_it() {
+        let pool = setup_test_db().await;
+        let service = TransactionService::new(pool.clone());
+
+        let request = SaveTransactionRequest {
+            shop_id: None,
+            category1_code: "EXPENSE".to_string(),
+            from_account_code: "CASH".to_string(),
+            to_account_code: "NONE".to_string(),
+            transaction_date: "2024-02-01 10:00:00".to_string(),
+            total_amount: 5000,
+            tax_rounding_type: consts::TAX_ROUND_DOWN,
+            tax_included_type: consts::TAX_EXCLUDED,
+            memo: None,
+            is_scheduled: Some(1),
+        };
+        let transaction_id = service.save_transaction_header(2, request).await.unwrap();
+        sqlx::query(sql_queries::TEST_TRANSACTION_HEADER_SET_ACCOUNTS)
+            .bind("NONE")
+            .bind("NONE")
+            .bind(transaction_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let result = service.confirm_scheduled_transaction(2, transaction_id).await;
+        let code = result.err().map(|e| ApiError::from(e).code);
+        assert_eq!(code.as_deref(), Some("account_required"));
+
+        let header = service.get_transaction_header(2, transaction_id).await.unwrap();
+        assert_eq!(header.is_scheduled, 1, "the refused header must stay scheduled");
     }
 
     #[tokio::test]

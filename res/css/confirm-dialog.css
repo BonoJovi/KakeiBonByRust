@@ -1,0 +1,25 @@
+/* App confirmation window (res/js/confirm-dialog.js). The window itself
+   uses the page's .modal / .modal-content / .modal-header / .btn-* rules. */
+
+.confirm-dialog-content {
+    max-width: 32em;
+}
+
+.confirm-dialog-message {
+    margin: 1em 0 1.5em;
+    white-space: pre-line;
+    line-height: 1.6;
+}
+
+.confirm-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75em;
+}
+
+.confirm-dialog-actions button {
+    min-width: 6em;
+    /* menu.css makes .btn-primary / .btn-secondary bold but not .btn-danger,
+       so the red Delete button would be the only plain one. */
+    font-weight: bold;
+}

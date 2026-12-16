@@ -2,7 +2,7 @@
 
 This document explains the test strategy, execution methods, and overall test structure of the KakeiBon project.
 
-**Last Updated**: 2026-05-23 JST (v2.3.0)
+**Last Updated**: 2026-12-16 JST
 **Total Tests**: 994 (Rust 371 + JavaScript 623). Detailed per-suite breakdowns below may still reflect earlier counts; see CHANGELOG / count_lines history for canonical figures.
 
 ---
@@ -82,10 +82,12 @@ From project root:
 cargo test
 
 # Run JavaScript tests
-cd res/tests
+cd tests/frontend
 npm install  # First time only
 npm test
 ```
+
+The JavaScript tests need Node.js 20, 22, or 24 or later (Jest 30 and its `glob` / `minimatch` dependencies no longer run on Node.js 18). The range is in `engines` in `tests/frontend/package.json`.
 
 ### Run specific tests
 
@@ -94,8 +96,8 @@ npm test
 cargo test validation::
 
 # JavaScript: Login tests only
-cd res/tests
-npm test login.test.js
+cd tests/frontend
+npm test pages/index-login-page.test.js
 ```
 
 ---
@@ -110,7 +112,7 @@ For complete test case listings, see these index documents:
 - Includes test function name, description, file, line number
 
 ### [GreenBook] [Frontend Test Index](FRONTEND_TEST_INDEX.md)
-- **Total Tests**: 262+
+- **Total Tests**: see the count at the top of the index (it is updated with each test change)
 - All JavaScript test cases in table format
 - Includes test name, description, usage
 
@@ -179,25 +181,26 @@ cargo tarpaulin --out Html
 #### Run all tests
 
 ```bash
-cd res/tests
+cd tests/frontend
 npm test
 ```
 
 Expected output:
 ```
-PASS  ./admin-setup.test.js
-PASS  ./login.test.js
-PASS  ./user-deletion.test.js
+PASS  ./pages/index-setup-validation.test.js
+PASS  ./pages/index-login-page.test.js
+PASS  ./pages/user-management-delete-page.test.js
 ...
-Tests: 262 passed, 262 total
+Tests:       <passed> passed, <skipped> skipped, <total> total
 ```
 
 #### Run specific test file
 
 ```bash
-npm test admin-setup.test.js
-npm test login.test.js
-npm test user-deletion.test.js
+cd tests/frontend
+npm test pages/index-setup-validation.test.js
+npm test pages/index-login-page.test.js
+npm test pages/user-management-delete-page.test.js
 ```
 
 #### Run specific test case
@@ -218,13 +221,6 @@ npm test -- --watch
 
 ```bash
 npm run test:coverage
-```
-
-#### Standalone tests (Node.js, no dependencies)
-
-```bash
-node login-test-standalone.js
-node backend-validation-standalone.js
 ```
 
 ---
@@ -272,45 +268,38 @@ mod tests {
 
 ### Adding JavaScript Tests
 
-#### Pattern 1: Add to common test suite (recommended)
-
-When adding new test cases to existing validation:
-
-```javascript
-// res/tests/password-validation-tests.js
-
-export function testNewPasswordRule(validationFn) {
-    describe('New Password Rule', () => {
-        test('should enforce new rule', () => {
-            const result = validationFn('test', 'test');
-            expect(result.valid).toBe(false);
-            expect(result.message).toBe('New rule error!');
-        });
-    });
-}
-```
-
-#### Pattern 2: Add tests for new screen
-
-When adding a new screen:
+Test the real screen, not a copy of its rules. Boot the page with
+`tests/frontend/pages/_page-harness.js`, fill in the form, submit it, and
+check the message shown and the commands sent to `invoke`:
 
 ```javascript
-// res/tests/new-screen.test.js
+// tests/frontend/pages/new-screen.test.js
+import { jest } from '@jest/globals';
+import { mockPageModules, loadPageBody, bootPage, flush, callsOf } from './_page-harness.js';
 
-import { validatePassword } from './validation-helpers.js';
-import { runAllPasswordTests } from './password-validation-tests.js';
+const { invoke } = mockPageModules(jest, {
+    invoke: (cmd) => (cmd === 'save_something' ? 1 : null),
+});
 
-// Run common password tests
-runAllPasswordTests(validatePassword, 'New Screen Password Validation');
+loadPageBody('new-screen.html');
+await import('../../../res/js/new-screen.js');
+await bootPage();
 
-// Add screen-specific tests
-describe('New Screen Specific Tests', () => {
-    test('specific edge case', () => {
-        const result = validatePassword('specific case', 'specific case');
-        expect(result.valid).toBe(true);
-    });
+test('should show the required message and not save when the name is blank', async () => {
+    document.getElementById('name').value = '   ';
+    document.getElementById('new-form').dispatchEvent(
+        new Event('submit', { cancelable: true, bubbles: true })
+    );
+    await flush(10);
+
+    const nameError = document.getElementById('name').parentElement.querySelector('.validation-error');
+    expect(nameError.textContent).toBe('validation.required');
+    expect(callsOf(invoke, 'save_something')).toHaveLength(0);
 });
 ```
+
+Checks shared by several screens go in a helper next to the tests that use
+it (for example `pages/_user-self-edit-checks.js`).
 
 ### Update Test Indexes
 
@@ -391,14 +380,14 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'
+          node-version: 'lts/*'
       - name: Install dependencies
         run: |
-          cd res/tests
+          cd tests/frontend
           npm install
       - name: Run JavaScript tests
         run: |
-          cd res/tests
+          cd tests/frontend
           npm test
 ```
 
@@ -444,7 +433,7 @@ node --experimental-vm-modules node_modules/jest/bin/jest.js
 #### Dependency errors
 
 ```bash
-cd res/tests
+cd tests/frontend
 rm -rf node_modules package-lock.json
 npm install
 npm test
@@ -501,7 +490,7 @@ Specify `testEnvironment: "jsdom"` in Jest config
    cargo tarpaulin --out Html
    
    # JavaScript
-   cd res/tests
+   cd tests/frontend
    npm run test:coverage
    ```
 

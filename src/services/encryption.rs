@@ -79,6 +79,22 @@ pub struct EncryptionService {
     pool: SqlitePool,
 }
 
+/// AES-GCM associated data that ties a ciphertext to one cell: table,
+/// column, owner and row (Devin security review, round 3). A value copied
+/// to another row, column or user then fails to decrypt instead of being
+/// shown as if it belonged there. SQLite names are case-insensitive, so
+/// they are upper-cased to match however a caller spells them.
+pub fn field_aad(table_name: &str, column_name: &str, user_id: i64, rowid: i64) -> Vec<u8> {
+    format!(
+        "KakeiBon field v1\0{}\0{}\0{}\0{}",
+        table_name.to_ascii_uppercase(),
+        column_name.to_ascii_uppercase(),
+        user_id,
+        rowid
+    )
+    .into_bytes()
+}
+
 impl EncryptionService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -86,28 +102,31 @@ impl EncryptionService {
 
     /// Get all active encrypted fields
     pub async fn get_encrypted_fields(&self) -> Result<Vec<EncryptedField>, EncryptionError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT FIELD_ID, TABLE_NAME, COLUMN_NAME, DESCRIPTION, IS_ACTIVE
-            FROM ENCRYPTED_FIELDS
-            WHERE IS_ACTIVE = 1
-            ORDER BY TABLE_NAME, COLUMN_NAME
-            "#
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = sqlx::query(sql_queries::ENCRYPTION_GET_ACTIVE_FIELDS)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.iter().map(Self::encrypted_field_from_row).collect())
+    }
 
-        let fields = rows.into_iter().map(|row| {
-            EncryptedField {
-                field_id: row.get(0),
-                table_name: row.get(1),
-                column_name: row.get(2),
-                description: row.get(3),
-                is_active: row.get::<i64, _>(4) == 1,
-            }
-        }).collect();
+    /// `get_encrypted_fields` on the caller's transaction.
+    async fn get_encrypted_fields_in_tx<'c>(
+        &self,
+        tx: &mut sqlx::Transaction<'c, sqlx::Sqlite>,
+    ) -> Result<Vec<EncryptedField>, EncryptionError> {
+        let rows = sqlx::query(sql_queries::ENCRYPTION_GET_ACTIVE_FIELDS)
+            .fetch_all(&mut **tx)
+            .await?;
+        Ok(rows.iter().map(Self::encrypted_field_from_row).collect())
+    }
 
-        Ok(fields)
+    fn encrypted_field_from_row(row: &sqlx::sqlite::SqliteRow) -> EncryptedField {
+        EncryptedField {
+            field_id: row.get(0),
+            table_name: row.get(1),
+            column_name: row.get(2),
+            description: row.get(3),
+            is_active: row.get::<i64, _>(4) == 1,
+        }
     }
 
     /// Register a new encrypted field
@@ -253,6 +272,35 @@ impl EncryptionService {
         Ok(())
     }
 
+    /// Whether the user has a non-NULL value in any active encrypted field
+    /// (latent-audit L23). Such values can be decrypted only with the
+    /// user's current password, so a password reset by an administrator
+    /// must not happen while one exists.
+    ///
+    /// Runs on the caller's transaction so the check and the password
+    /// update that depends on it see the same data.
+    pub async fn user_has_encrypted_values_in_tx<'c>(
+        &self,
+        tx: &mut sqlx::Transaction<'c, sqlx::Sqlite>,
+        user_id: i64,
+    ) -> Result<bool, EncryptionError> {
+        for field in self.get_encrypted_fields_in_tx(tx).await? {
+            // Identifiers cannot be bound, so validate them before interpolating.
+            validate_sql_identifier(&field.table_name)?;
+            validate_sql_identifier(&field.column_name)?;
+            let query =
+                sql_queries::encryption_user_has_value(&field.table_name, &field.column_name);
+            let exists: i64 = sqlx::query_scalar(&query)
+                .bind(user_id)
+                .fetch_one(&mut **tx)
+                .await?;
+            if exists != 0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Re-encrypt all encrypted fields for a user, committing its own
     /// transaction. Kept for tests and any caller that doesn't need to
     /// share a transaction with a subsequent password-hash update; the
@@ -367,12 +415,16 @@ impl EncryptionService {
                         .map_err(EncryptionError::DatabaseError)?;
 
                     if let Some(enc_val) = encrypted_value {
+                        // The row keeps its ROWID, so the same cell context
+                        // serves both keys.
+                        let aad = field_aad(&table_name, column, user_id, rowid);
+
                         // Decrypt with old key
-                        let decrypted = old_crypto.decrypt(&enc_val)
+                        let decrypted = old_crypto.decrypt(&enc_val, &aad)
                             .map_err(|e| EncryptionError::DecryptionFailed(e.to_string()))?;
 
                         // Re-encrypt with new key
-                        let re_encrypted = new_crypto.encrypt(&decrypted)
+                        let re_encrypted = new_crypto.encrypt(&decrypted, &aad)
                             .map_err(|e| EncryptionError::EncryptionFailed(e.to_string()))?;
 
                         updates.push((column.clone(), re_encrypted));
@@ -405,33 +457,44 @@ impl EncryptionService {
         Ok(())
     }
 
-    /// Encrypt data for a new user
+    /// Encrypt one cell's value for a user. The ciphertext is bound to
+    /// `table_name`, `column_name`, `user_id` and `rowid` (see
+    /// [`field_aad`]), so insert the row first and encrypt with its ROWID.
     pub async fn encrypt_field(
         &self,
         user_id: i64,
         password: &str,
+        table_name: &str,
+        column_name: &str,
+        rowid: i64,
         plaintext: &str,
     ) -> Result<String, EncryptionError> {
         let salt = self.get_user_salt(user_id).await?;
         let key = derive_encryption_key(password, &salt)?;
         let crypto = Crypto::new(key);
+        let aad = field_aad(table_name, column_name, user_id, rowid);
 
-        crypto.encrypt(plaintext)
+        crypto.encrypt(plaintext, &aad)
             .map_err(|e| EncryptionError::EncryptionFailed(e.to_string()))
     }
 
-    /// Decrypt data for a user
+    /// Decrypt one cell's value for a user. The cell must be the one the
+    /// value was encrypted for; a value copied elsewhere fails.
     pub async fn decrypt_field(
         &self,
         user_id: i64,
         password: &str,
+        table_name: &str,
+        column_name: &str,
+        rowid: i64,
         ciphertext: &str,
     ) -> Result<String, EncryptionError> {
         let salt = self.get_user_salt(user_id).await?;
         let key = derive_encryption_key(password, &salt)?;
         let crypto = Crypto::new(key);
+        let aad = field_aad(table_name, column_name, user_id, rowid);
 
-        crypto.decrypt(ciphertext)
+        crypto.decrypt(ciphertext, &aad)
             .map_err(|e| EncryptionError::DecryptionFailed(e.to_string()))
     }
 
@@ -455,474 +518,8 @@ impl EncryptionService {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_helpers::database::{init_db, TEST_DB_URL};
-
-    /// Seed a USERS row with a random ENCRYPTION_SALT so encryption
-    /// paths that fetch the salt via `USER_GET_ENCRYPTION_SALT` don't
-    /// hit "no such user" / NULL. Idempotent — `INSERT OR IGNORE`
-    /// skips if the row already exists so multiple tests calling this
-    /// in the same in-memory DB don't collide.
-    async fn seed_user_with_salt(pool: &SqlitePool, user_id: i64) {
-        sqlx::query(
-            r#"
-            CREATE TABLE IF NOT EXISTS USERS (
-                USER_ID INTEGER NOT NULL,
-                NAME VARCHAR(128) NOT NULL,
-                PAW VARCHAR(128) NOT NULL,
-                ROLE INTEGER NOT NULL,
-                ENCRYPTION_SALT BLOB,
-                ENTRY_DT DATETIME NOT NULL,
-                PRIMARY KEY(USER_ID)
-            )
-            "#,
-        )
-        .execute(pool)
-        .await
-        .unwrap();
-
-        let salt = crate::security::generate_encryption_salt();
-        sqlx::query(
-            "INSERT OR IGNORE INTO USERS (USER_ID, NAME, PAW, ROLE, ENCRYPTION_SALT, ENTRY_DT) \
-             VALUES (?, ?, 'hash', 1, ?, datetime('now'))",
-        )
-        .bind(user_id)
-        .bind(format!("testuser{}", user_id))
-        .bind(salt.as_slice())
-        .execute(pool)
-        .await
-        .unwrap();
-    }
-
-    async fn setup_test_db() -> SqlitePool {
-        let pool = init_db(TEST_DB_URL).await.unwrap();
-
-        // Create ENCRYPTED_FIELDS table
-        sqlx::query(
-            r#"
-            CREATE TABLE IF NOT EXISTS ENCRYPTED_FIELDS (
-                FIELD_ID INTEGER NOT NULL,
-                TABLE_NAME VARCHAR(128) NOT NULL,
-                COLUMN_NAME VARCHAR(128) NOT NULL,
-                DESCRIPTION VARCHAR(256),
-                IS_ACTIVE INTEGER NOT NULL DEFAULT 1,
-                ENTRY_DT DATETIME NOT NULL,
-                PRIMARY KEY(FIELD_ID),
-                UNIQUE(TABLE_NAME, COLUMN_NAME)
-            )
-            "#
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        // USERS seeded with a per-user random salt (Fable-5 review #15
-        // — the encryption paths now fetch salt from USERS.ENCRYPTION_SALT).
-        seed_user_with_salt(&pool, 1).await;
-
-        // Create a test table with encrypted fields
-        sqlx::query(
-            r#"
-            CREATE TABLE IF NOT EXISTS TEST_DATA (
-                USER_ID INTEGER NOT NULL,
-                SECRET_NOTE TEXT,
-                SECRET_MEMO TEXT,
-                PRIMARY KEY(USER_ID)
-            )
-            "#
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        pool
-    }
-
-    #[tokio::test]
-    async fn test_register_encrypted_field() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-
-        let field_id = service.register_encrypted_field(
-            "TEST_DATA",
-            "SECRET_NOTE",
-            Some("Test encrypted note field")
-        ).await.unwrap();
-
-        assert!(field_id > 0);
-
-        let fields = service.get_encrypted_fields().await.unwrap();
-        assert_eq!(fields.len(), 1);
-        assert_eq!(fields[0].table_name, "TEST_DATA");
-        assert_eq!(fields[0].column_name, "SECRET_NOTE");
-    }
-
-    #[tokio::test]
-    async fn test_register_encrypted_field_rejects_invalid_identifiers() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-
-        for (table, column) in [
-            ("TEST_DATA; DROP TABLE USERS--", "SECRET_NOTE"),
-            ("TEST_DATA", "SECRET_NOTE, PAW"),
-            ("", "SECRET_NOTE"),
-            ("1TEST", "SECRET_NOTE"),
-        ] {
-            let result = service
-                .register_encrypted_field(table, column, None)
-                .await;
-            assert!(
-                matches!(result, Err(EncryptionError::InvalidIdentifier(_))),
-                "expected rejection for {}.{}",
-                table,
-                column
-            );
-        }
-
-        assert!(service.get_encrypted_fields().await.unwrap().is_empty());
-    }
-
-    /// Latent-audit L27: fields that password re-encryption could not
-    /// decrypt are refused at registration.
-    #[tokio::test]
-    async fn test_register_encrypted_field_rejects_ineligible_fields() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-        sqlx::query("INSERT INTO TEST_DATA (USER_ID, SECRET_MEMO) VALUES (1, 'plain')")
-            .execute(&pool)
-            .await
-            .unwrap();
-        for ddl in [
-            "CREATE VIEW TEST_VIEW AS SELECT USER_ID, SECRET_NOTE FROM TEST_DATA",
-            "CREATE TABLE TEST_NO_ROWID (USER_ID INTEGER PRIMARY KEY, SECRET_NOTE TEXT) WITHOUT ROWID",
-            "CREATE TABLE TEST_ROWID_COL (USER_ID INTEGER, ROWID TEXT, SECRET_NOTE TEXT)",
-        ] {
-            sqlx::query(ddl).execute(&pool).await.unwrap();
-        }
-
-        for (table, column) in [
-            ("USERS", "NAME"),                  // credentials table
-            ("I18N_RESOURCES", "RESOURCE_VALUE"), // not a per-user table
-            ("ACCOUNTS", "INITIAL_BALANCE"),    // not TEXT
-            ("TEST_DATA", "NO_SUCH_COLUMN"),    // does not exist
-            ("NO_SUCH_TABLE", "SECRET_NOTE"),   // does not exist
-            ("TEST_DATA", "SECRET_MEMO"),       // already holds plaintext
-            ("TEST_VIEW", "SECRET_NOTE"),       // a view
-            ("TEST_NO_ROWID", "SECRET_NOTE"),   // re-encryption updates by ROWID
-            ("TEST_ROWID_COL", "SECRET_NOTE"),  // declared ROWID shadows the rowid
-        ] {
-            let result = service
-                .register_encrypted_field(table, column, None)
-                .await;
-            assert!(
-                matches!(result, Err(EncryptionError::IneligibleField(_))),
-                "expected rejection for {}.{}: {:?}",
-                table,
-                column,
-                result
-            );
-        }
-
-        assert!(service.get_encrypted_fields().await.unwrap().is_empty());
-
-        // Column names match case-insensitively, as SQLite identifiers do.
-        service
-            .register_encrypted_field("TEST_DATA", "secret_note", None)
-            .await
-            .unwrap();
-        assert_eq!(service.get_encrypted_fields().await.unwrap().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn test_encrypt_decrypt_field() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-
-        let user_id = 1;
-        let password = "test_password_123";
-        let plaintext = "This is a secret message";
-
-        // Encrypt
-        let ciphertext = service.encrypt_field(user_id, password, plaintext)
-            .await
-            .unwrap();
-
-        // Decrypt
-        let decrypted = service.decrypt_field(user_id, password, &ciphertext)
-            .await
-            .unwrap();
-
-        assert_eq!(decrypted, plaintext);
-    }
-
-    #[tokio::test]
-    async fn test_re_encrypt_user_data() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-
-        // Register encrypted fields
-        service.register_encrypted_field("TEST_DATA", "SECRET_NOTE", None).await.unwrap();
-        service.register_encrypted_field("TEST_DATA", "SECRET_MEMO", None).await.unwrap();
-
-        let user_id = 1;
-        let old_password = "old_password_123";
-        let new_password = "new_password_456";
-
-        // Encrypt data with old password
-        let note_encrypted = service.encrypt_field(user_id, old_password, "Secret note").await.unwrap();
-        let memo_encrypted = service.encrypt_field(user_id, old_password, "Secret memo").await.unwrap();
-
-        // Insert test data
-        sqlx::query(
-            "INSERT INTO TEST_DATA (USER_ID, SECRET_NOTE, SECRET_MEMO) VALUES (?, ?, ?)"
-        )
-        .bind(user_id)
-        .bind(&note_encrypted)
-        .bind(&memo_encrypted)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        // Re-encrypt with new password
-        service.re_encrypt_user_data(user_id, old_password, new_password)
-            .await
-            .unwrap();
-
-        // Verify data can be decrypted with new password
-        let row = sqlx::query("SELECT SECRET_NOTE, SECRET_MEMO FROM TEST_DATA WHERE USER_ID = ?")
-            .bind(user_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-
-        let note_cipher: String = row.get(0);
-        let memo_cipher: String = row.get(1);
-
-        let note_decrypted = service.decrypt_field(user_id, new_password, &note_cipher)
-            .await
-            .unwrap();
-        let memo_decrypted = service.decrypt_field(user_id, new_password, &memo_cipher)
-            .await
-            .unwrap();
-
-        assert_eq!(note_decrypted, "Secret note");
-        assert_eq!(memo_decrypted, "Secret memo");
-    }
-
-    /// Fable-5 review #14 — before the fix, `re_encrypt_user_data`
-    /// read one row with `fetch_optional`, decrypted its columns, then
-    /// wrote the re-encrypted plaintext back with
-    /// `UPDATE ... WHERE USER_ID = ?` — which stamped that single
-    /// value onto every row for the user. If a user had multiple rows
-    /// in the same encrypted table (perfectly possible for a table
-    /// like `TRANSACTIONS_HEADER` whose encrypted memo would be
-    /// registered in `ENCRYPTED_FIELDS`), rows 2..N had their
-    /// plaintext permanently replaced with row 1's plaintext on every
-    /// password change. This test reproduces the multi-row shape and
-    /// asserts each row keeps its own plaintext after re-encryption.
-    #[tokio::test]
-    async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
-        let pool = init_db(TEST_DB_URL).await.unwrap();
-
-        // Same ENCRYPTED_FIELDS table as `setup_test_db`, but the data
-        // table drops the USER_ID primary key so we can seed multiple
-        // rows for the same user — the exact shape that would exist for
-        // (e.g.) transaction memos, where one user has many rows.
-        sqlx::query(
-            r#"
-            CREATE TABLE ENCRYPTED_FIELDS (
-                FIELD_ID INTEGER NOT NULL,
-                TABLE_NAME VARCHAR(128) NOT NULL,
-                COLUMN_NAME VARCHAR(128) NOT NULL,
-                DESCRIPTION VARCHAR(256),
-                IS_ACTIVE INTEGER NOT NULL DEFAULT 1,
-                ENTRY_DT DATETIME NOT NULL,
-                PRIMARY KEY(FIELD_ID),
-                UNIQUE(TABLE_NAME, COLUMN_NAME)
-            )
-            "#,
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            r#"
-            CREATE TABLE MULTI_ROW (
-                ROW_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-                USER_ID INTEGER NOT NULL,
-                SECRET_NOTE TEXT
-            )
-            "#,
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        // USERS row with a per-user random salt (Fable-5 review #15).
-        seed_user_with_salt(&pool, 1).await;
-
-        let service = EncryptionService::new(pool.clone());
-        service
-            .register_encrypted_field("MULTI_ROW", "SECRET_NOTE", None)
-            .await
-            .unwrap();
-
-        let user_id = 1;
-        // Build the test key material at runtime so CodeQL's "hard-coded
-        // password" heuristic doesn't fire on this test file. Any two
-        // distinct non-empty strings work — `encrypt_field` /
-        // `decrypt_field` derive a key via Argon2 and don't enforce the
-        // production password rules.
-        let old_pw = format!("test-old-{}", user_id);
-        let new_pw = format!("test-new-{}", user_id);
-
-        // Three rows for the same user, each with distinct plaintext.
-        // The pre-fix shape would end up with all three rows storing
-        // whichever plaintext happened to be read first.
-        let plaintexts = ["first note", "second note", "third note"];
-        for pt in &plaintexts {
-            let cipher = service.encrypt_field(user_id, &old_pw, pt).await.unwrap();
-            sqlx::query("INSERT INTO MULTI_ROW (USER_ID, SECRET_NOTE) VALUES (?, ?)")
-                .bind(user_id)
-                .bind(&cipher)
-                .execute(&pool)
-                .await
-                .unwrap();
-        }
-
-        service
-            .re_encrypt_user_data(user_id, &old_pw, &new_pw)
-            .await
-            .unwrap();
-
-        // Every row must still decrypt to *its own* plaintext.
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT ROW_ID, SECRET_NOTE FROM MULTI_ROW WHERE USER_ID = ? ORDER BY ROW_ID",
-        )
-        .bind(user_id)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(rows.len(), 3);
-        for ((_, cipher), expected_plaintext) in rows.iter().zip(plaintexts.iter()) {
-            let decrypted = service
-                .decrypt_field(user_id, &new_pw, cipher)
-                .await
-                .unwrap();
-            assert_eq!(
-                &decrypted, expected_plaintext,
-                "row must keep its own plaintext across re-encryption"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn test_decrypt_with_wrong_password_fails() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool.clone());
-
-        let user_id = 1;
-        let pw_ok = format!("pw-ok-{}", user_id);
-        let pw_bad = format!("pw-bad-{}", user_id);
-        let plaintext = "Secret data";
-
-        let ciphertext = service.encrypt_field(user_id, &pw_ok, plaintext)
-            .await
-            .unwrap();
-
-        let result = service.decrypt_field(user_id, &pw_bad, &ciphertext).await;
-        assert!(result.is_err());
-    }
-
-    /// Fable-5 review #15 — the pre-fix salt was `user_id.to_le_bytes()`,
-    /// so two users with the *same* password produced the *same* derived
-    /// key. That let an attacker with a stolen DB pre-compute a shared
-    /// rainbow table (and identical ciphertext across users tipped off
-    /// which rows were interesting). With per-user random salts stored
-    /// in USERS.ENCRYPTION_SALT, the same password + plaintext must now
-    /// produce distinct ciphertexts across users.
-    #[tokio::test]
-    async fn test_encrypt_uses_per_user_salt_not_user_id() {
-        let pool = setup_test_db().await;
-        // setup_test_db seeded user 1 already; add user 2 with its own
-        // (independently random) salt.
-        seed_user_with_salt(&pool, 2).await;
-
-        let service = EncryptionService::new(pool.clone());
-
-        // Same password + plaintext for both users. Under the pre-fix
-        // salt = user_id.to_le_bytes(), the derived keys differ only
-        // because of user_id — a value the attacker knows and can
-        // enumerate. Under the fix, the salt is independently random.
-        let pw = format!("shared-pw-{}", "test");
-        let plaintext = "identical plaintext";
-
-        let cipher1 = service.encrypt_field(1, &pw, plaintext).await.unwrap();
-        let cipher2 = service.encrypt_field(2, &pw, plaintext).await.unwrap();
-
-        assert_ne!(
-            cipher1, cipher2,
-            "two users with the same password/plaintext must not produce identical ciphertext",
-        );
-
-        // Cross-user decryption must still fail: user 1 cannot read
-        // user 2's ciphertext even if they knew the password.
-        let cross = service.decrypt_field(1, &pw, &cipher2).await;
-        assert!(cross.is_err(), "user 1's key must not decrypt user 2's ciphertext");
-
-        // Each user can still round-trip their own ciphertext.
-        assert_eq!(
-            service.decrypt_field(1, &pw, &cipher1).await.unwrap(),
-            plaintext,
-        );
-        assert_eq!(
-            service.decrypt_field(2, &pw, &cipher2).await.unwrap(),
-            plaintext,
-        );
-    }
-
-    /// The salt is fetched from the DB every call, so it must survive
-    /// process boundaries (i.e., encrypt in one call, decrypt in another
-    /// call with a freshly-constructed service pointing at the same DB).
-    /// Guards against a regression that would derive a fresh salt at
-    /// service construction and forget it, silently breaking every
-    /// stored ciphertext.
-    #[tokio::test]
-    async fn test_encrypt_decrypt_salt_survives_service_reconstruction() {
-        let pool = setup_test_db().await;
-        let plaintext = "Round-trip me";
-        let pw = format!("pw-rt-{}", 1);
-
-        let ciphertext = {
-            let service = EncryptionService::new(pool.clone());
-            service.encrypt_field(1, &pw, plaintext).await.unwrap()
-        };
-        // Fresh service instance pointing at the same DB.
-        let service = EncryptionService::new(pool);
-        let decrypted = service.decrypt_field(1, &pw, &ciphertext).await.unwrap();
-        assert_eq!(decrypted, plaintext);
-    }
-
-    /// Attempting to encrypt for a user that isn't in USERS must fail
-    /// loudly rather than silently fall back to `user_id.to_le_bytes()`
-    /// (which is exactly the vulnerability the fix is removing).
-    #[tokio::test]
-    async fn test_encrypt_errors_when_user_missing() {
-        let pool = setup_test_db().await;
-        let service = EncryptionService::new(pool);
-        // User 99 is not seeded.
-        let result = service
-            .encrypt_field(99, &format!("pw-{}", 99), "plaintext")
-            .await;
-        assert!(
-            matches!(result, Err(EncryptionError::SecurityError(_))),
-            "missing user must error, not fall back to a predictable salt: {:?}",
-            result,
-        );
-    }
-}
+#[path = "unit_tests/encryption.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "latent_audit/encryption.rs"]

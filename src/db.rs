@@ -1,6 +1,7 @@
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use sqlx::Acquire; // for `PoolConnection::begin`
 use sqlx::Executor;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
 use crate::sql_queries;
@@ -10,6 +11,21 @@ use crate::sql_queries;
 // but crashes the installed .msi/.exe at startup, because the installed app's
 // CWD is the install directory and `res/sql/dbaccess.sql` is not there.
 const INIT_SQL: &str = include_str!("../res/sql/dbaccess.sql");
+
+/// Turn an i18n seed statement of dbaccess.sql (`INSERT OR IGNORE INTO
+/// I18N_RESOURCES ...`) into an upsert that brings an existing row's wording
+/// up to date (latent-audit L33). Every other statement is returned as it is.
+fn i18n_seed_statement(statement: &str) -> std::borrow::Cow<'_, str> {
+    match statement.strip_prefix(sql_queries::I18N_SEED_INSERT_PREFIX) {
+        Some(rest) => std::borrow::Cow::Owned(format!(
+            "{}{}{}",
+            sql_queries::I18N_SEED_UPSERT_PREFIX,
+            rest,
+            sql_queries::I18N_SEED_UPSERT_SUFFIX
+        )),
+        None => std::borrow::Cow::Borrowed(statement),
+    }
+}
 
 /// Connect to a SQLite database with the given URL.
 ///
@@ -90,6 +106,9 @@ impl Database {
     /// all fine inside a tx — no PRAGMA / VACUUM / ATTACH lives there),
     /// and `INSERT OR IGNORE` keeps re-runs idempotent so a mid-tx
     /// failure on a subsequent boot still recovers cleanly.
+    ///
+    /// The i18n seed statements run as an upsert (see `i18n_seed_statement`)
+    /// so a wording fixed in dbaccess.sql also reaches an existing database.
     pub async fn initialize(&self) -> Result<(), sqlx::Error> {
         // Remove comment lines first
         let cleaned_sql: Vec<&str> = INIT_SQL
@@ -102,7 +121,8 @@ impl Database {
         for statement in sql_without_comments.split(';') {
             let trimmed = statement.trim();
             if !trimmed.is_empty() {
-                sqlx::query(trimmed).execute(&mut *tx).await?;
+                let sql = i18n_seed_statement(trimmed);
+                sqlx::query(&sql).execute(&mut *tx).await?;
             }
         }
         tx.commit().await?;
@@ -668,14 +688,18 @@ impl Database {
     /// FK enforcement is disabled for the duration of the recreate
     /// because DROP TABLE on a table that other tables reference
     /// (`TRANSACTIONS_HEADER.SHOP_ID`, `RECURRING_RULES.SHOP_ID`)
-    /// would otherwise trigger the parent-check. We flip it back on
-    /// and run `PRAGMA foreign_key_check` before returning so a
-    /// dangling reference from a botched copy is caught here rather
-    /// than at the next query. The connection is acquired once and
-    /// used for every step so the `PRAGMA foreign_keys` toggle stays
-    /// within scope (it is per-connection).
+    /// would otherwise trigger the parent-check. `PRAGMA
+    /// foreign_key_check` runs once before the recreate and once
+    /// inside the transaction before COMMIT; only violations that the
+    /// recreate added fail the migration, and they roll it back.
+    /// Violations that were already in the DB (for example detail rows
+    /// whose header was deleted long ago) are not this migration's to
+    /// fix, so they no longer stop the app from starting. The
+    /// connection is acquired once and used for every step so the
+    /// `PRAGMA foreign_keys` toggle stays within scope (it is
+    /// per-connection).
     pub async fn migrate_shops_user_id_cascade(&self) -> Result<(), sqlx::Error> {
-        use sqlx::{Acquire, Executor, Row};
+        use sqlx::{Acquire, Executor};
 
         let has_cascade: i64 = sqlx::query_scalar(sql_queries::SHOPS_HAS_USER_CASCADE_FK)
             .fetch_one(&self.pool)
@@ -685,6 +709,10 @@ impl Database {
         }
 
         let mut conn = self.pool.acquire().await?;
+
+        // Baseline taken before anything changes, so the check below
+        // can tell violations the recreate added from ones already here.
+        let before = fetch_fk_violations(&mut conn).await?;
 
         // Turn FKs off on THIS connection so the recreate doesn't trip
         // the parent-check when we DROP the old SHOPS table.
@@ -711,6 +739,23 @@ impl Database {
             // already gave us the constraint via an auto-index; this
             // is a friendlier alias.
             tx.execute(sql_queries::MIGRATE_SHOPS_UNIQUE_CREATE_INDEX).await?;
+
+            // Checked before COMMIT so a botched copy is rolled back
+            // (dropping `tx` without committing) instead of being
+            // reported after it is already saved.
+            let after = fetch_fk_violations(&mut tx).await?;
+            let added = new_fk_violations(&before, &after);
+            if let Some(first) = added.first() {
+                return Err(sqlx::Error::Protocol(format!(
+                    "SHOPS CASCADE migration would add {} foreign-key violations \
+                     (first: {} row {} -> {}); rolled back",
+                    added.len(),
+                    first.table,
+                    first.rowid.map_or_else(|| "?".to_string(), |id| id.to_string()),
+                    first.parent,
+                )));
+            }
+
             tx.commit().await?;
             Ok::<(), sqlx::Error>(())
         }
@@ -728,26 +773,6 @@ impl Database {
         // one the caller needs to reason about first.
         migration?;
         restore?;
-
-        // Belt and braces — if the copy dropped a reference on the
-        // floor, catch it here (returned as one row per violation).
-        // Only runs when both the migration and the FK-restore
-        // succeeded, so a false positive from the FK-off window can't
-        // shadow a real integrity problem.
-        let violations = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEY_CHECK)
-            .fetch_all(&mut *conn)
-            .await?;
-        if !violations.is_empty() {
-            let sample: String = violations
-                .first()
-                .and_then(|row| row.try_get::<String, _>(0).ok())
-                .unwrap_or_else(|| "unknown table".to_string());
-            return Err(sqlx::Error::Protocol(format!(
-                "SHOPS CASCADE migration left {} foreign-key violations (first: {})",
-                violations.len(),
-                sample,
-            )));
-        }
 
         Ok(())
     }
@@ -871,6 +896,59 @@ pub fn get_db_path() -> PathBuf {
     PathBuf::from(home)
         .join(DB_DIR_NAME)
         .join(DB_FILE_NAME)
+}
+
+/// One row of `PRAGMA foreign_key_check`: the child table, the child
+/// row's rowid (NULL for WITHOUT ROWID tables), the parent table and
+/// the index of the FK within the child table.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct FkViolation {
+    table: String,
+    rowid: Option<i64>,
+    parent: String,
+    fkid: i64,
+}
+
+async fn fetch_fk_violations(
+    conn: &mut sqlx::SqliteConnection,
+) -> Result<Vec<FkViolation>, sqlx::Error> {
+    use sqlx::Row;
+
+    let rows = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEY_CHECK)
+        .fetch_all(conn)
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(FkViolation {
+                table: row.try_get(0)?,
+                rowid: row.try_get(1)?,
+                parent: row.try_get(2)?,
+                fkid: row.try_get(3)?,
+            })
+        })
+        .collect()
+}
+
+/// Violations in `after` that were not already in `before`, in the
+/// order of `after`. Each row in `before` cancels at most one equal row
+/// in `after`. A count map keeps this linear, since an old DB can hold
+/// many violations and this runs while the write transaction is open.
+fn new_fk_violations(before: &[FkViolation], after: &[FkViolation]) -> Vec<FkViolation> {
+    let mut remaining: HashMap<&FkViolation, usize> = HashMap::new();
+    for v in before {
+        *remaining.entry(v).or_insert(0) += 1;
+    }
+    after
+        .iter()
+        .filter(|v| match remaining.get_mut(v) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => true,
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -1202,6 +1280,152 @@ mod tests {
         // Re-running on an existing database must stay a no-op (every statement
         // in dbaccess.sql is IF NOT EXISTS / INSERT OR IGNORE).
         db.initialize().await.expect("initialize should be idempotent");
+    }
+
+    async fn i18n_value(db: &Database, key: &str, lang: &str) -> Option<String> {
+        sqlx::query_scalar(
+            "SELECT RESOURCE_VALUE FROM I18N_RESOURCES WHERE RESOURCE_KEY = ? AND LANG_CODE = ?",
+        )
+        .bind(key)
+        .bind(lang)
+        .fetch_optional(db.pool())
+        .await
+        .expect("Failed to read I18N_RESOURCES")
+    }
+
+    // latent-audit L33: the i18n seed used INSERT OR IGNORE, so a wording fixed
+    // in dbaccess.sql never reached a database that already had the row.
+    #[tokio::test]
+    async fn should_update_the_wording_when_the_database_has_an_older_seeded_text() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+        let seeded = i18n_value(&db, "detail_mgmt.item_name_placeholder", "ja")
+            .await
+            .expect("the key should be seeded");
+
+        sqlx::query(
+            "UPDATE I18N_RESOURCES SET RESOURCE_VALUE = 'old wording', UPDATE_DT = NULL \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .execute(db.pool())
+        .await
+        .expect("Failed to set the old wording");
+
+        db.initialize().await.expect("initialize should succeed on an existing database");
+
+        assert_eq!(
+            i18n_value(&db, "detail_mgmt.item_name_placeholder", "ja").await,
+            Some(seeded),
+            "startup should bring the wording up to date"
+        );
+        let update_dt: Option<String> = sqlx::query_scalar(
+            "SELECT UPDATE_DT FROM I18N_RESOURCES \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .expect("Failed to read UPDATE_DT");
+        assert!(update_dt.is_some(), "the updated row should record UPDATE_DT");
+    }
+
+    #[tokio::test]
+    async fn should_update_the_wording_when_the_key_is_stored_under_another_resource_id() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+        let seeded = i18n_value(&db, "detail_mgmt.item_name_placeholder", "en")
+            .await
+            .expect("the key should be seeded");
+
+        sqlx::query(
+            "UPDATE I18N_RESOURCES SET RESOURCE_ID = 999999, RESOURCE_VALUE = 'old wording' \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'en'",
+        )
+        .execute(db.pool())
+        .await
+        .expect("Failed to move the row");
+
+        db.initialize().await.expect("initialize should succeed on an existing database");
+
+        assert_eq!(
+            i18n_value(&db, "detail_mgmt.item_name_placeholder", "en").await,
+            Some(seeded)
+        );
+    }
+
+    #[tokio::test]
+    async fn should_keep_the_other_row_when_only_the_resource_id_is_taken() {
+        let db = memory_db().await;
+        db.initialize().await.expect("initialize should succeed");
+
+        // A database where the seed's RESOURCE_ID already holds a different key.
+        let id: i64 = sqlx::query_scalar(
+            "SELECT RESOURCE_ID FROM I18N_RESOURCES \
+             WHERE RESOURCE_KEY = 'detail_mgmt.item_name_placeholder' AND LANG_CODE = 'ja'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .expect("Failed to read RESOURCE_ID");
+        sqlx::query("UPDATE I18N_RESOURCES SET RESOURCE_KEY = 'custom.other_key' WHERE RESOURCE_ID = ?")
+            .bind(id)
+            .execute(db.pool())
+            .await
+            .expect("Failed to take the RESOURCE_ID");
+
+        db.initialize().await.expect("a RESOURCE_ID collision should not stop startup");
+
+        assert!(i18n_value(&db, "custom.other_key", "ja").await.is_some(), "the other row stays");
+    }
+
+    /// `(RESOURCE_ID, 'KEY', 'LANG'` triples of every i18n row in dbaccess.sql.
+    fn seeded_i18n_rows() -> Vec<(i64, String, String)> {
+        let mut rows = Vec::new();
+        let mut in_i18n = false;
+        for line in INIT_SQL.lines() {
+            let line = line.trim();
+            if line.starts_with("INSERT OR IGNORE INTO I18N_RESOURCES") {
+                in_i18n = true;
+            }
+            if !in_i18n || line.starts_with("--") {
+                continue;
+            }
+            if line.ends_with(';') {
+                in_i18n = false;
+            }
+            let values = match line.find("VALUES") {
+                Some(pos) => &line[pos + "VALUES".len()..],
+                None => line,
+            };
+            let Some(start) = values.find('(') else { continue };
+            let mut parts = values[start + 1..].splitn(4, ',');
+            let (Some(id), Some(key), Some(lang)) = (parts.next(), parts.next(), parts.next()) else {
+                continue;
+            };
+            let (key, lang) = (key.trim(), lang.trim());
+            let Ok(id) = id.trim().parse::<i64>() else { continue };
+            if key.len() < 2 || !key.starts_with('\'') || !key.ends_with('\'') || !lang.starts_with('\'') {
+                continue;
+            }
+            rows.push((id, key.trim_matches('\'').to_string(), lang.trim_matches('\'').to_string()));
+        }
+        rows
+    }
+
+    // With the seed now overwriting existing wording, a second row for the same
+    // key would silently replace the first; a reused RESOURCE_ID is still skipped.
+    #[test]
+    fn should_seed_each_resource_id_and_key_once_when_dbaccess_sql_is_read() {
+        let rows = seeded_i18n_rows();
+        assert!(rows.len() > 1000, "the parser should find the i18n rows (found {})", rows.len());
+
+        let mut ids = std::collections::HashSet::new();
+        let mut keys = std::collections::HashSet::new();
+        let dup_ids: Vec<_> = rows.iter().filter(|(id, _, _)| !ids.insert(*id)).collect();
+        let dup_keys: Vec<_> = rows
+            .iter()
+            .filter(|(_, key, lang)| !keys.insert((key.clone(), lang.clone())))
+            .collect();
+        assert!(dup_ids.is_empty(), "RESOURCE_ID used twice: {:?}", dup_ids);
+        assert!(dup_keys.is_empty(), "RESOURCE_KEY + LANG_CODE seeded twice: {:?}", dup_keys);
     }
 
     #[tokio::test]
@@ -1971,6 +2195,71 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(remaining, 0, "SHOPS rows must cascade with their owner");
+    }
+
+    /// Adds a parent/child pair unrelated to SHOPS and leaves one child
+    /// row pointing at a parent that does not exist, the same shape as
+    /// detail rows whose transaction header was deleted long ago.
+    async fn seed_unrelated_fk_violation(db: &Database) {
+        sqlx::query("CREATE TABLE PARENTS (PARENT_ID INTEGER PRIMARY KEY)")
+            .execute(db.pool()).await.unwrap();
+        sqlx::query(
+            "CREATE TABLE CHILDREN (CHILD_ID INTEGER PRIMARY KEY, PARENT_ID INTEGER NOT NULL, \
+             FOREIGN KEY (PARENT_ID) REFERENCES PARENTS(PARENT_ID))",
+        )
+        .execute(db.pool()).await.unwrap();
+        // FK enforcement is per-connection, so the toggle and the
+        // INSERT must share one connection.
+        let mut conn = db.pool().acquire().await.unwrap();
+        sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_OFF)
+            .execute(&mut *conn).await.unwrap();
+        sqlx::query("INSERT INTO CHILDREN (CHILD_ID, PARENT_ID) VALUES (1, 999)")
+            .execute(&mut *conn).await.unwrap();
+        sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_ON)
+            .execute(&mut *conn).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn should_migrate_shops_when_an_unrelated_table_already_has_a_dangling_reference() {
+        let db = setup_pre_cascade_shops_db().await;
+        sqlx::query("INSERT INTO USERS (USER_ID, NAME) VALUES (1, 'alice')")
+            .execute(db.pool()).await.unwrap();
+        sqlx::query("INSERT INTO SHOPS (SHOP_ID, USER_ID, SHOP_NAME) VALUES (1, 1, 'AEON')")
+            .execute(db.pool()).await.unwrap();
+        seed_unrelated_fk_violation(&db).await;
+
+        db.migrate_shops_user_id_cascade()
+            .await
+            .expect("a dangling reference elsewhere must not fail the SHOPS migration");
+        assert_eq!(shops_user_fk_cascade_count(&db).await, 1);
+    }
+
+    #[test]
+    fn should_report_only_new_violations_when_some_were_already_there() {
+        let v = |table: &str, rowid: i64, parent: &str| FkViolation {
+            table: table.to_string(),
+            rowid: Some(rowid),
+            parent: parent.to_string(),
+            fkid: 0,
+        };
+        let before = vec![v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER")];
+        let after = vec![
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+            v("TRANSACTIONS_HEADER", 5, "SHOPS"),
+        ];
+
+        assert_eq!(new_fk_violations(&before, &after), vec![v("TRANSACTIONS_HEADER", 5, "SHOPS")]);
+        assert!(new_fk_violations(&before, &before).is_empty());
+
+        // One old row cancels only one of two equal rows after.
+        let twice = vec![
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+            v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER"),
+        ];
+        assert_eq!(
+            new_fk_violations(&before, &twice),
+            vec![v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER")]
+        );
     }
 }
 

@@ -1,9 +1,7 @@
 //! Latent-audit regression tests (Opus 5.5, 2026-09-26) — transaction domain.
 //!
-//! Every test here asserts the CORRECT behaviour for a latent bug from
-//! `work/bug_list_opus_5_5_latent_audit_2026-09-26.md`, so it FAILS on the
-//! current code (TDD red phase) and is `#[ignore]`d until the fix lands.
-//! Run with: `cargo test --lib latent_ -- --ignored`.
+//! Each test pins a bug found in the 2026-09 latent-bug audit. The bugs are
+//! fixed, and the tests run in the normal `cargo test` suite.
 
 use super::*;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -29,6 +27,7 @@ async fn init_schema(pool: &SqlitePool) {
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_CASH,
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_BANK,
         sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE,
+        sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_CATEGORY2,
@@ -924,3 +923,13 @@ async fn latent_m1_invalid_is_scheduled_is_rejected() {
     let header = service.get_transaction_header(USER, txn_id).await.unwrap();
     assert_eq!(header.is_scheduled, 0, "a rejected update must not change the flag");
 }
+
+// Transaction cancellation (whole expense + its refund) tests share this
+// module's schema and HOME sandbox helpers.
+#[path = "../unit_tests/transaction_cancellation.rs"]
+mod cancellation;
+
+// The transaction list's description (first detail's item name + count)
+// shares this module's schema helpers.
+#[path = "../unit_tests/transaction_list_summary.rs"]
+mod list_summary;

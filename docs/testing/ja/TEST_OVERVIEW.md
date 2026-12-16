@@ -2,7 +2,7 @@
 
 このドキュメントは、KakeiBonプロジェクトのテスト戦略、実行方法、テストケースの全体像を説明します。
 
-**最終更新**: 2026-05-23 JST (v2.3.0)
+**最終更新**: 2026-12-16 JST
 **総テスト数**: 994件（Rust 371件 + JavaScript 623件）。本文中の各 suite ごとの内訳は v1 系の古い数字を含む場合があります。正確な集計は CHANGELOG と count_lines 履歴を参照してください。
 
 ---
@@ -86,15 +86,9 @@ KakeiBonByRust/
 │       ├── encryption.rs
 │       └── ...
 │
-├── res/tests/                    # JavaScriptフロントエンド
-│   ├── validation-helpers.js     # 共通バリデーション関数
-│   ├── password-validation-tests.js    # パスワードテストスイート
-│   ├── username-validation-tests.js    # ユーザー名テストスイート
-│   ├── user-edit-validation-tests.js   # ユーザー編集テストスイート
-│   ├── admin-setup.test.js       # 管理者登録テスト
-│   ├── user-addition.test.js     # ユーザー追加テスト
-│   ├── login.test.js             # ログインテスト
-│   ├── user-deletion.test.js     # ユーザー削除テスト
+├── tests/frontend/               # JavaScriptフロントエンド
+│   ├── pages/                    # 実際の画面を起動するテスト
+│   │   └── _page-harness.js      # 画面起動の共通部品
 │   ├── transaction-*.test.js     # 取引関連テスト
 │   └── aggregation-*.test.js     # 集計関連テスト
 │
@@ -122,10 +116,12 @@ KakeiBonByRust/
 cargo test
 
 # JavaScriptテストを実行
-cd res/tests
+cd tests/frontend
 npm install  # 初回のみ
 npm test
 ```
+
+JavaScript テストには Node.js 20・22・24 以降が必要です（Jest 30 と、それが使う `glob` / `minimatch` が Node.js 18 では動きません）。対応範囲は `tests/frontend/package.json` の `engines` に書いてあります。
 
 ### 特定のテストのみ実行
 
@@ -134,8 +130,8 @@ npm test
 cargo test validation::
 
 # JavaScript: ログインテストのみ
-cd res/tests
-npm test login.test.js
+cd tests/frontend
+npm test pages/index-login-page.test.js
 ```
 
 ---
@@ -150,7 +146,7 @@ npm test login.test.js
 - テスト関数名、説明、ファイル名、行番号を含む
 
 ### [GreenBook] [フロントエンドテストインデックス](FRONTEND_TEST_INDEX.md)
-- **総テスト数**: 262件以上
+- **総テスト数**: インデックス冒頭の件数を参照 (テストを変えるたびに更新)
 - JavaScriptで実装されたすべてのテストケースを表形式で網羅
 - テスト名、説明、使用箇所を含む
 
@@ -219,25 +215,26 @@ cargo tarpaulin --out Html
 #### すべてのテストを実行
 
 ```bash
-cd res/tests
+cd tests/frontend
 npm test
 ```
 
 出力例：
 ```
-PASS  ./admin-setup.test.js
-PASS  ./login.test.js
-PASS  ./user-deletion.test.js
+PASS  ./pages/index-setup-validation.test.js
+PASS  ./pages/index-login-page.test.js
+PASS  ./pages/user-management-delete-page.test.js
 ...
-Tests: 262 passed, 262 total
+Tests:       <passed> passed, <skipped> skipped, <total> total
 ```
 
 #### 特定のテストファイルのみ実行
 
 ```bash
-npm test admin-setup.test.js
-npm test login.test.js
-npm test user-deletion.test.js
+cd tests/frontend
+npm test pages/index-setup-validation.test.js
+npm test pages/index-login-page.test.js
+npm test pages/user-management-delete-page.test.js
 ```
 
 #### 特定のテストケースのみ実行
@@ -258,13 +255,6 @@ npm test -- --watch
 
 ```bash
 npm run test:coverage
-```
-
-#### スタンドアロンテスト（Node.js、依存関係なし）
-
-```bash
-node login-test-standalone.js
-node backend-validation-standalone.js
 ```
 
 ---
@@ -312,45 +302,35 @@ mod tests {
 
 ### JavaScriptテストの追加
 
-#### パターン1: 共通テストスイートに追加（推奨）
-
-既存のバリデーションに新しいテストケースを追加する場合：
+アプリのルールの写しではなく、実際の画面を試す。`tests/frontend/pages/_page-harness.js` で画面を起動し、フォームに入力して送信し、表示されたメッセージと `invoke` に送られたコマンドを確かめる：
 
 ```javascript
-// res/tests/password-validation-tests.js
+// tests/frontend/pages/new-screen.test.js
+import { jest } from '@jest/globals';
+import { mockPageModules, loadPageBody, bootPage, flush, callsOf } from './_page-harness.js';
 
-export function testNewPasswordRule(validationFn) {
-    describe('New Password Rule', () => {
-        test('should enforce new rule', () => {
-            const result = validationFn('test', 'test');
-            expect(result.valid).toBe(false);
-            expect(result.message).toBe('New rule error!');
-        });
-    });
-}
-```
+const { invoke } = mockPageModules(jest, {
+    invoke: (cmd) => (cmd === 'save_something' ? 1 : null),
+});
 
-#### パターン2: 新しい画面のテスト追加
+loadPageBody('new-screen.html');
+await import('../../../res/js/new-screen.js');
+await bootPage();
 
-新しい画面を追加した場合：
+test('should show the required message and not save when the name is blank', async () => {
+    document.getElementById('name').value = '   ';
+    document.getElementById('new-form').dispatchEvent(
+        new Event('submit', { cancelable: true, bubbles: true })
+    );
+    await flush(10);
 
-```javascript
-// res/tests/new-screen.test.js
-
-import { validatePassword } from './validation-helpers.js';
-import { runAllPasswordTests } from './password-validation-tests.js';
-
-// 共通パスワードテストを実行
-runAllPasswordTests(validatePassword, 'New Screen Password Validation');
-
-// 画面固有のテストを追加
-describe('New Screen Specific Tests', () => {
-    test('specific edge case', () => {
-        const result = validatePassword('特定のケース', '特定のケース');
-        expect(result.valid).toBe(true);
-    });
+    const nameError = document.getElementById('name').parentElement.querySelector('.validation-error');
+    expect(nameError.textContent).toBe('validation.required');
+    expect(callsOf(invoke, 'save_something')).toHaveLength(0);
 });
 ```
+
+複数の画面で共通の確認は、使うテストの隣の補助ファイルにまとめる (例: `pages/_user-self-edit-checks.js`)。
 
 ### テストインデックスの更新
 
@@ -431,14 +411,14 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'
+          node-version: 'lts/*'
       - name: Install dependencies
         run: |
-          cd res/tests
+          cd tests/frontend
           npm install
       - name: Run JavaScript tests
         run: |
-          cd res/tests
+          cd tests/frontend
           npm test
 ```
 
@@ -484,7 +464,7 @@ node --experimental-vm-modules node_modules/jest/bin/jest.js
 #### 依存関係エラー
 
 ```bash
-cd res/tests
+cd tests/frontend
 rm -rf node_modules package-lock.json
 npm install
 npm test
@@ -549,7 +529,7 @@ Jest設定で`testEnvironment: "jsdom"`を指定
    cargo tarpaulin --out Html
    
    # JavaScript
-   cd res/tests
+   cd tests/frontend
    npm run test:coverage
    ```
 
