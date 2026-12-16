@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-16 JST  
-**総テスト数**: 525件 (差分反映後。`cargo test --lib` の権威的総数は 793 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 530件 (差分反映後。`cargo test --lib` の権威的総数は 798 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -147,8 +147,9 @@
 | `test_long_password` | 長いパスワードのハッシュ化 | src/security.rs | 248 |
 | `test_unicode_password` | Unicodeパスワードのハッシュ化 | src/security.rs | 256 |
 | `test_special_characters_password` | 特殊文字パスワードのハッシュ化 | src/security.rs | 264 |
+| `should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt` | 保存済みハッシュのソルトで作った鍵が、そのハッシュと一致しない (Devin セキュリティレビュー 3回目) | src/unit_tests/security.rs | 153 |
 
-**合計**: 13件
+**合計**: 14件
 
 ### crypto.rs
 
@@ -171,8 +172,9 @@ AES-256-GCM暗号化・復号化のテスト。
 | `test_numeric_strings` | 数値文字列の暗号化 | src/crypto.rs | 264 |
 | `test_json_like_string` | JSON形式文字列の暗号化 | src/crypto.rs | 275 |
 | `test_sql_like_string` | SQL形式文字列の暗号化 | src/crypto.rs | 286 |
+| `should_fail_to_decrypt_when_the_associated_data_differs` | 関連データが違うと復号に失敗する (Devin セキュリティレビュー 3回目) | src/unit_tests/crypto.rs | 191 |
 
-**合計**: 15件
+**合計**: 16件
 
 ### db.rs
 
@@ -386,8 +388,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/encryption.rs | 621 |
 | `latent_l27_password_change_survives_plaintext_column_registration` | USERS.NAME の登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 47 |
 | `latent_l27_password_change_survives_non_text_column_registration` | INTEGER カラムの登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs | 68 |
+| `should_fail_to_decrypt_when_a_value_is_copied_to_another_row` | 別の行に写した暗号文は復号に失敗する (Devin セキュリティレビュー 3回目) | src/services/unit_tests/encryption.rs | 497 |
+| `should_fail_to_decrypt_when_a_value_is_copied_to_another_column` | 別の列に写した暗号文は復号に失敗する (Devin セキュリティレビュー 3回目) | src/services/unit_tests/encryption.rs | 520 |
+| `should_decrypt_when_table_and_column_names_differ_only_in_case` | テーブル名・列名の大文字小文字の違いは関連データに影響しない | src/services/unit_tests/encryption.rs | 544 |
 
-**合計**: 11件
+**合計**: 14件
 
 ### services/account.rs
 
@@ -821,10 +826,10 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **502件** |
+| **インラインテスト** | **507件** |
 | validation.rs | 25 |
-| security.rs | 13 |
-| crypto.rs | 15 |
+| security.rs | 14 |
+| crypto.rs | 16 |
 | db.rs | 23 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
@@ -833,7 +838,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/like_escape.rs | 7 |
 | services/auth.rs | 25 |
 | services/user_management.rs | 32 |
-| services/encryption.rs | 11 |
+| services/encryption.rs | 14 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
 | services/manufacturer.rs | 17 |
@@ -846,7 +851,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **総計** | **525件** |
+| **総計** | **530件** |
 
 ---
 

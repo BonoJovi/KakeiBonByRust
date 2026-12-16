@@ -1,5 +1,5 @@
 use aes_gcm::{
-    aead::{Aead, KeyInit},
+    aead::{Aead, KeyInit, Payload},
     Aes256Gcm,
 };
 use base64::{engine::general_purpose, Engine as _};
@@ -43,13 +43,17 @@ impl Crypto {
     ///
     /// Format: Base64(nonce || ciphertext)
     ///
+    /// `aad` is authenticated but not stored: decryption must pass the same
+    /// bytes, so a ciphertext copied to another place fails to decrypt.
+    ///
     /// # Arguments
     /// * `plaintext` - The text to encrypt
+    /// * `aad` - Associated data that names where the value belongs
     ///
     /// # Returns
     /// * `Ok(String)` - Base64-encoded encrypted data
     /// * `Err(CryptoError)` - If encryption fails
-    pub fn encrypt(&self, plaintext: &str) -> Result<String, CryptoError> {
+    pub fn encrypt(&self, plaintext: &str, aad: &[u8]) -> Result<String, CryptoError> {
         // Generate random 96-bit nonce
         let nonce_bytes: [u8; 12] = rand::random();
         let nonce = nonce_bytes.into();
@@ -57,7 +61,7 @@ impl Crypto {
         // Encrypt
         let ciphertext = self
             .cipher
-            .encrypt(&nonce, plaintext.as_bytes())
+            .encrypt(&nonce, Payload { msg: plaintext.as_bytes(), aad })
             .map_err(|e| CryptoError::EncryptionError(e.to_string()))?;
 
         // Combine nonce + ciphertext
@@ -73,11 +77,12 @@ impl Crypto {
     ///
     /// # Arguments
     /// * `encoded` - Base64-encoded encrypted data (nonce || ciphertext)
+    /// * `aad` - The associated data given to [`Crypto::encrypt`]
     ///
     /// # Returns
     /// * `Ok(String)` - Decrypted plaintext
     /// * `Err(CryptoError)` - If decryption fails
-    pub fn decrypt(&self, encoded: &str) -> Result<String, CryptoError> {
+    pub fn decrypt(&self, encoded: &str, aad: &[u8]) -> Result<String, CryptoError> {
         // Decode from Base64
         let combined = general_purpose::STANDARD
             .decode(encoded)
@@ -98,7 +103,7 @@ impl Crypto {
         // Decrypt
         let plaintext_bytes = self
             .cipher
-            .decrypt(&nonce, ciphertext)
+            .decrypt(&nonce, Payload { msg: ciphertext, aad })
             .map_err(|e| CryptoError::DecryptionError(e.to_string()))?;
 
         // Convert to UTF-8 string

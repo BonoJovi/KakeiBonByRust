@@ -186,12 +186,12 @@ async fn test_encrypt_decrypt_field() {
     let plaintext = "This is a secret message";
 
     // Encrypt
-    let ciphertext = service.encrypt_field(user_id, password, plaintext)
+    let ciphertext = service.encrypt_field(user_id, password, "TEST_DATA", "SECRET_NOTE", user_id, plaintext)
         .await
         .unwrap();
 
     // Decrypt
-    let decrypted = service.decrypt_field(user_id, password, &ciphertext)
+    let decrypted = service.decrypt_field(user_id, password, "TEST_DATA", "SECRET_NOTE", user_id, &ciphertext)
         .await
         .unwrap();
 
@@ -211,9 +211,16 @@ async fn test_re_encrypt_user_data() {
     let old_password = "old_password_123";
     let new_password = "new_password_456";
 
-    // Encrypt data with old password
-    let note_encrypted = service.encrypt_field(user_id, old_password, "Secret note").await.unwrap();
-    let memo_encrypted = service.encrypt_field(user_id, old_password, "Secret memo").await.unwrap();
+    // Encrypt data with old password. TEST_DATA's INTEGER PRIMARY KEY
+    // USER_ID is its ROWID, so the cell is known before the insert.
+    let note_encrypted = service
+        .encrypt_field(user_id, old_password, "TEST_DATA", "SECRET_NOTE", user_id, "Secret note")
+        .await
+        .unwrap();
+    let memo_encrypted = service
+        .encrypt_field(user_id, old_password, "TEST_DATA", "SECRET_MEMO", user_id, "Secret memo")
+        .await
+        .unwrap();
 
     // Insert test data
     sqlx::query(
@@ -241,10 +248,12 @@ async fn test_re_encrypt_user_data() {
     let note_cipher: String = row.get(0);
     let memo_cipher: String = row.get(1);
 
-    let note_decrypted = service.decrypt_field(user_id, new_password, &note_cipher)
+    let note_decrypted = service
+        .decrypt_field(user_id, new_password, "TEST_DATA", "SECRET_NOTE", user_id, &note_cipher)
         .await
         .unwrap();
-    let memo_decrypted = service.decrypt_field(user_id, new_password, &memo_cipher)
+    let memo_decrypted = service
+        .decrypt_field(user_id, new_password, "TEST_DATA", "SECRET_MEMO", user_id, &memo_cipher)
         .await
         .unwrap();
 
@@ -323,11 +332,22 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
     // The pre-fix shape would end up with all three rows storing
     // whichever plaintext happened to be read first.
     let plaintexts = ["first note", "second note", "third note"];
+    // A ciphertext is bound to its row, so insert first and encrypt with
+    // the new ROWID.
     for pt in &plaintexts {
-        let cipher = service.encrypt_field(user_id, &old_pw, pt).await.unwrap();
-        sqlx::query("INSERT INTO MULTI_ROW (USER_ID, SECRET_NOTE) VALUES (?, ?)")
+        let rowid = sqlx::query("INSERT INTO MULTI_ROW (USER_ID) VALUES (?)")
             .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_rowid();
+        let cipher = service
+            .encrypt_field(user_id, &old_pw, "MULTI_ROW", "SECRET_NOTE", rowid, pt)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE MULTI_ROW SET SECRET_NOTE = ? WHERE ROW_ID = ?")
             .bind(&cipher)
+            .bind(rowid)
             .execute(&pool)
             .await
             .unwrap();
@@ -348,9 +368,9 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
     .unwrap();
 
     assert_eq!(rows.len(), 3);
-    for ((_, cipher), expected_plaintext) in rows.iter().zip(plaintexts.iter()) {
+    for ((row_id, cipher), expected_plaintext) in rows.iter().zip(plaintexts.iter()) {
         let decrypted = service
-            .decrypt_field(user_id, &new_pw, cipher)
+            .decrypt_field(user_id, &new_pw, "MULTI_ROW", "SECRET_NOTE", *row_id, cipher)
             .await
             .unwrap();
         assert_eq!(
@@ -370,11 +390,13 @@ async fn test_decrypt_with_wrong_password_fails() {
     let pw_bad = format!("pw-bad-{}", user_id);
     let plaintext = "Secret data";
 
-    let ciphertext = service.encrypt_field(user_id, &pw_ok, plaintext)
+    let ciphertext = service.encrypt_field(user_id, &pw_ok, "TEST_DATA", "SECRET_NOTE", user_id, plaintext)
         .await
         .unwrap();
 
-    let result = service.decrypt_field(user_id, &pw_bad, &ciphertext).await;
+    let result = service
+        .decrypt_field(user_id, &pw_bad, "TEST_DATA", "SECRET_NOTE", user_id, &ciphertext)
+        .await;
     assert!(result.is_err());
 }
 
@@ -401,8 +423,8 @@ async fn test_encrypt_uses_per_user_salt_not_user_id() {
     let pw = format!("shared-pw-{}", "test");
     let plaintext = "identical plaintext";
 
-    let cipher1 = service.encrypt_field(1, &pw, plaintext).await.unwrap();
-    let cipher2 = service.encrypt_field(2, &pw, plaintext).await.unwrap();
+    let cipher1 = service.encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap();
+    let cipher2 = service.encrypt_field(2, &pw, "TEST_DATA", "SECRET_NOTE", 2, plaintext).await.unwrap();
 
     assert_ne!(
         cipher1, cipher2,
@@ -411,16 +433,16 @@ async fn test_encrypt_uses_per_user_salt_not_user_id() {
 
     // Cross-user decryption must still fail: user 1 cannot read
     // user 2's ciphertext even if they knew the password.
-    let cross = service.decrypt_field(1, &pw, &cipher2).await;
+    let cross = service.decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await;
     assert!(cross.is_err(), "user 1's key must not decrypt user 2's ciphertext");
 
     // Each user can still round-trip their own ciphertext.
     assert_eq!(
-        service.decrypt_field(1, &pw, &cipher1).await.unwrap(),
+        service.decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &cipher1).await.unwrap(),
         plaintext,
     );
     assert_eq!(
-        service.decrypt_field(2, &pw, &cipher2).await.unwrap(),
+        service.decrypt_field(2, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await.unwrap(),
         plaintext,
     );
 }
@@ -439,11 +461,14 @@ async fn test_encrypt_decrypt_salt_survives_service_reconstruction() {
 
     let ciphertext = {
         let service = EncryptionService::new(pool.clone());
-        service.encrypt_field(1, &pw, plaintext).await.unwrap()
+        service.encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap()
     };
     // Fresh service instance pointing at the same DB.
     let service = EncryptionService::new(pool);
-    let decrypted = service.decrypt_field(1, &pw, &ciphertext).await.unwrap();
+    let decrypted = service
+        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &ciphertext)
+        .await
+        .unwrap();
     assert_eq!(decrypted, plaintext);
 }
 
@@ -456,11 +481,81 @@ async fn test_encrypt_errors_when_user_missing() {
     let service = EncryptionService::new(pool);
     // User 99 is not seeded.
     let result = service
-        .encrypt_field(99, &format!("pw-{}", 99), "plaintext")
+        .encrypt_field(99, &format!("pw-{}", 99), "TEST_DATA", "SECRET_NOTE", 99, "plaintext")
         .await;
     assert!(
         matches!(result, Err(EncryptionError::SecurityError(_))),
         "missing user must error, not fall back to a predictable salt: {:?}",
         result,
+    );
+}
+
+/// Devin security review, round 3: a ciphertext is bound to its cell
+/// (table, column, user, row). Copied to another row of the same user it
+/// must fail to decrypt instead of showing that row the wrong value.
+#[tokio::test]
+async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_row() {
+    let pool = setup_test_db().await;
+    let service = EncryptionService::new(pool);
+    let pw = format!("pw-row-{}", 1);
+
+    let cipher = service
+        .encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, "row one")
+        .await
+        .unwrap();
+
+    let moved = service
+        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher)
+        .await;
+    assert!(
+        matches!(moved, Err(EncryptionError::DecryptionFailed(_))),
+        "a value copied to another row must not decrypt: {:?}",
+        moved,
+    );
+}
+
+/// Same binding for columns: a value copied from one encrypted column to
+/// another column of the same row must fail to decrypt.
+#[tokio::test]
+async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_column() {
+    let pool = setup_test_db().await;
+    let service = EncryptionService::new(pool);
+    let pw = format!("pw-col-{}", 1);
+
+    let cipher = service
+        .encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, "note text")
+        .await
+        .unwrap();
+
+    let moved = service
+        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_MEMO", 1, &cipher)
+        .await;
+    assert!(
+        matches!(moved, Err(EncryptionError::DecryptionFailed(_))),
+        "a value copied to another column must not decrypt: {:?}",
+        moved,
+    );
+}
+
+/// SQLite table and column names are case-insensitive, and
+/// ENCRYPTED_FIELDS keeps them as registered, so the cell context must not
+/// depend on how a caller spells them.
+#[tokio::test]
+async fn should_decrypt_when_table_and_column_names_differ_only_in_case() {
+    let pool = setup_test_db().await;
+    let service = EncryptionService::new(pool);
+    let pw = format!("pw-case-{}", 1);
+
+    let cipher = service
+        .encrypt_field(1, &pw, "test_data", "secret_note", 1, "case text")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service
+            .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &cipher)
+            .await
+            .unwrap(),
+        "case text",
     );
 }
