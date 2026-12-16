@@ -999,6 +999,15 @@ fn deactivate_fcitx_ime() -> Result<(), String> {
     Ok(())
 }
 
+// A window the user maximized or made fullscreen is left alone: the fit runs
+// on every page load, and breaking out of a state the user chose on each
+// screen change was the bug (the window kept dropping back to its default
+// size). The fit is only for a normal window.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+fn keep_user_window_state(maximized: bool, fullscreen: bool) -> bool {
+    maximized || fullscreen
+}
+
 // Resize the window to (width, height) and center it on the monitor it
 // currently lives on. Implemented as a single synchronous command on purpose:
 // the previous split-into-two-commands version raced the X11/XCB sequence
@@ -1028,20 +1037,9 @@ fn fit_window_to_monitor(width: f64, height: f64, window: tauri::Window) -> Resu
         maximized, fullscreen, minimized, decorated, resizable
     );
 
-    if fullscreen {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-        eprintln!("[fit_window_to_monitor] exited fullscreen");
-        std::thread::sleep(std::time::Duration::from_millis(80));
-    }
-
-    if maximized {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
-        eprintln!("[fit_window_to_monitor] unmaximized");
-        std::thread::sleep(std::time::Duration::from_millis(80));
+    if keep_user_window_state(maximized, fullscreen) {
+        eprintln!("[fit_window_to_monitor] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -1138,15 +1136,12 @@ fn fit_window_to_monitor_windows(width: f64, height: f64, window: tauri::Window)
 
     eprintln!("[fit_window_to_monitor_windows] enter: requested={}x{}", width, height);
 
-    if window.is_fullscreen().unwrap_or(false) {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-    }
-    if window.is_maximized().unwrap_or(false) {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
+    if keep_user_window_state(
+        window.is_maximized().unwrap_or(false),
+        window.is_fullscreen().unwrap_or(false),
+    ) {
+        eprintln!("[fit_window_to_monitor_windows] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -2822,6 +2817,26 @@ mod csp_tests {
         assert_eq!(inline_event_handlers("<button\nonclick=\"save()\">"), ["onclick"]);
         assert_eq!(inline_event_handlers("<body\tONLOAD = \"init()\">"), ["onload"]);
         assert!(inline_event_handlers(r#"<p class="icon">Phone on desk</p>"#).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod window_state_tests {
+    use super::keep_user_window_state;
+
+    // The window fit runs on every page load. It used to unmaximize the
+    // window first, so a maximized window dropped back to its default size
+    // on every screen change.
+    #[test]
+    fn should_leave_the_window_alone_when_it_is_maximized_or_fullscreen() {
+        assert!(keep_user_window_state(true, false));
+        assert!(keep_user_window_state(false, true));
+        assert!(keep_user_window_state(true, true));
+    }
+
+    #[test]
+    fn should_fit_the_window_when_it_is_neither_maximized_nor_fullscreen() {
+        assert!(!keep_user_window_state(false, false));
     }
 }
 

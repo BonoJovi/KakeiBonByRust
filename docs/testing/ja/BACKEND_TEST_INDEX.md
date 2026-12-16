@@ -3,7 +3,7 @@
 このドキュメントは、Rustで実装されたバックエンドテストの完全なインデックスです。
 
 **最終更新**: 2026-12-16 JST  
-**総テスト数**: 523件 (差分反映後。`cargo test --lib` の権威的総数は 791 で、既存の未反映分は別 PR でバックフィル予定)
+**総テスト数**: 525件 (差分反映後。`cargo test --lib` の権威的総数は 793 で、既存の未反映分は別 PR でバックフィル予定)
 
 ---
 
@@ -806,9 +806,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_not_allow_every_inline_script_when_the_csp_is_read` | tauri.conf.json の CSP `script-src` は `'self'` を残し、`'unsafe-inline'` を含まない。インラインの `<script>` (importmap) は Tauri がページ埋め込み時にハッシュを追加する (潜在監査 L32) | src/lib.rs | 2750 |
 | `should_have_no_inline_event_handler_when_the_pages_are_read` | res/*.html のどのページにもインラインのイベントハンドラ属性 (`onclick=` など) がない。`'unsafe-inline'` を外した CSP ではブロックされるため (潜在監査 L32) | src/lib.rs | 2762 |
 | `should_find_an_inline_event_handler_when_any_whitespace_comes_before_it` | ページの検査は空白・タブ・改行の後の `on<name>=` を (大文字小文字を問わず) 見つけ、"Phone on desk" のような普通の文字は拾わない (潜在監査 L32) | src/lib.rs | 2800 |
-| `should_grant_no_core_permission_when_the_main_window_capability_is_read` | capabilities/default.json はメインウィンドウにコア権限を与えない（`core:default` なし）。埋め込まれたスクリプトがウィンドウ・トレイ・画像・メニュー・パス・イベントの API を呼べない（Devin セキュリティレビュー #1） | src/lib.rs | 2842 |
+| `should_grant_no_core_permission_when_the_main_window_capability_is_read` | capabilities/default.json はメインウィンドウにコア権限を与えない（`core:default` なし）。埋め込まれたスクリプトがウィンドウ・トレイ・画像・メニュー・パス・イベントの API を呼べない（Devin セキュリティレビュー #1） | src/lib.rs | 2857 |
+| `should_leave_the_window_alone_when_it_is_maximized_or_fullscreen` | ページを開くたびに走るウィンドウのサイズ合わせは、最大化・全画面のときは何もしない。最大化したまま画面を移っても元のサイズに戻らない | src/lib.rs | 2831 |
+| `should_fit_the_window_when_it_is_neither_maximized_nor_fullscreen` | 通常のウィンドウは今までどおり画面に合わせる | src/lib.rs | 2838 |
 
-**合計**: 14件
+**合計**: 16件
 
 ---
 
@@ -819,7 +821,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **500件** |
+| **インラインテスト** | **502件** |
 | validation.rs | 25 |
 | security.rs | 13 |
 | crypto.rs | 15 |
@@ -843,8 +845,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/session.rs | 9 |
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
-| lib.rs | 14 |
-| **総計** | **523件** |
+| lib.rs | 16 |
+| **総計** | **525件** |
 
 ---
 

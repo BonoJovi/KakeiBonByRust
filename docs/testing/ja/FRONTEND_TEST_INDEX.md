@@ -2,8 +2,8 @@
 
 このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
 
-**最終更新**: 2026-12-15 JST  
-**総テスト数**: 809件 (jest suite 123 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-16 JST  
+**総テスト数**: 829件 (jest suite 124 ファイル、`npm test` 実測)
 
 ---
 
@@ -29,6 +29,7 @@
   - [header-recalc-focus-trap.test.js](#header-recalc-focus-traptestjs)
   - [pages/recurring-rule-delete-focus-trap.test.js](#pagesrecurring-rule-delete-focus-traptestjs)
   - [pages/transaction-detail-focus-trap.test.js](#pagestransaction-detail-focus-traptestjs)
+  - [nav-button-and-amount-style.test.js](#nav-button-and-amount-styletestjs)
   - [indicators-wrap.test.js](#indicators-wraptestjs)
   - [pages/product-management-side-trip-return.test.js](#pagesproduct-management-side-trip-returntestjs)
   - [pages/manufacturer-management-side-trip-return.test.js](#pagesmanufacturer-management-side-trip-returntestjs)
@@ -493,6 +494,24 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should bring focus back inside when Tab is pressed while focus is behind the window` | 背後にフォーカスがある状態で Tab (削除) | ウィンドウ内へ戻る |
 
 **ファイル**: tests/frontend/pages/transaction-detail-focus-trap.test.js
+
+---
+
+### nav-button-and-amount-style.test.js
+
+画面を移るボタンと、集計の金額セルの見た目を、実際の画面の HTML と CSS で確かめる。画面を移るボタンが「キャンセル」と同じグレーの `.btn-secondary` で、明細画面だけ青だった。また集計の金額セルは `font-family: monospace` で、WebKit が等幅フォントを 13px 基準で描くため、純増減と平均だけ小さく見えていた。
+
+**テスト数**: 20件
+
+| テスト名 | 説明 | 期待結果 |
+|---------|------|---------|
+| `should carry btn-nav when %s shows #%s` (8 ケース) | 店舗管理・明細管理・「← ○○に戻る」・商品/メーカーマスタを開くボタン | `.btn-nav` が付いている |
+| `should load indicators.css when %s has a screen-to-screen button` (5 ケース) | それらのボタンがある画面 | `css/indicators.css` を読み込む |
+| `should paint btn-nav blue with two classes when indicators.css is read` | `indicators.css` | `.btn-secondary.btn-nav` が `#3498db` |
+| `should name the destination when the detail screen back button is read` | 明細画面の戻るボタン | `data-i18n` が `detail_mgmt.back_to_list` |
+| `should not use the monospace font when %s styles .amount` (5 ケース) | 集計 5 画面の CSS | `.amount` に monospace がなく `tabular-nums` がある |
+
+**ファイル**: tests/frontend/nav-button-and-amount-style.test.js
 
 ---
 
@@ -2279,6 +2298,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | header-recalc-focus-trap.test.js | 4 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 6 |
+| nav-button-and-amount-style.test.js | 20 |
 | indicators-wrap.test.js | 4 |
 | pages/product-management-side-trip-return.test.js | 5 |
 | pages/manufacturer-management-side-trip-return.test.js | 4 |
@@ -2385,7 +2405,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **総計 (jest)** | **809件** |
+| **総計 (jest)** | **829件** |
 
 総計は 画面別 + 機能別 + 集計機能 の合計。
 

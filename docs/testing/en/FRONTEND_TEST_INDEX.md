@@ -2,8 +2,8 @@
 
 This document provides a complete index of all frontend tests implemented in JavaScript.
 
-**Last Updated**: 2026-12-15 JST  
-**Total Tests**: 809 (jest suites; 123 test files, per `npm test`)
+**Last Updated**: 2026-12-16 JST  
+**Total Tests**: 829 (jest suites; 124 test files, per `npm test`)
 
 ---
 
@@ -33,6 +33,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **header-recalc-focus-trap.test.js** - The header total recalculation prompt (`header-recalc.js`): Tab and Shift+Tab move between its two buttons and wrap, and Tab from behind the prompt brings focus back inside (4)
 - **pages/recurring-rule-delete-focus-trap.test.js** - Boots the real recurring rule page: in the rule delete window Tab wraps from the last button to the first, Shift+Tab moves to the previous button, Tab from behind the window brings focus back inside, and Esc closes the window like Cancel without calling a delete command (4)
 - **pages/transaction-detail-focus-trap.test.js** - Boots the real detail page: in the detail add/edit window and the detail delete window Tab wraps from the last button to the first and Shift+Tab from the first to the last (the hidden inputs are not stops), and Tab from behind a window brings focus back inside (6)
+- **nav-button-and-amount-style.test.js** - Real page markup and stylesheets: the eight buttons that move to another screen (Manage Shops, Manage Details, the "← Back to …" buttons, Open in product / manufacturer master) carry `.btn-nav`, their pages load `indicators.css`, which paints `.btn-secondary.btn-nav` blue, and the detail screen back button uses `detail_mgmt.back_to_list`; the five aggregation stylesheets style `.amount` with `tabular-nums` and not the monospace font, which WebKit drew smaller (20)
 - **indicators-wrap.test.js** - `wrapInputFields` on the real page markup: a field in a row next to a button (the product window's manufacturer select, the detail window's item name) gets one `.input-wrapper` and so one active-field dot; no page ends up with nested wrappers; a bare field in a form group is still wrapped (4)
 - **pages/product-management-side-trip-return.test.js** - Boots the real product master page on the side trip from the detail window (`?return_to=`): the Add window opens by itself with or without a typed item name; Cancel goes back to the detail window (`?restore=1`) with the draft unchanged; a successful Save links the new product into the draft and goes back; Cancel pressed while the save is still running goes back only once the save has linked the product, and only once; without the side trip, closing the Add window stays on the page (5)
 - **pages/manufacturer-management-side-trip-return.test.js** - Boots the real manufacturer master page on the side trip from the product window (`?return_to_product=1`): Cancel on the Add window goes back to the product window (`?restore_product=1`) with the draft unchanged; a successful Save links the new manufacturer into the draft and goes back; Cancel pressed while the save is still running goes back only once the save has linked the manufacturer, and only once; without the side trip, closing the Add window stays on the page (4)
@@ -173,6 +174,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | header-recalc-focus-trap.test.js | 4 |
 | pages/recurring-rule-delete-focus-trap.test.js | 4 |
 | pages/transaction-detail-focus-trap.test.js | 6 |
+| nav-button-and-amount-style.test.js | 20 |
 | indicators-wrap.test.js | 4 |
 | pages/product-management-side-trip-return.test.js | 5 |
 | pages/manufacturer-management-side-trip-return.test.js | 4 |
@@ -279,7 +281,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | aggregation-monthly.test.js | 33 |
 | aggregation-yearly.test.js | 21 |
 | aggregation-period.test.js | 23 |
-| **Total (jest)** | **809** |
+| **Total (jest)** | **829** |
 
 Grand total is Screen + Feature + Aggregation.
 
