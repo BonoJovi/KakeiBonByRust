@@ -419,7 +419,7 @@ Switch between Japanese and English seamlessly
 | **Backend** / **バックエンド** | Rust + Tauri | v2.8.5 |
 | **Database** / **データベース** | SQLite | WAL mode |
 | **Security** / **セキュリティ** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **Testing** / **テスト** | Jest + Cargo Test | 1013 tests passing (Rust: 390, JS: 623) |
+| **Testing** / **テスト** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
 | **i18n Resources** / **翻訳** | JSON-based | 984 resources (505 unique keys, 2 languages) |
 | **Code Lines** / **コード行数** | Total / 合計 | ~49,789 lines (Rust: 20,173, JS: 11,796, HTML: 4,011, CSS: 6,683, SQL: 7,126) |
 
@@ -465,24 +465,22 @@ cargo tauri build
 
 ## [Test] Test Results / テスト結果
 
+As of 2026-12-16 (`dev`) / 2026-12-16 時点（`dev`）:
+
 ```
-Backend (Rust) / バックエンド:    390 passing ✅
-Frontend (JavaScript) / フロント:  623 passing ✅
-Total Tests / 総テスト数:          1013 passing ✅
-Success Rate / 成功率:            100%
+Backend (Rust) / バックエンド:     798 passing ✅
+Frontend (JavaScript) / フロント:  825 passing ✅ (4 skipped / 4 件スキップ)
+Total / 合計:                      1623 passing ✅
 ```
 
-**Recent Improvements / 最近の改善**:
-- ✅ **Test Coverage Expansion** / **テストカバレッジ拡大** (2026-05-19)
-  - Total test count increased from 800 to 973 tests
-  - Backend tests expanded from 201 to 350 tests (recurring rule logic + bounded-field validation)
-  - Frontend tests expanded from 599 to 623 tests (toast component + validation coverage)
+**How the tests are counted / 件数の数え方**: the passing test cases that `cargo test` and Jest report. Skipped tests are not counted. / `cargo test` と Jest が報告する、成功したテストケースの数です。スキップしたテストは数えていません。
 
-**Test Count Methodology / テスト件数計測方法**:
-- **Current count (973)**: Counts only actual executable test cases (Rust: 350, JavaScript: 623)
-- **Methodology / 方法**: Industry-standard test counting (test() and it() blocks only)
-- **Note / 注意**: Test count increases reflect actual new test implementations, not measurement changes
-  テスト件数の増加は、実際の新規テスト実装を反映しています
+**Run them yourself / 自分で実行する**:
+
+```bash
+cargo test                          # Backend / バックエンド
+cd tests/frontend && npm test       # Frontend / フロントエンド (Node.js 20+)
+```
 
 See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details / 詳細は [テスト概要](docs/testing/ja/TEST_OVERVIEW.md) を参照
 
@@ -501,8 +499,8 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details / 詳細は [�
   - [English](docs/developer/en/guides/DEVELOPER_GUIDE.md) / [日本語](docs/developer/ja/guides/DEVELOPER_GUIDE.md)
 - [Test] **Testing Documentation / テストドキュメント**
   - [Book] **[Test Overview](docs/testing/en/TEST_OVERVIEW.md)** / **[テスト概要](docs/testing/ja/TEST_OVERVIEW.md)** - Test strategy and execution guide
-  - [BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** / **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Complete Rust test list (350 tests)
-  - [GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** / **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - Complete JavaScript test list (623 tests)
+  - [BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** / **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Complete Rust test list
+  - [GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** / **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - Complete JavaScript test list
 
 #### API Documentation / API ドキュメント
 - [Folder] **Category Management API / 費目管理 API**
