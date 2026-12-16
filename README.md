@@ -193,17 +193,13 @@ Help make KakeiBon available in your language:
 ### [Test] Testers Wanted! / テスター募集！
 **No programming experience needed! / プログラミング経験不要！**
 
-**[Party] NEW: v1.0.7 Multi-Platform Binaries Now Available!**
-**[Party] 新着: v1.0.7でマルチプラットフォームバイナリが利用可能に！**
-
-We've just released Windows and macOS binaries through our new CI/CD pipeline, but we **urgently need real hardware testing** as the developer doesn't have access to Windows/Mac environments!
-
-CI/CDパイプライン導入によりWindows/macOSバイナリのリリースを開始しましたが、開発者がWindows/Mac環境を持っていないため、**実機での動作確認が緊急に必要です**！
+Pre-built packages for Linux, Windows and macOS are on the Releases page. Reports from real hardware are welcome, especially from macOS.
+Linux・Windows・macOS 向けのビルド済みパッケージを Releases ページで配布しています。実機での動作報告を歓迎します（特に macOS）。
 
 **Platform Status:**
-- ✅ **Linux**: Verified and tested by developer / 開発者により検証済み・テスト済み
-- ⚠️ **Windows**: **Binary available but untested on real hardware!** / **バイナリは利用可能だが実機未テスト！**
-- ⚠️ **macOS (Intel & Apple Silicon)**: **Binary available but untested on real hardware!** / **バイナリは利用可能だが実機未テスト！**
+- ✅ **Linux**: Tested by the developer / 開発者が動作確認済み
+- ✅ **Windows**: Tested by the developer on real hardware / 開発者が実機で動作確認済み
+- ⚠️ **macOS (Intel & Apple Silicon)**: Packages available; real-hardware reports welcome / パッケージは配布中、実機での動作報告を募集中
 
 **What we need from you:**
 **お願いしたいこと：**
@@ -211,13 +207,13 @@ CI/CDパイプライン導入によりWindows/macOSバイナリのリリース�
 - [Bug] Report any bugs or issues you encounter / 遭遇したバグや問題を報告
 - ✅ Confirm if basic features work correctly / 基本機能が正常に動作するか確認
 - [Comment] Share your experience (UI/UX feedback welcome!) / 使用感を共有（UI/UXフィードバック歓迎！）
-- 🆕 **Review test case validity** - Check if our 800+ tests make sense! / **テストケースの妥当性をレビュー** - 800件以上のテストが妥当かチェック！
+- 🆕 **Review test case validity** - Check if our tests make sense! / **テストケースの妥当性をレビュー** - テストが妥当かチェック！
 
 **Download:** [Latest Release](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)
 
 [Book] **[Test Overview](docs/testing/en/TEST_OVERVIEW.md)** | **[テスト概要](docs/testing/ja/TEST_OVERVIEW.md)**
-[BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** (201 tests) | **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** (201件)
-[GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** (599 tests) | **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** (599件)
+[BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** | **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)**
+[GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** | **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)**
 🆕 **[Submit Testing Feedback](https://github.com/BonoJovi/KakeiBonByRust/issues/new?template=testing-feedback.yml)**
 
 ---
