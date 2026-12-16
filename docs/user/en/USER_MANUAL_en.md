@@ -413,6 +413,10 @@ If the password fields are left blank, the password does not change (only a new 
 
 **Note**: A new password cannot be set this way for a user who has encrypted data. Encrypted data can only be read with the old password, so it would become unreadable.
 
+**This assumes you can trust the administrator**: after setting a new password, the administrator can log in as that user with it and see or change their budget data. Ask the user to change the password themselves as soon as they log in. Once the user has changed it, the administrator can no longer log in as that user.
+
+The database file (`KakeiBonDB.sqlite3` in the `.kakeibon` folder) is not encrypted. Anyone who can use the same OS account on the computer can read it without the application. To keep budget data private, give each person their own OS account.
+
 ---
 
 ## Troubleshooting
