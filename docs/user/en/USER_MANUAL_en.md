@@ -121,8 +121,8 @@ KakeiBon is a desktop application designed to support personal finance managemen
 
 1. Select the data to delete from the list
 2. Click **"削除"/"Delete"** button
-3. Confirm the deletion in the dialog
-4. Click **"削除"/"Delete"** in confirmation dialog
+3. Confirm the deletion in the confirmation window
+4. Click **"削除"/"Delete"** in the confirmation window
 
 ---
 
@@ -216,7 +216,7 @@ Expense (major category)
 A medium or minor category that is no longer used can be hidden.
 
 1. Click the **"Hide"** button of the medium or minor category
-2. Click **"OK"** in the confirmation dialog
+2. Click **"Hide"** in the confirmation window
 
 A hidden category:
 
