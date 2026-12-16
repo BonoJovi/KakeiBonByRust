@@ -208,7 +208,7 @@ Switch between Japanese and English seamlessly
 | **Backend** | Rust + Tauri | v2.8.5 |
 | **Database** | SQLite | WAL mode |
 | **Security** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **Testing** | Jest + Cargo Test | 1013 tests passing (Rust: 390, JS: 623) |
+| **Testing** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
 | **i18n Resources** | JSON-based | 984 resources (505 unique keys, 2 languages) |
 | **Code Lines** | Total | ~49,789 lines (Rust: 20,173, JS: 11,796, HTML: 4,011, CSS: 6,683, SQL: 7,126) |
 
@@ -257,23 +257,22 @@ cargo tauri build
 
 ## [Test] Test Results
 
+As of 2026-12-16 (`dev`):
+
 ```
-Backend (Rust):       390 passing ✅
-Frontend (JavaScript): 623 passing ✅
-Total Tests:          1013 passing ✅
-Success Rate:         100%
+Backend (Rust):        798 passing ✅
+Frontend (JavaScript): 825 passing ✅ (4 skipped)
+Total:                 1623 passing ✅
 ```
 
-**Recent Improvements**:
-- ✅ **Test Coverage Expansion** (2026-05-19)
-  - Total test count increased from 800 to 973 tests
-  - Backend tests expanded from 201 to 350 tests (recurring rule logic + bounded-field validation)
-  - Frontend tests expanded from 599 to 623 tests (toast component + validation coverage)
+**How the tests are counted**: the passing test cases that `cargo test` and Jest report. Skipped tests are not counted.
 
-**Test Count Methodology**:
-- **Current count (973)**: Counts only actual executable test cases (Rust: 350, JavaScript: 623)
-- **Methodology**: Industry-standard test counting (test() and it() blocks only)
-- **Note**: Test count increases reflect actual new test implementations, not measurement changes
+**Run them yourself**:
+
+```bash
+cargo test                          # Backend
+cd tests/frontend && npm test       # Frontend (Node.js 20+)
+```
 
 See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details
 
@@ -308,8 +307,8 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details
 - [Note] **[Coding Standards](docs/developer/en/guides/CODING_STANDARDS_en.md)** - Code style guide
 - [Test] **Testing Documentation**
   - [Book] **[Test Overview](docs/testing/en/TEST_OVERVIEW.md)** - Test strategy and execution guide
-  - [BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** - Complete Rust test list (350 tests)
-  - [GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** - Complete JavaScript test list (623 tests)
+  - [BlueBook] **[Backend Test Index](docs/testing/en/BACKEND_TEST_INDEX.md)** - Complete Rust test list
+  - [GreenBook] **[Frontend Test Index](docs/testing/en/FRONTEND_TEST_INDEX.md)** - Complete JavaScript test list
 
 #### API Documentation
 - [Link] **[Common API](docs/developer/en/api/API_COMMON.md)** - Auth, session, i18n

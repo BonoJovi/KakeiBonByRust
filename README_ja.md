@@ -208,7 +208,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 | **バックエンド** | Rust + Tauri | v2.8.5 |
 | **データベース** | SQLite | WAL mode |
 | **セキュリティ** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **テスト** | Jest + Cargo Test | 1013 tests passing (Rust: 390, JS: 623) |
+| **テスト** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
 | **翻訳** | JSON-based | 992 resources (496 unique keys, 2 languages) |
 | **コード行数** | 合計 | ~35,478 lines (Rust: 13,870, JS: 8,810, HTML: 3,355, CSS: 6,109, SQL: 3,334) |
 
@@ -257,29 +257,22 @@ cargo tauri build
 
 ## [Test] テスト結果
 
+2026-12-16 時点（`dev`）:
+
 ```
-バックエンド (Rust):      390 passing ✅
-フロントエンド (JavaScript): 623 passing ✅
-総テスト数:              1013 passing ✅
-成功率:                  100%
+バックエンド (Rust):         798 passing ✅
+フロントエンド (JavaScript): 825 passing ✅（4 件スキップ）
+合計:                        1623 passing ✅
 ```
 
-**最近の改善**:
-- ✅ **セッション管理統合** (2025-11-30)
-  - 全52個のAPI関数がセッションベース認証を使用
-  - 適切なユーザー分離による強化されたセキュリティ
-  - コードベース全体からハードコードされたユーザーIDを削除
+**件数の数え方**: `cargo test` と Jest が報告する、成功したテストケースの数です。スキップしたテストは数えていません。
 
-- ✅ **テスト品質向上** (2025-11-30)
-  - 委譲されたテストに明示的なアサーションを追加
-  - テストの可読性と保守性を向上
-  - エンタープライズグレードのテスト構造を実現
+**自分で実行する**:
 
-**テスト件数計測方法** (2025-11-30更新):
-- **以前のカウント (613)**: ネストされた`describe`ブロックとテスト構造を含む
-- **現在のカウント (527)**: 実際に実行可能なテストケースのみをカウント
-- **変更理由**: 精度の向上と業界標準の方法論
-- **注意**: テストは削除されておらず、計測方法の精密化のみです
+```bash
+cargo test                          # バックエンド
+cd tests/frontend && npm test       # フロントエンド（Node.js 20 以上）
+```
 
 詳細は [テスト概要](docs/testing/ja/TEST_OVERVIEW.md) を参照
 
@@ -315,8 +308,8 @@ cargo tauri build
 - [Note] **[コーディング規約](docs/developer/ja/guides/CODING_STANDARDS.md)** - コードスタイルガイド
 - [Test] **テストドキュメント**
   - [Book] **[テスト概要](docs/testing/ja/TEST_OVERVIEW.md)** - テスト戦略と実行方法
-  - [BlueBook] **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Rustテスト完全一覧（201件）
-  - [GreenBook] **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - JavaScriptテスト完全一覧（262件以上）
+  - [BlueBook] **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Rustテスト完全一覧
+  - [GreenBook] **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - JavaScriptテスト完全一覧
 
 #### API ドキュメント
 - [Link] **[共通API](docs/developer/ja/api/API_COMMON.md)** - 認証・セッション・i18n
