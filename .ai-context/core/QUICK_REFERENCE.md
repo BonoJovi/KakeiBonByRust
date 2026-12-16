@@ -1,7 +1,7 @@
 # KakeiBon - Quick Reference
 
-**Version**: v2.9.0 | **Status**: Released
-**Last Updated**: 2026-09-06 JST
+**Version**: v2.10.0 | **Status**: Released
+**Last Updated**: 2026-12-16 JST
 
 ## Tech Stack
 
