@@ -2,6 +2,51 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v2.10.0] - 2026-12-16
+
+Three months of work since v2.9.0: two bug hunts (58 latent bugs from the 2026-09 audit and the second scan's findings), a screen-by-screen check of the whole app, three security reviews, and a few new features. The most important fix is that release builds work again: since v2.7.0, the Content Security Policy blocked the JavaScript the release builds loaded from esm.sh.
+
+### New features
+
+- **Cancel a whole expense** — on the edit window of an expense, "Register cancellation" creates the refund to the same account and links the pair. Both rows stay in the list with a "Cancelled" / "Refund" mark and are left out of every total and count, so a cancelled purchase no longer inflates the category comparison. The pair can only be undone as a whole. (#268)
+- **List description** — the second line of each transaction row shows the first detail's item name, followed by "etc." when there are more details, instead of the header memo. (#269)
+- **Administrator can set a new password for a general user** who forgot theirs, unless the user has encrypted data. (#258)
+- **Product suggestions on focus** — the detail form suggests products as soon as the item name field gets focus. (#197)
+- **Rows without the account their category needs** are marked in the transaction list, and saving such a transaction is refused. (#238, #239)
+- **Back button** on the shop master when it is opened from the transaction window. (#266)
+
+### Fixes (user-visible)
+
+- **Release builds run their JavaScript again** — the Tauri API and chart.js are bundled locally instead of loaded from esm.sh, which the CSP blocked. (#251)
+- **2026-09 latent bug audit, all 58 items** — tax amounts, header totals, recurring rules (period limits, month-end fallback, holiday shifts), master delete and disable rules, aggregation counts, transaction validation, user management checks, and more. (#140–#166)
+- **Second latent bug scan** — localized messages and names, forms that stay open when a save fails, aggregation and dashboard periods, stale results after a language change, hidden categories, holiday seeding, and more. (#168–#188)
+- **Screen-by-screen check** — readable master list columns, account code limit, UTC timestamps shown in local time, master side trips that return on Cancel and Save, Tab / Shift+Tab / Esc in every window, lists that stay reachable at small window sizes, confirmations in an app window with action-named buttons (Delete / Hide), validation bubbles in the UI language, blue screen-to-screen buttons, same-size amounts in the aggregation results, and a maximized window that stays maximized when the screen changes. (#192–#271)
+- **Renaming one's own account requires the current password.** (#246)
+
+### Security
+
+- The main window is granted no core plugin permissions. (#270)
+- `'unsafe-inline'` dropped from the CSP `script-src`. (#257)
+- One shared `escapeHtml` for every screen. (#263)
+- Unauthenticated generic settings commands removed. (#165)
+- Field encryption (not in use yet): the field key is separated from the password hash, and each ciphertext is bound to its table, column, user and row. (#273)
+- Manual: an administrator password reset relies on a trusted administrator. (#272)
+
+### Tests
+
+- Backend: 588 → 798. Frontend: 773 → 825 (4 skipped).
+- Frontend tests moved out of the bundled `res` folder, copies of production code replaced by tests of the real pages, and all test names moved to the "should … when …" form. (#199–#245)
+- Jest 29 → 30, with patched glob and minimatch; Node.js 20 or later is required. (#274)
+
+### Documentation
+
+- Windows install steps past SmartScreen; Linux deb / rpm / AppImage and macOS DMG steps; current platform status and test counts in the README. (#275–#277)
+- English manual Category Management section rewritten. (#194)
+
+### Dependencies
+
+- `@tauri-apps/cli` 2.12.1 (#190), `cookie` 0.18.3, `cross-spawn` 7.1.2, `brace-expansion`, `js-yaml` 3.15.2.
+
 ## [v2.9.0] - 2026-09-06
 
 Fable-5 review rollup. Fifteen fixes across three surfaces: money / date correctness, transactional atomicity, and i18n. Two additional user-visible additions rounded out the release — administrators can now edit other users, and TRANSFER with FROM == TO is refused instead of silently double-counting.

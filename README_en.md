@@ -4,7 +4,7 @@
 
 > **A Modern Household Budget App with Focus on Readability and Usability**
 
-[![Version](https://img.shields.io/badge/Version-2.9.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.9.0)
+[![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
 [![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
 [![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-results)
@@ -25,25 +25,22 @@
 Thank you for your continued interest in KakeiBon.
 I'm BonoJovi (Yoshihiro NAKAHARA), the project initiator.
 
-**We have officially released Ver.2.9.0!**
+**We have officially released Ver.2.10.0!**
 
-Ver.2.9.0 is the Fable-5 review rollup. Fifteen fixes across three surfaces (money / date correctness, transactional atomicity, and i18n) plus two user-visible additions: administrators can now edit other users, and a transfer whose FROM and TO accounts are identical is refused instead of silently double-counting. Money inputs now explicitly reject decimals, locale commas, and full-width digits; the aggregation banner no longer leaks Japanese "指定なし" onto the English UI; product autocomplete matches `%` and `_` literally; and the recurring-rule modal's date defaults respect the browser's local timezone so a pre-09:00 JST session no longer shows yesterday's date.
+Ver.2.10.0 collects three months of work since v2.9.0. It fixes what two latent bug hunts, a screen-by-screen check of the whole app and three security reviews found, and adds a few new features.
+
+Important: in the release builds of v2.7.0 to v2.9.0, the JavaScript of the screens did not run. This version fixes it, so if you use one of those versions, please update.
 
 Key changes:
 
-- **Referenced masters are refused deletion and guided to disable**: accounts, shops, manufacturers, and products can no longer be deleted while any of the following names them. You get a toast saying *"Cannot delete this X because it is still used by Y. Disable it instead."*
-  - **Accounts**: transactions (FROM/TO) and recurring rules (FROM/TO)
-  - **Shops**: transactions and recurring rules
-  - **Manufacturers**: products (disabled products still count as a reference)
-  - **Products**: transaction details
-- **Unused masters still delete the same way**: nothing changes if the row is not referenced anywhere — the delete button still performs a logical delete. Only the "referenced but you tried to delete anyway" case changes.
-- **Cross-user references do NOT block your delete**: masters are user-scoped, so a same-name / same-id row belonging to another user does not affect your delete (this is a safety enhancement — your own actions stay free).
+- **Cancel a transaction**: "Register cancellation" on the edit window of an expense creates the refund to the same account and links the two. A cancelled transaction is left out of the totals and counts.
+- **List description**: the second line of each row in the transaction list shows the first detail's item name, followed by "etc." when there are more details.
+- **Password reset by the administrator**: the administrator can set a new password for a general user who forgot theirs.
+- **Easier to use**: confirmations appear in an app window, with buttons named for the action (Delete, Hide). A maximized window stays maximized when the screen changes, and validation bubbles appear in the UI language.
+- **Security**: the screens get only the permissions they need, and the CSP is stricter.
+- **Install steps**: the README and the installation guides explain how to get past the Windows SmartScreen warning, and how to install the Linux and macOS packages.
 
-Under the hood:
-
-- A shared delete-lock guard (`ApiError::in_use`) is added across all four masters — same pattern everywhere
-- Reference presence is checked with `SELECT EXISTS(...)` early-termination SQL
-- Test total: 535 → 551 (+16), all passing. Each master pins both "referenced → refused" and "cross-user reference → still succeeds"
+All 1623 tests (798 Rust, 825 JavaScript) pass. See the [CHANGELOG](CHANGELOG_en.md) for details.
 
 If you would like to use the stable release version, please refer to the [main branch](https://github.com/BonoJovi/KakeiBonByRust/tree/main).
 
@@ -54,7 +51,7 @@ We welcome messages via GitHub issues or email, whether it's words of encouragem
 
 Thank you for your continued support of KakeiBon.
 
-**2026-08-26 (JST) Written by Yoshihiro NAKAHARA**
+**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
 
 </div>
 
