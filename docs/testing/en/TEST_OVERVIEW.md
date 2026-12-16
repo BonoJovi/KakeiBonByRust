@@ -2,7 +2,7 @@
 
 This document explains the test strategy, execution methods, and overall test structure of the KakeiBon project.
 
-**Last Updated**: 2026-05-23 JST (v2.3.0)
+**Last Updated**: 2026-12-16 JST
 **Total Tests**: 994 (Rust 371 + JavaScript 623). Detailed per-suite breakdowns below may still reflect earlier counts; see CHANGELOG / count_lines history for canonical figures.
 
 ---
@@ -86,6 +86,8 @@ cd tests/frontend
 npm install  # First time only
 npm test
 ```
+
+The JavaScript tests need Node.js 20, 22, or 24 or later (Jest 30 and its `glob` / `minimatch` dependencies no longer run on Node.js 18). The range is in `engines` in `tests/frontend/package.json`.
 
 ### Run specific tests
 
@@ -378,7 +380,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'
+          node-version: 'lts/*'
       - name: Install dependencies
         run: |
           cd tests/frontend

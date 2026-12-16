@@ -218,7 +218,7 @@ Switch between Japanese and English seamlessly
 
 ### Prerequisites
 - Rust 1.70+ (Install via [rustup](https://rustup.rs/))
-- Node.js 18+ (for Tauri CLI)
+- Node.js 20+ (for Tauri CLI and the frontend tests)
 - SQLite3 native library
   - **Windows**: Download and install from [sqlite.org](https://www.sqlite.org/download.html)
     - Download `sqlite-dll-win-x64-*.zip` (64-bit DLL)

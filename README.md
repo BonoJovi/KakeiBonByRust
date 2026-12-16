@@ -433,7 +433,7 @@ Switch between Japanese and English seamlessly
 
 ### Prerequisites / 前提条件
 - Rust 1.70+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
-- Node.js 18+ (for Tauri CLI / Tauri CLI用)
+- Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行
 

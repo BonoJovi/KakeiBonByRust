@@ -28,7 +28,7 @@ The following tools must be installed on your system:
 | Software | Version | Purpose |
 |----------|---------|---------|
 | Rust | 1.70+ | Building the application |
-| Node.js | 18+ | Frontend dependencies |
+| Node.js | 20+ | Tauri CLI and frontend tests |
 | npm | 9+ | Package manager |
 
 ---
