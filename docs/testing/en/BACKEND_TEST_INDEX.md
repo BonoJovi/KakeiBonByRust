@@ -3,7 +3,7 @@
 This document provides a complete index of all backend tests implemented in Rust.
 
 **Last Updated**: 2026-12-16 JST  
-**Total Tests**: 525 (delta-tracked; the full authoritative count from `cargo test --lib` is 793, and a follow-up pass will backfill the remaining pre-existing gap)
+**Total Tests**: 530 (delta-tracked; the full authoritative count from `cargo test --lib` is 798, and a follow-up pass will backfill the remaining pre-existing gap)
 
 ---
 
@@ -147,8 +147,9 @@ Security functionality tests (password hashing, encryption key derivation).
 | `test_long_password` | Hash long password | src/security.rs | 248 |
 | `test_unicode_password` | Hash Unicode password | src/security.rs | 256 |
 | `test_special_characters_password` | Hash password with special characters | src/security.rs | 264 |
+| `should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt` | A key derived with a stored hash's salt differs from that hash (Devin security review, round 3) | src/unit_tests/security.rs | 153 |
 
-**Total**: 13 tests
+**Total**: 14 tests
 
 ### crypto.rs
 
@@ -171,8 +172,9 @@ AES-256-GCM encryption/decryption tests.
 | `test_numeric_strings` | Encrypt numeric strings | src/crypto.rs | 264 |
 | `test_json_like_string` | Encrypt JSON-like string | src/crypto.rs | 275 |
 | `test_sql_like_string` | Encrypt SQL-like string | src/crypto.rs | 286 |
+| `should_fail_to_decrypt_when_the_associated_data_differs` | Decryption fails when the associated data differs (Devin security review, round 3) | src/unit_tests/crypto.rs | 191 |
 
-**Total**: 15 tests
+**Total**: 16 tests
 
 ### db.rs
 
@@ -386,8 +388,11 @@ Encryption service tests (field encryption, re-encryption).
 | `test_register_encrypted_field_rejects_ineligible_fields` | Registration rejects USERS, non-per-user tables, non-TEXT/missing columns, views, WITHOUT ROWID tables, tables declaring a ROWID column, and columns already holding plaintext; column names match case-insensitively (latent-audit L27) | src/services/encryption.rs | 621 |
 | `latent_l27_password_change_survives_plaintext_column_registration` | Password change still succeeds after an attempt to register USERS.NAME (latent-audit L27) | src/services/latent_audit/encryption.rs | 47 |
 | `latent_l27_password_change_survives_non_text_column_registration` | Password change still succeeds after an attempt to register an INTEGER column (latent-audit L27) | src/services/latent_audit/encryption.rs | 68 |
+| `should_fail_to_decrypt_when_a_value_is_copied_to_another_row` | A ciphertext copied to another row fails to decrypt (Devin security review, round 3) | src/services/unit_tests/encryption.rs | 497 |
+| `should_fail_to_decrypt_when_a_value_is_copied_to_another_column` | A ciphertext copied to another column fails to decrypt (Devin security review, round 3) | src/services/unit_tests/encryption.rs | 520 |
+| `should_decrypt_when_table_and_column_names_differ_only_in_case` | The cell context ignores the case of table and column names | src/services/unit_tests/encryption.rs | 544 |
 
-**Total**: 11 tests
+**Total**: 14 tests
 
 ### services/account.rs
 
@@ -821,10 +826,10 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **502** |
+| **Inline Tests** | **507** |
 | validation.rs | 25 |
-| security.rs | 13 |
-| crypto.rs | 15 |
+| security.rs | 14 |
+| crypto.rs | 16 |
 | db.rs | 23 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
@@ -833,7 +838,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/like_escape.rs | 7 |
 | services/auth.rs | 25 |
 | services/user_management.rs | 32 |
-| services/encryption.rs | 11 |
+| services/encryption.rs | 14 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
 | services/manufacturer.rs | 17 |
@@ -846,7 +851,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **Total** | **525** |
+| **Total** | **530** |
 
 ---
 

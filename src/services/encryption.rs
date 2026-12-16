@@ -79,6 +79,22 @@ pub struct EncryptionService {
     pool: SqlitePool,
 }
 
+/// AES-GCM associated data that ties a ciphertext to one cell: table,
+/// column, owner and row (Devin security review, round 3). A value copied
+/// to another row, column or user then fails to decrypt instead of being
+/// shown as if it belonged there. SQLite names are case-insensitive, so
+/// they are upper-cased to match however a caller spells them.
+pub fn field_aad(table_name: &str, column_name: &str, user_id: i64, rowid: i64) -> Vec<u8> {
+    format!(
+        "KakeiBon field v1\0{}\0{}\0{}\0{}",
+        table_name.to_ascii_uppercase(),
+        column_name.to_ascii_uppercase(),
+        user_id,
+        rowid
+    )
+    .into_bytes()
+}
+
 impl EncryptionService {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -399,12 +415,16 @@ impl EncryptionService {
                         .map_err(EncryptionError::DatabaseError)?;
 
                     if let Some(enc_val) = encrypted_value {
+                        // The row keeps its ROWID, so the same cell context
+                        // serves both keys.
+                        let aad = field_aad(&table_name, column, user_id, rowid);
+
                         // Decrypt with old key
-                        let decrypted = old_crypto.decrypt(&enc_val)
+                        let decrypted = old_crypto.decrypt(&enc_val, &aad)
                             .map_err(|e| EncryptionError::DecryptionFailed(e.to_string()))?;
 
                         // Re-encrypt with new key
-                        let re_encrypted = new_crypto.encrypt(&decrypted)
+                        let re_encrypted = new_crypto.encrypt(&decrypted, &aad)
                             .map_err(|e| EncryptionError::EncryptionFailed(e.to_string()))?;
 
                         updates.push((column.clone(), re_encrypted));
@@ -437,33 +457,44 @@ impl EncryptionService {
         Ok(())
     }
 
-    /// Encrypt data for a new user
+    /// Encrypt one cell's value for a user. The ciphertext is bound to
+    /// `table_name`, `column_name`, `user_id` and `rowid` (see
+    /// [`field_aad`]), so insert the row first and encrypt with its ROWID.
     pub async fn encrypt_field(
         &self,
         user_id: i64,
         password: &str,
+        table_name: &str,
+        column_name: &str,
+        rowid: i64,
         plaintext: &str,
     ) -> Result<String, EncryptionError> {
         let salt = self.get_user_salt(user_id).await?;
         let key = derive_encryption_key(password, &salt)?;
         let crypto = Crypto::new(key);
+        let aad = field_aad(table_name, column_name, user_id, rowid);
 
-        crypto.encrypt(plaintext)
+        crypto.encrypt(plaintext, &aad)
             .map_err(|e| EncryptionError::EncryptionFailed(e.to_string()))
     }
 
-    /// Decrypt data for a user
+    /// Decrypt one cell's value for a user. The cell must be the one the
+    /// value was encrypted for; a value copied elsewhere fails.
     pub async fn decrypt_field(
         &self,
         user_id: i64,
         password: &str,
+        table_name: &str,
+        column_name: &str,
+        rowid: i64,
         ciphertext: &str,
     ) -> Result<String, EncryptionError> {
         let salt = self.get_user_salt(user_id).await?;
         let key = derive_encryption_key(password, &salt)?;
         let crypto = Crypto::new(key);
+        let aad = field_aad(table_name, column_name, user_id, rowid);
 
-        crypto.decrypt(ciphertext)
+        crypto.decrypt(ciphertext, &aad)
             .map_err(|e| EncryptionError::DecryptionFailed(e.to_string()))
     }
 

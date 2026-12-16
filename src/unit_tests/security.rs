@@ -143,3 +143,28 @@ fn test_special_characters_password() {
     
     assert!(verify_password(password, &hash).unwrap());
 }
+
+/// Devin security review, round 3: password hashing and key derivation
+/// both use Argon2id with the same costs. Without a separate context, a
+/// key derived with the salt of a stored password hash equals that hash,
+/// so anyone who could copy the salt into USERS.ENCRYPTION_SALT could use
+/// the stored hash as the key.
+#[test]
+fn should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt() {
+    let password = format!("pw-{}", "domain-separation");
+    let stored = hash_password(&password).expect("Failed to hash password");
+    let parsed = PasswordHash::new(&stored).expect("Failed to parse hash");
+
+    let mut salt_buf = [0u8; 64];
+    let salt = parsed
+        .salt
+        .expect("hash has a salt")
+        .decode_b64(&mut salt_buf)
+        .expect("Failed to decode salt");
+    let hash_bytes = parsed.hash.expect("hash has an output");
+
+    let key = derive_encryption_key(&password, salt).expect("Failed to derive key");
+
+    assert_eq!(hash_bytes.len(), key.len());
+    assert_ne!(hash_bytes.as_bytes(), &key[..]);
+}

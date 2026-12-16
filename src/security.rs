@@ -3,7 +3,7 @@ use argon2::{
         rand_core::{OsRng, RngCore},
         PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
     },
-    Argon2,
+    Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
 
 /// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
@@ -12,6 +12,14 @@ use argon2::{
 /// `user_id` width the pre-fix code used), while still small enough to
 /// go into the row without ceremony.
 pub const ENCRYPTION_SALT_LEN: usize = 16;
+
+/// Argon2 associated data for the field-encryption key (Devin security
+/// review, round 3). It keeps the key apart from the password hash in
+/// `USERS.PAW`: both use the same Argon2id parameters, and without this
+/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
+/// could use the stored hash bytes as the key. Changing it changes every
+/// key, so bump the version only together with a re-encryption step.
+const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
 
 #[derive(Debug)]
 pub enum SecurityError {
@@ -111,13 +119,26 @@ pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], Se
     }
     
     let mut output_key = [0u8; 32];
-    let argon2 = Argon2::default();
-    
+    let argon2 = encryption_key_hasher()?;
+
     argon2
         .hash_password_into(password.as_bytes(), salt, &mut output_key)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
     
     Ok(output_key)
+}
+
+/// Argon2id with the default cost parameters, plus the
+/// [`ENCRYPTION_KEY_CONTEXT`] tag that password hashing does not use.
+fn encryption_key_hasher() -> Result<Argon2<'static>, SecurityError> {
+    let data = AssociatedData::new(ENCRYPTION_KEY_CONTEXT)
+        .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
+    let mut builder = ParamsBuilder::new();
+    builder.data(data);
+    let params = builder
+        .build()
+        .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
+    Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
 #[cfg(test)]
