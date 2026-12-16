@@ -42,7 +42,7 @@ KakeiBon is a desktop application designed to support personal finance managemen
 - **OS**: Linux (Windows/macOS support planned)
 - **Required Software**:
   - Rust 1.70 or higher
-  - Node.js 18 or higher
+  - Node.js 20 or higher
   - SQLite 3.35 or higher
   - Various system libraries (see [Setup Guide](SETUP_GUIDE.md) for details)
 

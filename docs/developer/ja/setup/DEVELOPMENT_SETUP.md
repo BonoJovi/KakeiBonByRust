@@ -43,13 +43,13 @@ rustc --version
 cargo --version
 ```
 
-### 2. Node.js (18以上推奨)
+### 2. Node.js (20以上)
 
 ```bash
 # nvm経由でのインストール推奨
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-nvm install 18
-nvm use 18
+nvm install --lts
+nvm use --lts
 
 # バージョン確認
 node --version

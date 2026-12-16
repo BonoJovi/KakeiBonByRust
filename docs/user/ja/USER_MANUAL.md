@@ -43,7 +43,7 @@ KakeiBon by Rustは、個人の家計管理を支援するデスクトップア�
 - **OS**: Linux (Windows/macOS対応予定)
 - **必須ソフトウェア**:
   - Rust 1.70以上
-  - Node.js 18以上
+  - Node.js 20以上
   - SQLite 3.35以上
   - 各種システムライブラリ (詳細は[セットアップガイド](SETUP_GUIDE.md)参照)
 

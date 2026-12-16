@@ -218,7 +218,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 ### 前提条件
 - Rust 1.70+ ([rustup](https://rustup.rs/)でインストール)
-- Node.js 18+ (Tauri CLI用)
+- Node.js 20+ (Tauri CLI・フロントエンドテスト用)
 - SQLite3ネイティブライブラリ
   - **Windows**: [sqlite.org](https://www.sqlite.org/download.html)からダウンロード・インストール
     - `sqlite-dll-win-x64-*.zip` (64ビットDLL) をダウンロード
