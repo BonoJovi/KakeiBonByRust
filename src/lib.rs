@@ -93,6 +93,25 @@ fn require_admin_session(state: &tauri::State<'_, AppState>) -> Result<(), Strin
     }
 }
 
+/// Whether a user may be renamed without the current password: only by
+/// an administrator renaming someone else, who cannot know that user's
+/// password. Users renaming themselves (the administrator included) must
+/// use the `*_with_reencryption` command, which checks the current
+/// password against the stored hash before renaming.
+fn check_rename_without_password(
+    session_user_id: i64,
+    session_is_admin: bool,
+    target_user_id: i64,
+) -> Result<(), String> {
+    if target_user_id == session_user_id {
+        return Err("Your current password is required to change your own account.".to_string());
+    }
+    if !session_is_admin {
+        return Err("Administrator privileges are required for this operation.".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn login_user(
     username: String,
@@ -357,14 +376,10 @@ async fn create_general_user(
     validate_password(&password).map_err(api_error::ApiError::validation)?;
 
     let user_mgmt = state.user_mgmt.lock().await;
-    let category = state.category.lock().await;
 
+    // register_general_user creates the user, its unspecified master data
+    // and its default categories in one transaction (latent-audit L26).
     let user_id = user_mgmt.register_general_user(&username, &password).await?;
-    // Populate default categories for the new user
-    if let Err(e) = category.populate_default_categories(user_id).await {
-        eprintln!("Warning: Failed to populate default categories for user: {}", e);
-        // Continue even if category population fails
-    }
     Ok(user_id)
 }
 
@@ -380,19 +395,50 @@ async fn update_general_user_info(
     // `USERS.PAW` update commit as one atomic step
     // (Fable-5 review #1, #5).
     //
-    // Fable-5 review #19 — the target `user_id` now comes from the
-    // frontend rather than being derived from the session, so an
-    // administrator can rename other users from the user-management
-    // screen. Anyone editing themselves is allowed; editing anyone
-    // else requires an admin session.
-    let session_user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if user_id != session_user_id {
-        require_admin_session(&state).map_err(api_error::ApiError::validation)?;
-    }
+    // Fable-5 review #19 — the target `user_id` comes from the frontend
+    // so an administrator can rename other users from the
+    // user-management screen. Renaming oneself needs the current
+    // password, so it goes through `update_general_user_with_reencryption`
+    // instead.
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
 
     let user_mgmt = state.user_mgmt.lock().await;
     user_mgmt.update_general_user(
         user_id,
+        username.as_deref(),
+    ).await?;
+    Ok(())
+}
+
+/// An administrator sets a new password for a general user who forgot
+/// theirs (latent-audit L23). The target's current password is not needed,
+/// so this is limited to an administrator acting on someone else, exactly
+/// like the rename-only path; changing one's own password still needs the
+/// current one. `username` renames the user in the same transaction.
+#[tauri::command]
+async fn reset_general_user_password(
+    user_id: i64,
+    username: Option<String>,
+    new_password: String,
+    state: tauri::State<'_, AppState>
+) -> Result<(), api_error::ApiError> {
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
+    validate_password(&new_password).map_err(api_error::ApiError::validation)?;
+
+    let user_mgmt = state.user_mgmt.lock().await;
+    user_mgmt.reset_general_user_password(
+        user_id,
+        &new_password,
         username.as_deref(),
     ).await?;
     Ok(())
@@ -428,10 +474,12 @@ async fn update_admin_user_info(
 ) -> Result<(), api_error::ApiError> {
     // Rename-only path. See `update_general_user_info` for the
     // password-routing and Fable-5 #19 authorization contract.
-    let session_user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if user_id != session_user_id {
-        require_admin_session(&state).map_err(api_error::ApiError::validation)?;
-    }
+    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    check_rename_without_password(
+        session_user.user_id,
+        session_user.role == consts::ROLE_ADMIN,
+        user_id,
+    ).map_err(api_error::ApiError::validation)?;
 
     let user_mgmt = state.user_mgmt.lock().await;
     user_mgmt.update_admin_user(
@@ -516,89 +564,6 @@ async fn register_encrypted_field(
         Ok(field_id) => Ok(field_id),
         Err(e) => Err(format!("Failed to register encrypted field: {}", e)),
     }
-}
-
-#[tauri::command]
-async fn get_setting(
-    key: String,
-    state: tauri::State<'_, AppState>
-) -> Result<Option<serde_json::Value>, String> {
-    let settings = state.settings.lock().await;
-    Ok(settings.get(&key).cloned())
-}
-
-#[tauri::command]
-async fn get_setting_string(
-    key: String,
-    state: tauri::State<'_, AppState>
-) -> Result<String, String> {
-    let settings = state.settings.lock().await;
-    settings.get_string(&key)
-        .map_err(|e| format!("Failed to get setting: {}", e))
-}
-
-#[tauri::command]
-async fn get_setting_int(
-    key: String,
-    state: tauri::State<'_, AppState>
-) -> Result<i64, String> {
-    let settings = state.settings.lock().await;
-    settings.get_int(&key)
-        .map_err(|e| format!("Failed to get setting: {}", e))
-}
-
-#[tauri::command]
-async fn get_setting_bool(
-    key: String,
-    state: tauri::State<'_, AppState>
-) -> Result<bool, String> {
-    let settings = state.settings.lock().await;
-    settings.get_bool(&key)
-        .map_err(|e| format!("Failed to get setting: {}", e))
-}
-
-#[tauri::command]
-async fn set_setting(
-    key: String,
-    value: serde_json::Value,
-    state: tauri::State<'_, AppState>
-) -> Result<(), String> {
-    let mut settings = state.settings.lock().await;
-    settings.set(&key, value)
-        .map_err(|e| format!("Failed to set setting: {}", e))?;
-    settings.save()
-        .map_err(|e| format!("Failed to save settings: {}", e))
-}
-
-#[tauri::command]
-async fn remove_setting(
-    key: String,
-    state: tauri::State<'_, AppState>
-) -> Result<bool, String> {
-    let mut settings = state.settings.lock().await;
-    let removed = settings.remove(&key).is_some();
-    if removed {
-        settings.save()
-            .map_err(|e| format!("Failed to save settings: {}", e))?;
-    }
-    Ok(removed)
-}
-
-#[tauri::command]
-async fn list_setting_keys(
-    state: tauri::State<'_, AppState>
-) -> Result<Vec<String>, String> {
-    let settings = state.settings.lock().await;
-    Ok(settings.keys())
-}
-
-#[tauri::command]
-async fn reload_settings(
-    state: tauri::State<'_, AppState>
-) -> Result<(), String> {
-    let mut settings = state.settings.lock().await;
-    settings.reload()
-        .map_err(|e| format!("Failed to reload settings: {}", e))
 }
 
 /// Validate a language name/code and normalize it to a stored language code.
@@ -773,7 +738,8 @@ async fn update_user_settings(
 /// into `resolve_day_or_end(_, 14, _)` → `end_of_month(_, 14)` and
 /// panicked on `.expect("end_of_month: year/month must be valid")`.
 /// Reject invalid months before either branch runs so no path below can
-/// crash the backend thread.
+/// crash the backend thread. Out-of-range years are reported the same way
+/// (latent-audit L10).
 async fn monthly_bounds_with_shift_for(
     pool: &sqlx::SqlitePool,
     user_id: i64,
@@ -786,22 +752,34 @@ async fn monthly_bounds_with_shift_for(
         return Err(format!("Invalid month: {} (expected 1..=12)", month));
     }
 
+    // The period helpers return None for a year chrono cannot represent
+    // (latent-audit L10: they used to panic on `.expect`).
+    let invalid_year = || format!("Invalid year: {}", year);
+
     if matches!(shift, services::holiday::HolidayShift::None) {
-        return Ok(services::period::monthly_period_bounds(year, month, start_day));
+        return services::period::monthly_period_bounds(year, month, start_day)
+            .ok_or_else(invalid_year);
     }
 
     let raw_start = chrono::NaiveDate::from_ymd_opt(year, month, 1)
         .ok_or_else(|| format!("Invalid year/month: {}/{}", year, month))?;
-    let (next_year, next_month) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
-    let raw_end = services::period::end_of_month(next_year, next_month);
+    let (next_year, next_month) = if month == 12 {
+        (year.checked_add(1).ok_or_else(invalid_year)?, 1)
+    } else {
+        (year, month + 1)
+    };
+    // The holiday window only needs to reach past the period; when the month
+    // after next is beyond chrono's range, the last representable date will
+    // do (CodeRabbit on #153).
+    let raw_end = services::period::end_of_month(next_year, next_month)
+        .unwrap_or(chrono::NaiveDate::MAX);
 
     let holidays = services::holiday::fetch_holidays(pool, user_id, raw_start, raw_end)
         .await
         .map_err(|e| format!("Failed to load holidays: {}", e))?;
 
-    Ok(services::period::monthly_period_bounds_with_shift(
-        year, month, start_day, shift, &holidays,
-    ))
+    services::period::monthly_period_bounds_with_shift(year, month, start_day, shift, &holidays)
+        .ok_or_else(invalid_year)
 }
 
 async fn fetch_period_settings(
@@ -1021,6 +999,15 @@ fn deactivate_fcitx_ime() -> Result<(), String> {
     Ok(())
 }
 
+// A window the user maximized or made fullscreen is left alone: the fit runs
+// on every page load, and breaking out of a state the user chose on each
+// screen change was the bug (the window kept dropping back to its default
+// size). The fit is only for a normal window.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+fn keep_user_window_state(maximized: bool, fullscreen: bool) -> bool {
+    maximized || fullscreen
+}
+
 // Resize the window to (width, height) and center it on the monitor it
 // currently lives on. Implemented as a single synchronous command on purpose:
 // the previous split-into-two-commands version raced the X11/XCB sequence
@@ -1050,20 +1037,9 @@ fn fit_window_to_monitor(width: f64, height: f64, window: tauri::Window) -> Resu
         maximized, fullscreen, minimized, decorated, resizable
     );
 
-    if fullscreen {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-        eprintln!("[fit_window_to_monitor] exited fullscreen");
-        std::thread::sleep(std::time::Duration::from_millis(80));
-    }
-
-    if maximized {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
-        eprintln!("[fit_window_to_monitor] unmaximized");
-        std::thread::sleep(std::time::Duration::from_millis(80));
+    if keep_user_window_state(maximized, fullscreen) {
+        eprintln!("[fit_window_to_monitor] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -1160,15 +1136,12 @@ fn fit_window_to_monitor_windows(width: f64, height: f64, window: tauri::Window)
 
     eprintln!("[fit_window_to_monitor_windows] enter: requested={}x{}", width, height);
 
-    if window.is_fullscreen().unwrap_or(false) {
-        window
-            .set_fullscreen(false)
-            .map_err(|e| format!("Failed to exit fullscreen: {}", e))?;
-    }
-    if window.is_maximized().unwrap_or(false) {
-        window
-            .unmaximize()
-            .map_err(|e| format!("Failed to unmaximize: {}", e))?;
+    if keep_user_window_state(
+        window.is_maximized().unwrap_or(false),
+        window.is_fullscreen().unwrap_or(false),
+    ) {
+        eprintln!("[fit_window_to_monitor_windows] maximized or fullscreen: left as it is");
+        return Ok(());
     }
 
     let monitor = window
@@ -1421,6 +1394,8 @@ async fn get_transactions(
     state: tauri::State<'_, AppState>
 ) -> Result<services::transaction::TransactionListResponse, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let lang = state.settings.lock().await.get_string("language")
+        .unwrap_or_else(|_| LANG_DEFAULT.to_string());
     let transaction = state.transaction.lock().await;
     Ok(transaction.get_transactions(
         user_id,
@@ -1435,6 +1410,7 @@ async fn get_transactions(
         include_scheduled.unwrap_or(false),
         page,
         per_page,
+        &lang,
     )
     .await?)
 }
@@ -1447,6 +1423,21 @@ async fn delete_transaction(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let transaction = state.transaction.lock().await;
     Ok(transaction.delete_transaction(user_id, transaction_id).await?)
+}
+
+/// Cancel an actual expense as a whole: the app creates the refund (an income
+/// of the same total, into the account the expense was paid from, dated
+/// `refund_date` "YYYY-MM-DD HH:MM:SS") and pairs the two, so both drop out
+/// of every aggregation. Returns the refund's transaction id.
+#[tauri::command]
+async fn cancel_transaction(
+    transaction_id: i64,
+    refund_date: String,
+    state: tauri::State<'_, AppState>
+) -> Result<i64, api_error::ApiError> {
+    let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let transaction = state.transaction.lock().await;
+    Ok(transaction.cancel_transaction(user_id, transaction_id, &refund_date).await?)
 }
 
 // ============================================================================
@@ -1478,22 +1469,15 @@ async fn get_account_balances_as_of(
 
 #[tauri::command]
 async fn get_accounts(
+    include_disabled: bool,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::account::Account>, api_error::ApiError> {
-    // PR10 (Fable-5 #33): route through the shared `get_session_user`
-    // helper instead of duplicating the session-lookup inline. This was
-    // the last command that read `state.session.get_user()` directly
-    // — every other tauri command in this file uses `get_session_user`
-    // or `get_session_user_id`.
-    let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
+    let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let db = &state.db;
 
-    // Admin (role 0) can see all accounts, regular users see only their own.
-    if session_user.role == crate::consts::ROLE_ADMIN {
-        services::account::get_all_accounts(db.pool()).await
-    } else {
-        services::account::get_accounts(db.pool(), session_user.user_id).await
-    }
+    // Everyone, the admin included, sees only their own accounts
+    // (latent-audit M4).
+    services::account::get_accounts(db.pool(), user_id, include_disabled).await
 }
 
 #[tauri::command]
@@ -1502,6 +1486,7 @@ async fn add_account(
     account_name: String,
     template_code: String,
     initial_balance: i64,
+    is_disabled: Option<i64>,
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
@@ -1512,6 +1497,7 @@ async fn add_account(
         account_name,
         template_code,
         initial_balance,
+        is_disabled,
     };
 
     services::account::add_account(db.pool(), user_id, request).await
@@ -1524,6 +1510,7 @@ async fn update_account(
     template_code: String,
     initial_balance: i64,
     display_order: i64,
+    is_disabled: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
@@ -1535,6 +1522,7 @@ async fn update_account(
         template_code,
         initial_balance,
         display_order,
+        is_disabled,
     };
 
     services::account::update_account(db.pool(), user_id, request).await
@@ -1557,17 +1545,19 @@ async fn delete_account(
 
 #[tauri::command]
 async fn get_shops(
+    include_disabled: bool,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::shop::Shop>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let db = &state.db;
-    services::shop::get_shops(db.pool(), user_id).await
+    services::shop::get_shops(db.pool(), user_id, include_disabled).await
 }
 
 #[tauri::command]
 async fn add_shop(
     shop_name: String,
     memo: Option<String>,
+    is_disabled: Option<i64>,
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
@@ -1576,6 +1566,7 @@ async fn add_shop(
     let request = services::shop::AddShopRequest {
         shop_name,
         memo,
+        is_disabled,
     };
 
     services::shop::add_shop(db.pool(), user_id, request).await
@@ -1587,6 +1578,7 @@ async fn update_shop(
     shop_name: String,
     memo: Option<String>,
     display_order: i64,
+    is_disabled: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
@@ -1596,6 +1588,7 @@ async fn update_shop(
         shop_name,
         memo,
         display_order,
+        is_disabled,
     };
 
     services::shop::update_shop(db.pool(), user_id, shop_id, request).await
@@ -1745,14 +1738,24 @@ async fn delete_product(
     services::product::delete_product(db.pool(), user_id, product_id).await
 }
 
+/// Product suggestions for the detail item-name field. The categories of the
+/// detail being entered are optional and only affect the ranking.
 #[tauri::command]
 async fn search_products_by_name(
     query: String,
+    category1_code: Option<String>,
+    category2_code: Option<String>,
+    category3_code: Option<String>,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::product::Product>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let db = &state.db;
-    services::product::search_products_by_name(db.pool(), user_id, &query).await
+    let category = services::product::SuggestCategory {
+        category1_code,
+        category2_code,
+        category3_code,
+    };
+    services::product::suggest_products(db.pool(), user_id, &query, &category).await
 }
 
 // ============================================================================
@@ -1801,7 +1804,9 @@ async fn get_transaction_header(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let (header, memo_text) = transaction.get_transaction_header_with_memo(user_id, transaction_id).await?;
-    
+    // Whether it is in a cancelled pair, for the edit window's note and lock.
+    let info = transaction.get_transaction_header_with_info(user_id, transaction_id).await?;
+
     Ok(serde_json::json!({
         "transaction_id": header.transaction_id,
         "user_id": header.user_id,
@@ -1818,7 +1823,9 @@ async fn get_transaction_header(
         "is_scheduled": header.is_scheduled,
         "entry_dt": header.entry_dt,
         "update_dt": header.update_dt,
-        "memo": memo_text
+        "memo": memo_text,
+        "cancel_role": info.cancel_role,
+        "cancel_partner_date": info.cancel_partner_date
     }))
 }
 
@@ -1907,10 +1914,12 @@ async fn get_transaction_details(
     transaction_id: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::transaction::TransactionDetailWithInfo>, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let lang = state.settings.lock().await.get_string("language")
+        .unwrap_or_else(|_| LANG_DEFAULT.to_string());
+    let transaction = state.transaction.lock().await;
 
-    Ok(transaction.get_transaction_details(user_id, transaction_id).await?)
+    Ok(transaction.get_transaction_details(user_id, transaction_id, &lang).await?)
 }
 
 #[tauri::command]
@@ -1997,12 +2006,13 @@ async fn delete_transaction_detail(
 /// Compute the TOTAL_AMOUNT a transaction header *should* have based on its
 /// current details and saved tax rounding setting. The frontend uses this
 /// after a detail edit (or a tax-setting change) to decide whether to prompt
-/// the user before overwriting the cached header total.
+/// the user before overwriting the cached header total. Returns `null` for a
+/// header without details (nothing to recommend).
 #[tauri::command]
 async fn compute_recommended_transaction_total(
     transaction_id: i64,
     state: tauri::State<'_, AppState>,
-) -> Result<i64, api_error::ApiError> {
+) -> Result<Option<i64>, api_error::ApiError> {
     let transaction = state.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
@@ -2391,6 +2401,22 @@ async fn list_recurring_rules(
     Ok(recurring.list_rules(user_id).await?)
 }
 
+/// The first and last date (`YYYY-MM-DD`) a recurring rule may cover right
+/// now — the same bounds `create_recurring_rule` enforces (latent-audit M15 /
+/// M18). The recurring screen uses them for its date pickers and messages.
+#[tauri::command]
+async fn get_recurring_period_limits(
+    state: tauri::State<'_, AppState>,
+) -> Result<serde_json::Value, api_error::ApiError> {
+    get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let recurring = state.recurring.lock().await;
+    let (first, last) = recurring.period_limits().await?;
+    Ok(serde_json::json!({
+        "first": first.format("%Y-%m-%d").to_string(),
+        "last": last.format("%Y-%m-%d").to_string(),
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2421,19 +2447,12 @@ pub fn run() {
             create_general_user,
             update_general_user_info,
             update_general_user_with_reencryption,
+            reset_general_user_password,
             update_admin_user_info,
             update_admin_user_with_reencryption,
             delete_general_user_info,
             list_encrypted_fields,
             register_encrypted_field,
-            get_setting,
-            get_setting_string,
-            get_setting_int,
-            get_setting_bool,
-            set_setting,
-            remove_setting,
-            list_setting_keys,
-            reload_settings,
             set_language,
             get_language,
             get_i18n_resource,
@@ -2470,6 +2489,7 @@ pub fn run() {
             disable_category3,
             get_transactions,
             delete_transaction,
+            cancel_transaction,
             get_account_templates,
             get_accounts,
             get_account_balances_as_of,
@@ -2511,6 +2531,7 @@ pub fn run() {
             get_yearly_aggregation,
             get_monthly_aggregation_by_category,
             create_recurring_rule,
+            get_recurring_period_limits,
             delete_recurring_rule,
             list_recurring_rules
         ])
@@ -2566,6 +2587,11 @@ pub fn run() {
                 database.migrate_shops_user_id_cascade().await
                     .map_err(|e| format!("Failed to migrate SHOPS FK cascade: {}", e))?;
 
+                // Latent-audit M3 — sweep category rows left behind by
+                // user deletes before the fix. No-op once none remain.
+                database.cleanup_orphan_user_categories().await
+                    .map_err(|e| format!("Failed to clean up orphan user categories: {}", e))?;
+
                 let auth_service = AuthService::new(database.pool().clone());
                 let user_mgmt_service = UserManagementService::new(database.pool().clone());
                 let encryption_service = EncryptionService::new(database.pool().clone());
@@ -2596,6 +2622,31 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod rename_without_password_tests {
+    use super::*;
+
+    #[test]
+    fn should_refuse_when_a_user_renames_themselves_without_a_password() {
+        assert!(check_rename_without_password(2, false, 2).is_err());
+    }
+
+    #[test]
+    fn should_refuse_when_an_administrator_renames_themselves_without_a_password() {
+        assert!(check_rename_without_password(1, true, 1).is_err());
+    }
+
+    #[test]
+    fn should_allow_when_an_administrator_renames_another_user() {
+        assert!(check_rename_without_password(1, true, 2).is_ok());
+    }
+
+    #[test]
+    fn should_refuse_when_a_general_user_renames_another_user() {
+        assert!(check_rename_without_password(2, false, 3).is_err());
+    }
 }
 
 #[cfg(test)]
@@ -2687,5 +2738,132 @@ mod settings_validation_tests {
                 result.err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod csp_tests {
+    // latent-audit L32: the CSP allowed every inline script ('unsafe-inline')
+    // only because of the importmap in each page. Tauri adds a sha256 hash of
+    // each inline <script> (importmap included) to script-src when it embeds
+    // the pages, so the importmap runs without it.
+
+    fn script_src() -> String {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("tauri.conf.json should be valid JSON");
+        let csp = conf["app"]["security"]["csp"]
+            .as_str()
+            .expect("app.security.csp should be a string");
+        csp.split(';')
+            .map(str::trim)
+            .find(|d| d.starts_with("script-src "))
+            .expect("the CSP should have a script-src directive")
+            .to_string()
+    }
+
+    #[test]
+    fn should_not_allow_every_inline_script_when_the_csp_is_read() {
+        let directive = script_src();
+        assert!(
+            !directive.contains("'unsafe-inline'"),
+            "script-src must not contain 'unsafe-inline': {directive}"
+        );
+        assert!(directive.contains("'self'"), "script-src must keep 'self': {directive}");
+    }
+
+    // Tauri hashes <script> elements only. An inline event handler attribute
+    // (onclick="...") would be blocked once 'unsafe-inline' is gone.
+    #[test]
+    fn should_have_no_inline_event_handler_when_the_pages_are_read() {
+        let res = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res");
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(&res).expect("res/ should be readable") {
+            let path = entry.expect("res/ entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("html") {
+                continue;
+            }
+            let html = std::fs::read_to_string(&path).expect("page should be readable");
+            found.extend(
+                inline_event_handlers(&html)
+                    .into_iter()
+                    .map(|h| format!("{}: {}", path.display(), h)),
+            );
+        }
+        assert!(found.is_empty(), "inline event handlers: {found:?}");
+    }
+
+    /// `on<name>=` attributes in `html`. An attribute may follow any ASCII
+    /// whitespace (space, tab, newline), not only a space.
+    fn inline_event_handlers(html: &str) -> Vec<String> {
+        let lower = html.to_ascii_lowercase();
+        let bytes = lower.as_bytes();
+        let mut found = Vec::new();
+        for (pos, _) in lower.match_indices("on") {
+            if pos == 0 || !bytes[pos - 1].is_ascii_whitespace() {
+                continue;
+            }
+            let rest = &lower[pos + 2..];
+            let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
+            if name_len > 0 && rest[name_len..].trim_start().starts_with('=') {
+                found.push(lower[pos..pos + 2 + name_len].to_string());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn should_find_an_inline_event_handler_when_any_whitespace_comes_before_it() {
+        assert_eq!(inline_event_handlers(r#"<button onclick="save()">"#), ["onclick"]);
+        assert_eq!(inline_event_handlers("<button\nonclick=\"save()\">"), ["onclick"]);
+        assert_eq!(inline_event_handlers("<body\tONLOAD = \"init()\">"), ["onload"]);
+        assert!(inline_event_handlers(r#"<p class="icon">Phone on desk</p>"#).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod window_state_tests {
+    use super::keep_user_window_state;
+
+    // The window fit runs on every page load. It used to unmaximize the
+    // window first, so a maximized window dropped back to its default size
+    // on every screen change.
+    #[test]
+    fn should_leave_the_window_alone_when_it_is_maximized_or_fullscreen() {
+        assert!(keep_user_window_state(true, false));
+        assert!(keep_user_window_state(false, true));
+        assert!(keep_user_window_state(true, true));
+    }
+
+    #[test]
+    fn should_fit_the_window_when_it_is_neither_maximized_nor_fullscreen() {
+        assert!(!keep_user_window_state(false, false));
+    }
+}
+
+#[cfg(test)]
+mod capability_tests {
+    // Devin security review #1: `core:default` let the webview call the
+    // core window / tray / image / menu / path / event APIs, which the app
+    // does not use. Injected script could, for example, write a tray icon
+    // PNG into any folder. The pages only call the app's own commands,
+    // which need no capability, so the main window gets no permissions.
+
+    fn capability() -> serde_json::Value {
+        serde_json::from_str(include_str!("../capabilities/default.json"))
+            .expect("capabilities/default.json should be valid JSON")
+    }
+
+    #[test]
+    fn should_grant_no_core_permission_when_the_main_window_capability_is_read() {
+        let cap = capability();
+        let permissions = cap["permissions"]
+            .as_array()
+            .expect("permissions should be an array");
+        assert!(
+            permissions.is_empty(),
+            "the main window needs no permissions; found {:?}",
+            permissions
+        );
+        assert_eq!(cap["windows"], serde_json::json!(["main"]));
     }
 }

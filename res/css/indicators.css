@@ -106,3 +106,16 @@ button:focus,
          0   -2px 0 #000,
          0    2px 0 #000;
 }
+
+/* Buttons that take the user to another screen ("Manage Shops",
+   "← Back to ..."). Blue, so they don't look like the gray Cancel
+   buttons that share .btn-secondary. Two classes outrank each page's
+   own .btn-secondary rule whatever the stylesheet order. */
+.btn-secondary.btn-nav {
+    background-color: #3498db;
+    color: white;
+}
+
+.btn-secondary.btn-nav:hover {
+    background-color: #2980b9;
+}

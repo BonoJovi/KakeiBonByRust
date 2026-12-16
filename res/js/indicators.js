@@ -7,11 +7,19 @@
  * Wrap input fields in input-wrapper div for proper layout
  * Only wraps inputs/textareas/selects in .form-group that are not already wrapped
  * Excludes checkboxes and radio buttons as they have different styling
+ *
+ * A field is already wrapped when any ancestor inside its .form-group is an
+ * .input-wrapper, not only its direct parent: a field placed in a row next
+ * to a button (e.g. the product modal's manufacturer select) sits in a row
+ * element within the wrapper. Wrapping it again drew a second active-field
+ * dot (`.input-wrapper::before`).
  */
 export function wrapInputFields() {
     document.querySelectorAll('.form-group input:not([type="checkbox"]):not([type="radio"]), .form-group textarea, .form-group select').forEach(input => {
-        // Check if already wrapped
-        if (!input.parentElement.classList.contains('input-wrapper')) {
+        const formGroup = input.closest('.form-group');
+        const existingWrapper = input.parentElement.closest('.input-wrapper');
+        const alreadyWrapped = existingWrapper !== null && formGroup !== null && formGroup.contains(existingWrapper);
+        if (!alreadyWrapped) {
             const wrapper = document.createElement('div');
             wrapper.className = 'input-wrapper';
             input.parentNode.insertBefore(wrapper, input);

@@ -14,7 +14,12 @@ body {
     padding: 20px;
     box-sizing: border-box;
     height: calc(100vh - 60px);
-    overflow: hidden;
+    /* Was `overflow: hidden`. At the minimum window height (or a large font
+     * size) the header info + action bar leave no room for the detail list,
+     * which then collapsed to 0px with no way to reach it. Scroll the main
+     * column instead so the list is always reachable. */
+    overflow-y: auto;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
 }
@@ -30,8 +35,9 @@ body {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    /* Grow to fill the window, but never shrink below the content: when the
+     * window is too short the panel extends and #main-content scrolls. */
+    flex: 1 0 auto;
 }
 
 .page-header {
@@ -134,18 +140,27 @@ body {
 .section {
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    flex: 1 1 auto;
+    /* Keep the table header and a few rows visible even at the minimum
+     * window height, so the list never disappears below the add button. */
+    min-height: 12em;
     overflow: hidden;
+    /* The list is absolutely positioned inside, so its rows do not count
+     * toward this section's intrinsic height: the panel grows only by the
+     * 12em floor, and the rows keep scrolling inside the list. */
+    position: relative;
 }
 
 .detail-list-container {
-    flex: 1 1 auto;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     overflow-x: auto;
     overflow-y: auto;
     border: 2px solid #999;
     border-radius: 4px;
-    min-height: 0;
 }
 
 /* Wide scrollbar for better usability */

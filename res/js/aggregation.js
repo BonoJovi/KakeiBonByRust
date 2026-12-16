@@ -1,11 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { escapeHtml } from './escape-html.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers} from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, setupFileMenuHandlers } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers, setupLanguageMenu, setupLanguageMenuHandlers } from './menu.js';
 import * as AggCommon from './aggregation-common.js';
+import { findMonthlyPeriodContaining } from './period.js';
 
 console.log('aggregation.js loaded');
 
@@ -39,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     setupMenuHandlers();
 
     // Setup language menu
-    await setupLanguageMenu();
+    await setupLanguageMenu(rerunAggregationOnLanguageChange);
     setupLanguageMenuHandlers();
 
     // Setup font size
@@ -49,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     await applyFontSize();
 
     // Initialize filter defaults
-    initializeFilterDefaults();
+    await initializeFilterDefaults();
 
     // Setup event handlers
     setupEventHandlers();
@@ -60,16 +62,16 @@ document.addEventListener('DOMContentLoaded', async function() {
     console.log('[DOMContentLoaded] Initialization complete');
 });
 
-function initializeFilterDefaults() {
-    const now = new Date();
+async function initializeFilterDefaults() {
     const yearInput = document.getElementById('year');
     const monthSelect = document.getElementById('month');
 
-    // Set current year
-    yearInput.value = now.getFullYear();
-
-    // Set current month
-    monthSelect.value = now.getMonth() + 1;
+    // Open on the monthly period that contains today, not the calendar
+    // month: with a custom start day the calendar month can name a future
+    // period (latent-scan2 A3).
+    const { year, month } = await findMonthlyPeriodContaining(new Date());
+    yearInput.value = year;
+    monthSelect.value = month;
 }
 
 function setupEventHandlers() {
@@ -125,6 +127,26 @@ function setupEventHandlers() {
     });
 }
 
+// Latest-request guard: a slower, older Execute must not overwrite the
+// newer result, message or loading state (latent-scan2 A4).
+const nextAggregationRequest = AggCommon.createLatestRequestGuard();
+
+// The group names come from the backend in the language of the request, so
+// the labels in a shown result stay in the old language after a language
+// change. The last request that started (shown, or still running) is kept,
+// and a language change runs it again with the same conditions, even if the
+// form was edited since.
+let lastRequest = null;
+
+async function rerunAggregationOnLanguageChange() {
+    if (!lastRequest) return;
+    try {
+        await runAggregation(lastRequest);
+    } catch (error) {
+        console.error('Failed to rerun the aggregation after the language change:', error);
+    }
+}
+
 async function executeAggregation() {
     const user = await getCurrentSessionUser();
     if (!user) {
@@ -151,8 +173,20 @@ async function executeAggregation() {
         return;
     }
 
+    const includeScheduled = document.getElementById('filter-include-scheduled').checked;
+    await runAggregation({ user, groupBy, year, month, includeScheduled });
+}
+
+async function runAggregation(request) {
+    const { user, groupBy, year, month, includeScheduled } = request;
+    lastRequest = request;
+
     // Show loading state
     const resultsContainer = document.getElementById('results-container');
+    // Taken only once the request really starts: an Execute stopped by
+    // the input checks in executeAggregation must not make the running one stale, or its
+    // loading state would never be cleared.
+    const isLatest = nextAggregationRequest();
     resultsContainer.classList.add('loading');
     clearMessage();
     
@@ -165,31 +199,34 @@ async function executeAggregation() {
     try {
         console.log(`Executing aggregation: user_id=${user.user_id}, year=${year}, month=${month}, group_by=${groupBy}`);
 
-        const includeScheduled = document.getElementById('filter-include-scheduled').checked;
         const results = await invoke('get_monthly_aggregation', {
             year: year,
             month: month,
             groupBy: groupBy,
             includeScheduled: includeScheduled
         });
+        if (!isLatest()) return;
 
         console.log('Aggregation results:', results);
-        displayResults(results);
+        displayResults(results, groupBy);
 
         // Update result count
         const resultCount = document.getElementById('result-count');
         resultCount.textContent = `(${results.length} ${i18n.t('aggregation.items') || 'items'})`;
 
     } catch (error) {
+        if (!isLatest()) return;
         console.error('Aggregation error:', error);
         showMessage('error', AggCommon.translateAggregationError(error));
         clearResults();
     } finally {
-        resultsContainer.classList.remove('loading');
+        if (isLatest()) {
+            resultsContainer.classList.remove('loading');
+        }
     }
 }
 
-function displayResults(results) {
+function displayResults(results, groupBy) {
     const tbody = document.getElementById('results-list');
     const tfoot = document.getElementById('results-footer');
 
@@ -221,7 +258,7 @@ function displayResults(results) {
         const avgPrefix = result.avg_amount >= 0 ? '+' : '';
 
         tr.innerHTML = `
-            <td>${escapeHtml(result.group_name)}</td>
+            <td>${escapeHtml(result.group_name || i18n.t('common.unspecified'))}</td>
             <td class="amount ${amountClass}">${amountPrefix}${formatAmount(result.total_amount)}</td>
             <td class="amount">${result.count.toLocaleString()}</td>
             <td class="amount ${avgClass}">${avgPrefix}${formatAmount(result.avg_amount)}</td>
@@ -233,18 +270,21 @@ function displayResults(results) {
         totalCount += result.count;
     });
 
-    // Calculate overall average
+    // Calculate overall average. On axes where a transaction can sit in
+    // several rows the summed count would over-count it (latent-audit M11),
+    // so count / average are omitted from the total row.
     const avgAmount = totalCount > 0 ? Math.round(totalAmount / totalCount) : 0;
     const totalAmountClass = totalAmount >= 0 ? 'amount-positive' : 'amount-negative';
     const totalAvgClass = avgAmount >= 0 ? 'amount-positive' : 'amount-negative';
+    const additive = AggCommon.isCountAdditive(groupBy);
 
     // Display totals in footer
     const footerTr = document.createElement('tr');
     footerTr.innerHTML = `
         <td>${i18n.t('aggregation.total') || 'Total'}</td>
         <td class="amount ${totalAmountClass}">${totalAmount >= 0 ? '+' : ''}${formatAmount(totalAmount)}</td>
-        <td class="amount">${totalCount.toLocaleString()}</td>
-        <td class="amount ${totalAvgClass}">${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}</td>
+        <td class="amount">${additive ? totalCount.toLocaleString() : AggCommon.NOT_APPLICABLE}</td>
+        <td class="amount ${additive ? totalAvgClass : ''}">${additive ? `${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}` : AggCommon.NOT_APPLICABLE}</td>
     `;
     tfoot.appendChild(footerTr);
 }
@@ -260,14 +300,11 @@ function clearResults() {
 }
 
 function formatAmount(amount) {
-    // Format as Japanese yen style
-    return '¥' + amount.toLocaleString();
-}
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    // Format as Japanese yen style, sign before the currency symbol:
+    // "-¥1,234" rather than "¥-1,234", matching the "+¥1,234" positives
+    // (latent-audit L12).
+    const formatted = '¥' + Math.abs(amount).toLocaleString();
+    return amount < 0 ? `-${formatted}` : formatted;
 }
 
 function showMessage(type, message) {
@@ -285,73 +322,4 @@ function clearMessage() {
 // Menu handlers (copied from other management pages)
 function setupMenuHandlers() {
     setupFileMenuHandlers();
-}
-
-function closeAllDropdowns() {
-    document.querySelectorAll('.dropdown-menu.show').forEach(menu => {
-        menu.classList.remove('show');
-    });
-}
-
-async function setupLanguageMenu() {
-    try {
-        // get_language_names returns Vec<(String, String)>, so destructure each
-        // tuple directly with `for ... of`. Object.entries() on this array would
-        // produce ["0", ["en", "English"]] pairs and break the rendering.
-        const languageNames = await invoke('get_language_names');
-        const languageMenu = document.querySelector('.language-dropdown');
-        if (!languageMenu) return;
-
-        languageMenu.innerHTML = '';
-
-        for (const [langCode, langName] of languageNames) {
-            const item = document.createElement('a');
-            item.href = '#';
-            item.className = 'dropdown-item';
-            item.dataset.lang = langCode;
-            item.textContent = langName;
-            languageMenu.appendChild(item);
-        }
-
-        // Mark current language
-        const currentLang = await invoke('get_language');
-        const currentItem = languageMenu.querySelector(`[data-lang="${currentLang}"]`);
-        if (currentItem) {
-            currentItem.classList.add('active');
-        }
-    } catch (error) {
-        console.error('Failed to setup language menu:', error);
-    }
-}
-
-function setupLanguageMenuHandlers() {
-    const languageMenu = document.querySelector('.language-dropdown');
-    if (!languageMenu) return;
-
-    languageMenu.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const item = e.target.closest('.dropdown-item');
-        if (!item) return;
-
-        const lang = item.dataset.lang;
-
-        try {
-            await invoke('set_language', { language: lang });
-            await i18n.init();
-            i18n.updateUI();
-            // Font Size submenu items are built via textContent (no data-i18n),
-            // so an explicit redraw is needed after language change.
-            await setupFontSizeMenu();
-
-            // Update active state
-            languageMenu.querySelectorAll('.dropdown-item').forEach(el => {
-                el.classList.remove('active');
-            });
-            item.classList.add('active');
-
-            closeAllDropdowns();
-        } catch (error) {
-            console.error('Failed to set language:', error);
-        }
-    });
 }

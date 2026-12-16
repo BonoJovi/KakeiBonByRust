@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupCustomValidationMessages } from './custom-validity.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu } from './language-menu.js';
@@ -28,16 +29,36 @@ function mapAuthErrorCode(err) {
             return i18n.t('error.setup_completed');
         case API_ERROR_CODES.VALIDATION: {
             const msg = String(err.message || '');
-            if (msg.includes('cannot be empty')) return i18n.t('error.password_empty');
-            if (msg.includes('at least')) return i18n.t('error.password_too_short');
+            // Latent-audit L25: the backend now also validates the username
+            // ("Username cannot be empty"), so tell the fields apart by the
+            // message's leading label instead of matching 'cannot be empty'
+            // alone — that used to report a blank username as a blank
+            // password.
+            if (msg.startsWith('Username') && msg.includes('cannot be empty')) {
+                return i18n.t('error.username_required');
+            }
+            if (msg.startsWith('Password') && msg.includes('cannot be empty')) {
+                return i18n.t('error.password_empty');
+            }
+            if (msg.startsWith('Password') && msg.includes('at least')) {
+                return i18n.t('error.password_too_short');
+            }
             return null;
         }
+        case API_ERROR_CODES.DUPLICATE_NAME:
+            return i18n.t('error.username_duplicate');
         default:
             return null;
     }
 }
 
 let isLoggedIn = false;
+// Timer that switches the index page from the login form to the next
+// screen 1 s after login; a logout cancels it (scan2-C6).
+let pendingLoginSwitch = null;
+// Bumped by every login and logout, so a login whose setup check answers
+// after a logout does not switch screens any more (scan2-C6).
+let loginGeneration = 0;
 
 console.log('menu.js loaded');
 
@@ -511,18 +532,30 @@ async function handleAdminSetup(e) {
     e.preventDefault();
     console.log('Admin setup form submitted');
     
-    const username = document.getElementById('admin-username').value;
+    // Surrounding whitespace is dropped (latent-scan2 C1): a stored "bono "
+    // cannot be logged into with the visible "bono".
+    const username = document.getElementById('admin-username').value.trim();
     const password = document.getElementById('admin-password').value;
     const passwordConfirm = document.getElementById('admin-password-confirm').value;
     const messageDiv = document.getElementById('setup-message');
     
+    // Latent-audit L25: a whitespace-only username passes the input's
+    // `required` attribute, but nobody could log in with it.
+    if (!username || username.trim() === '') {
+        messageDiv.textContent = i18n.t('error.username_required');
+        messageDiv.className = 'message error';
+        return;
+    }
+
     if (!password || password.trim() === '') {
         messageDiv.textContent = i18n.t('error.password_empty');
         messageDiv.className = 'message error';
         return;
     }
     
-    if (password.length < 16) {
+    // Characters (code points), like the backend's chars().count()
+    // (latent-audit L31).
+    if ([...password].length < 16) {
         messageDiv.textContent = i18n.t('error.password_too_short');
         messageDiv.className = 'message error';
         return;
@@ -569,18 +602,29 @@ async function handleUserSetup(e) {
     e.preventDefault();
     console.log('User setup form submitted');
     
-    const username = document.getElementById('user-username').value;
+    // Surrounding whitespace is dropped (latent-scan2 C1).
+    const username = document.getElementById('user-username').value.trim();
     const password = document.getElementById('user-password').value;
     const passwordConfirm = document.getElementById('user-password-confirm').value;
     const messageDiv = document.getElementById('user-setup-message');
     
+    // Latent-audit L25: a whitespace-only username passes the input's
+    // `required` attribute, but nobody could log in with it.
+    if (!username || username.trim() === '') {
+        messageDiv.textContent = i18n.t('error.username_required');
+        messageDiv.className = 'message error';
+        return;
+    }
+
     if (!password || password.trim() === '') {
         messageDiv.textContent = i18n.t('error.password_empty');
         messageDiv.className = 'message error';
         return;
     }
     
-    if (password.length < 16) {
+    // Characters (code points), like the backend's chars().count()
+    // (latent-audit L31).
+    if ([...password].length < 16) {
         messageDiv.textContent = i18n.t('error.password_too_short');
         messageDiv.className = 'message error';
         return;
@@ -636,20 +680,24 @@ async function handleLoginSubmit(e) {
         messageDiv.className = 'message success';
         
         isLoggedIn = true;
+        const generation = ++loginGeneration;
         
         // Check if user setup is needed
         const needsUserSetup = await invoke('check_needs_user_setup');
         console.log('Needs user setup:', needsUserSetup);
+        if (generation !== loginGeneration) return; // logged out meanwhile
         
         if (needsUserSetup) {
             // Show user registration form
-            setTimeout(() => {
+            pendingLoginSwitch = setTimeout(() => {
+                pendingLoginSwitch = null;
                 document.getElementById('login-form').classList.add('hidden');
                 document.getElementById('user-setup').classList.remove('hidden');
             }, 1000);
         } else {
             // Show app content
-            setTimeout(() => {
+            pendingLoginSwitch = setTimeout(() => {
+                pendingLoginSwitch = null;
                 document.getElementById('login-form').classList.add('hidden');
                 document.getElementById('app-content').classList.remove('hidden');
             }, 1000);
@@ -680,6 +728,10 @@ async function handleLogout() {
     }
     
     isLoggedIn = false;
+    // A login that has not switched screens yet must not switch them now.
+    loginGeneration++;
+    clearTimeout(pendingLoginSwitch);
+    pendingLoginSwitch = null;
     
     // Check if we're on the index page
     const loginForm = document.getElementById('login-form');
@@ -692,6 +744,11 @@ async function handleLogout() {
         document.getElementById('login-message').textContent = '';
         loginForm.classList.remove('hidden');
         appContent.classList.add('hidden');
+        // The setup forms are for a logged-in admin; leaving one on screen
+        // next to the login form lets it be submitted without a session
+        // (scan2-C6).
+        document.getElementById('user-setup')?.classList.add('hidden');
+        document.getElementById('admin-setup')?.classList.add('hidden');
         document.getElementById('username').focus();
     } else {
         // Management page - redirect to index
@@ -707,24 +764,6 @@ async function handleQuit() {
         console.error('Quit failed:', error);
         showToast(i18n.t('error.quit_failed') + ': ' + error, { variant: 'error' });
     }
-}
-
-function setupCustomValidationMessages() {
-    // Set custom validation messages for required fields
-    const requiredInputs = document.querySelectorAll('input[required], select[required], textarea[required]');
-    
-    requiredInputs.forEach(input => {
-        input.addEventListener('invalid', function(e) {
-            if (this.validity.valueMissing) {
-                this.setCustomValidity(i18n.t('validation.required'));
-            }
-        });
-        
-        // Clear custom validity on input
-        input.addEventListener('input', function() {
-            this.setCustomValidity('');
-        });
-    });
 }
 
 /**

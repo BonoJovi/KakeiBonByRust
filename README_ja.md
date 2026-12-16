@@ -4,7 +4,7 @@
 
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
-[![Version](https://img.shields.io/badge/Version-2.9.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.9.0)
+[![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
 [![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
 [![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#テスト結果)
@@ -25,25 +25,22 @@
 いつもKakeiBonに気を留めていただき、誠にありがとうございます。
 プロジェクト発案者のBonoJovi(Yoshihiro NAKAHARA)です。
 
-**Ver.2.9.0を正式リリースいたしました！**
+**Ver.2.10.0を正式リリースいたしました！**
 
-Ver.2.9.0 は Fable-5 レビューの一括対応リリースです。金額・日付の正確性、トランザクション原子性、i18n の 3 領域を横断する 15 件の修正に加え、管理者による他ユーザー編集の解禁と、TRANSFER で FROM==TO を弾くガードの 2 件を同梱しています。金額入力は小数・カンマ・全角数字を明示的に拒否するようになり、集計バナーの英語 UI への「指定なし」漏れ、商品オートコンプリートの `%` / `_` 誤マッチ、JST 未明の日付前日ずれといった小さな綻びをまとめて塞いでいます。
+Ver.2.10.0 は、v2.9.0 から 3 か月分の作業をまとめたリリースです。2 回の潜在バグ調査、全画面の確認、3 回のセキュリティレビューで見つかった不具合をまとめて直し、いくつかの新機能を加えました。
+
+特に大事なお知らせとして、v2.7.0〜v2.9.0 のリリース版では、画面の JavaScript が動かない不具合がありました。この版で直っていますので、該当するバージョンをお使いの方は更新をお願いします。
 
 主な変化：
 
-- **参照中マスタは削除拒否 + 無効化への誘導**: 口座・店舗・メーカー・商品を、以下から参照されているときは削除できなくなりました。トーストで「使用中のため削除できません。代わりに無効化してください」と案内されます。
-  - **口座**: 入出金 (FROM/TO) と繰り返し予定 (FROM/TO)
-  - **店舗**: 入出金と繰り返し予定
-  - **メーカー**: 商品マスタ (無効化された商品も参照とみなします)
-  - **商品**: 入出金明細
-- **非参照なら従来通り**: 使われていないマスタはこれまでと同様、削除ボタンで論理削除できます。挙動が変わるのは「参照中に削除しようとした場合だけ」です。
-- **他ユーザーの参照はブロックしません**: マスタはユーザー毎にスコープされているので、同名 / 同 ID が別ユーザーで使われていても自分の削除は通ります (安全性強化ですが、あなたの操作は自由です)。
+- **取引のキャンセル**: 支出の編集ウィンドウから「キャンセル登録」をすると、同じ口座への返金を自動で作り、支出と結び付けます。キャンセルした取引は集計と件数から外れます。
+- **一覧の摘要**: 取引一覧の 2 行目に、先頭の明細の品名を表示します。明細が複数あるときは「etc.」が付きます。
+- **管理者によるパスワード再設定**: パスワードを忘れた一般ユーザーに、管理者が新しいパスワードを設定できます。
+- **使い勝手の改善**: 確認はアプリのウィンドウで行い、ボタンは「削除」「非表示」のように動作の名前になりました。最大化したまま画面を移れる、入力チェックの吹き出しが表示言語で出る、なども直しています。
+- **セキュリティの強化**: 画面に与える権限を最小限にし、CSP を厳しくしました。
+- **インストール手順**: Windows の SmartScreen の警告を越える手順と、Linux・macOS のパッケージの手順を、README とインストールガイドに書きました。
 
-内部の改善：
-
-- 4 マスタ横断で共通の削除ロックガード (`ApiError::in_use`) を新設、全マスタで同じパターン
-- 参照件数は `SELECT EXISTS(...)` の早期打ち切り SQL で高速に判定
-- テスト総数 535 → 551 (+16)、全 PASS。「参照中 → 拒否」「他ユーザー参照 → 通る」の両方をマスタ毎に pin
+テストは 1623 件（Rust 798 件、JavaScript 825 件）で、すべて成功しています。詳しくは [CHANGELOG](CHANGELOG_ja.md) をご覧ください。
 
 安定版リリースをご利用になりたい方は、[mainブランチ](https://github.com/BonoJovi/KakeiBonByRust/tree/main)をご参照ください。
 
@@ -54,7 +51,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 それでは、引き続き KakeiBon をご愛顧頂ますよう、お願い申し上げます。
 
-**2026-08-26 (JST) Written by Yoshihiro NAKAHARA**
+**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
 
 </div>
 
@@ -208,7 +205,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 | **バックエンド** | Rust + Tauri | v2.8.5 |
 | **データベース** | SQLite | WAL mode |
 | **セキュリティ** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **テスト** | Jest + Cargo Test | 1013 tests passing (Rust: 390, JS: 623) |
+| **テスト** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
 | **翻訳** | JSON-based | 992 resources (496 unique keys, 2 languages) |
 | **コード行数** | 合計 | ~35,478 lines (Rust: 13,870, JS: 8,810, HTML: 3,355, CSS: 6,109, SQL: 3,334) |
 
@@ -216,9 +213,19 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 ## [Package] インストール
 
+### Windows: リリース版のインストール
+
+1. [Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)から `KakeiBon_x.y.z_x64-setup.exe`（または `KakeiBon_x.y.z_x64_en-US.msi`）をダウンロードします。ダウンロードは必ずこのページから行ってください。
+2. ダウンロードしたファイルを実行します。
+3. 「WindowsによってPCが保護されました」（SmartScreen）と表示されたら、「詳細情報」をクリックし、続けて「実行」をクリックします。
+
+インストーラにコード署名がないため、Windows がこの警告を出します。ファイルに問題が見つかったという意味ではありません。
+
+ソースからビルドする場合は、以下を参照してください。
+
 ### 前提条件
 - Rust 1.70+ ([rustup](https://rustup.rs/)でインストール)
-- Node.js 18+ (Tauri CLI用)
+- Node.js 20+ (Tauri CLI・フロントエンドテスト用)
 - SQLite3ネイティブライブラリ
   - **Windows**: [sqlite.org](https://www.sqlite.org/download.html)からダウンロード・インストール
     - `sqlite-dll-win-x64-*.zip` (64ビットDLL) をダウンロード
@@ -247,29 +254,22 @@ cargo tauri build
 
 ## [Test] テスト結果
 
+2026-12-16 時点（`dev`）:
+
 ```
-バックエンド (Rust):      390 passing ✅
-フロントエンド (JavaScript): 623 passing ✅
-総テスト数:              1013 passing ✅
-成功率:                  100%
+バックエンド (Rust):         798 passing ✅
+フロントエンド (JavaScript): 825 passing ✅（4 件スキップ）
+合計:                        1623 passing ✅
 ```
 
-**最近の改善**:
-- ✅ **セッション管理統合** (2025-11-30)
-  - 全52個のAPI関数がセッションベース認証を使用
-  - 適切なユーザー分離による強化されたセキュリティ
-  - コードベース全体からハードコードされたユーザーIDを削除
+**件数の数え方**: `cargo test` と Jest が報告する、成功したテストケースの数です。スキップしたテストは数えていません。
 
-- ✅ **テスト品質向上** (2025-11-30)
-  - 委譲されたテストに明示的なアサーションを追加
-  - テストの可読性と保守性を向上
-  - エンタープライズグレードのテスト構造を実現
+**自分で実行する**:
 
-**テスト件数計測方法** (2025-11-30更新):
-- **以前のカウント (613)**: ネストされた`describe`ブロックとテスト構造を含む
-- **現在のカウント (527)**: 実際に実行可能なテストケースのみをカウント
-- **変更理由**: 精度の向上と業界標準の方法論
-- **注意**: テストは削除されておらず、計測方法の精密化のみです
+```bash
+cargo test                          # バックエンド
+cd tests/frontend && npm test       # フロントエンド（Node.js 20 以上）
+```
 
 詳細は [テスト概要](docs/testing/ja/TEST_OVERVIEW.md) を参照
 
@@ -296,17 +296,17 @@ cargo tauri build
 
 #### 設計ドキュメント
 - [Build]️ **[アーキテクチャ](docs/developer/ja/design/ARCHITECTURE.md)** - システム全体の構造
-- [Lock] **[セキュリティ設計](docs/developer/ja/design/SECURITY_DESIGN.md)** - セキュリティの実装
+- [Lock] **[セキュリティ設計](docs/design/SECURITY_DESIGN.md)** - セキュリティの実装
 - [Cabinet]️ **[データベース設計](docs/developer/ja/design/DATABASE_DESIGN.md)** - DBスキーマとER図
-- [Art] **[UI設計](docs/developer/ja/design/UI_DESIGN.md)** - ユーザーインターフェース設計
+- [Art] **[UI設計](docs/design/UI_DESIGN.md)** - ユーザーインターフェース設計
 
 #### 開発ガイド
-- [Rocket] **[開発環境セットアップ](docs/developer/ja/guides/DEVELOPMENT_SETUP.md)** - 開発環境の構築
+- [Rocket] **[開発環境セットアップ](docs/developer/ja/setup/DEVELOPMENT_SETUP.md)** - 開発環境の構築
 - [Note] **[コーディング規約](docs/developer/ja/guides/CODING_STANDARDS.md)** - コードスタイルガイド
 - [Test] **テストドキュメント**
   - [Book] **[テスト概要](docs/testing/ja/TEST_OVERVIEW.md)** - テスト戦略と実行方法
-  - [BlueBook] **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Rustテスト完全一覧（201件）
-  - [GreenBook] **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - JavaScriptテスト完全一覧（262件以上）
+  - [BlueBook] **[バックエンドテストインデックス](docs/testing/ja/BACKEND_TEST_INDEX.md)** - Rustテスト完全一覧
+  - [GreenBook] **[フロントエンドテストインデックス](docs/testing/ja/FRONTEND_TEST_INDEX.md)** - JavaScriptテスト完全一覧
 
 #### API ドキュメント
 - [Link] **[共通API](docs/developer/ja/api/API_COMMON.md)** - 認証・セッション・i18n

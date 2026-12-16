@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
@@ -16,12 +17,17 @@ import { showToast } from './toast.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
 import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { missingRequiredAccounts } from './required-accounts.js';
 
 let currentUserId = null;
 let currentUserRole = null;
 
 // Pagination state
 let currentPage = 1;
+// Incremented per loadTransactions call; a response whose token is no longer
+// the latest is dropped, so a slow earlier page request can never overwrite
+// a newer one (latent-audit L5).
+let loadTransactionsToken = 0;
 const perPage = 50;
 
 // Filter state
@@ -250,10 +256,14 @@ function setupAmountSpinners() {
 
 async function loadCategoriesForFilter() {
     try {
-        // Get category tree
-        const categoryTree = await invoke('get_category_tree_with_lang', {
+        // Hidden categories are offered too, labelled, so their past
+        // transactions can still be searched; hiding only removes a
+        // category from the entry pickers (scan2-M7).
+        const categoryTree = await invoke('get_category_tree_all_with_lang', {
             langCode: i18n.currentLanguage
         });
+        const filterLabel = (name, isDisabled) =>
+            isDisabled === 1 ? `${name} ${i18n.t('common.disabled_label')}` : name;
         
         // Populate Category1 dropdown
         const category1Select = document.getElementById('filter-category1');
@@ -287,7 +297,7 @@ async function loadCategoriesForFilter() {
                     cat1Data.children.forEach(cat2 => {
                         const option = document.createElement('option');
                         option.value = cat2.category2.category2_code;
-                        option.textContent = cat2.category2.category2_name_i18n;
+                        option.textContent = filterLabel(cat2.category2.category2_name_i18n, cat2.category2.is_disabled);
                         category2Select.appendChild(option);
                     });
                 }
@@ -312,7 +322,7 @@ async function loadCategoriesForFilter() {
                         cat2Data.children.forEach(cat3 => {
                             const option = document.createElement('option');
                             option.value = cat3.category3_code;
-                            option.textContent = cat3.category3_name_i18n;
+                            option.textContent = filterLabel(cat3.category3_name_i18n, cat3.is_disabled);
                             category3Select.appendChild(option);
                         });
                     }
@@ -330,6 +340,7 @@ async function loadCategoriesForFilter() {
 }
 
 async function loadTransactions() {
+    const token = ++loadTransactionsToken;
     try {
         const listContainer = document.getElementById('transaction-list');
         listContainer.innerHTML = '<div class="loading" data-i18n="common.loading">Loading...</div>';
@@ -349,12 +360,25 @@ async function loadTransactions() {
             perPage: perPage
         });
 
+        if (token !== loadTransactionsToken) return; // superseded by a newer load
+
         console.log('Transactions loaded:', response);
+
+        // Deleting the only row on the last page leaves currentPage past the
+        // end (e.g. 3 of 2), which rendered an empty page. Move back to the
+        // last existing page and load that instead (latent-audit L5).
+        const lastPage = Math.max(1, response.total_pages || 1);
+        if (currentPage > lastPage) {
+            currentPage = lastPage;
+            await loadTransactions();
+            return;
+        }
 
         renderTransactions(response.transactions);
         updatePagination(response);
 
     } catch (error) {
+        if (token !== loadTransactionsToken) return; // superseded by a newer load
         console.error('Failed to load transactions:', error);
         const listContainer = document.getElementById('transaction-list');
         // formatApiError unwraps the { code, message, entity } object
@@ -409,6 +433,17 @@ function createTransactionItem(transaction) {
         badge.setAttribute('data-i18n', 'transaction_mgmt.scheduled_label');
         dateDiv.appendChild(badge);
     }
+    // A cancelled expense and its refund: both are left out of the totals.
+    if (transaction.cancel_role === 'expense' || transaction.cancel_role === 'refund') {
+        const key = transaction.cancel_role === 'expense'
+            ? 'transaction_mgmt.cancelled_label'
+            : 'transaction_mgmt.refund_label';
+        const badge = document.createElement('span');
+        badge.className = transaction.cancel_role === 'expense' ? 'cancelled-badge' : 'refund-badge';
+        badge.textContent = i18n.t(key);
+        badge.setAttribute('data-i18n', key);
+        dateDiv.appendChild(badge);
+    }
     contentWrapper.appendChild(dateDiv);
 
     // Category (only category1)
@@ -417,12 +452,45 @@ function createTransactionItem(transaction) {
     categoryDiv.textContent = transaction.category1_name || transaction.category1_code;
     contentWrapper.appendChild(categoryDiv);
     
-    // Accounts (FROM -> TO) - Display account names, fallback to codes if names not available
+    // Accounts (FROM -> TO) - Display account names, fallback to codes if names not available.
+    // The NONE account is stored as 指定なし, so it gets the localized label
+    // like the form's NONE option (latent-scan2 M8).
     const accountDiv = document.createElement('div');
     accountDiv.className = 'transaction-account';
-    const fromAccountDisplay = transaction.from_account_name || transaction.from_account_code;
-    const toAccountDisplay = transaction.to_account_name || transaction.to_account_code;
-    accountDiv.textContent = `${fromAccountDisplay} → ${toAccountDisplay}`;
+    // A row saved before the account check (#238) can lack the account its
+    // category needs; it counts as an expense or income on no account
+    // balance. Mark that side and say how to fix it.
+    const missingAccounts = missingRequiredAccounts(
+        transaction.category1_code, transaction.from_account_code, transaction.to_account_code);
+    const accountSide = (code, name, missing) => {
+        const span = document.createElement('span');
+        span.className = 'account-side';
+        if (missing) {
+            span.classList.add('account-missing');
+            const icon = document.createElement('span');
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = '⚠ ';
+            const label = document.createElement('span');
+            label.setAttribute('data-i18n', 'transaction_mgmt.account_missing_label');
+            label.textContent = i18n.t('transaction_mgmt.account_missing_label');
+            span.append(icon, label);
+        } else {
+            span.textContent = code === 'NONE' ? i18n.t('common.unspecified') : (name || code);
+        }
+        return span;
+    };
+    accountDiv.appendChild(accountSide(
+        transaction.from_account_code, transaction.from_account_name, missingAccounts.from));
+    accountDiv.appendChild(document.createTextNode(' → '));
+    accountDiv.appendChild(accountSide(
+        transaction.to_account_code, transaction.to_account_name, missingAccounts.to));
+    if (missingAccounts.from || missingAccounts.to) {
+        const hint = document.createElement('div');
+        hint.className = 'account-missing-hint';
+        hint.setAttribute('data-i18n', 'transaction_mgmt.account_missing_hint');
+        hint.textContent = i18n.t('transaction_mgmt.account_missing_hint');
+        accountDiv.appendChild(hint);
+    }
     contentWrapper.appendChild(accountDiv);
     
     // Amount
@@ -431,18 +499,16 @@ function createTransactionItem(transaction) {
     amountDiv.textContent = formatAmount(transaction.total_amount);
     contentWrapper.appendChild(amountDiv);
     
-    // Memo (max 20 characters, show full text on hover)
+    // Description (摘要): the item name of the first detail, so a row can be
+    // told apart without opening it. " etc." says there are more details.
+    // A transaction without details falls back to its memo.
+    // Up to 20 characters; the full text shows on hover.
     const memoDiv = document.createElement('div');
     memoDiv.className = 'transaction-memo';
-    if (transaction.memo_text) {
-        const memoText = transaction.memo_text;
-        // Always set title for tooltip (useful when window is narrow)
-        memoDiv.title = memoText;
-        if (memoText.length > 20) {
-            memoDiv.textContent = memoText.substring(0, 20) + '...';
-        } else {
-            memoDiv.textContent = memoText;
-        }
+    const summary = transactionSummary(transaction);
+    if (summary) {
+        memoDiv.title = summary.full;
+        memoDiv.textContent = summary.text;
     } else {
         memoDiv.textContent = '-';
     }
@@ -457,7 +523,10 @@ function createTransactionItem(transaction) {
     // Confirm button for scheduled transactions
     if (transaction.is_scheduled === 1) {
         const confirmBtn = document.createElement('button');
-        confirmBtn.className = 'btn-confirm';
+        // `btn` (menu.css) gives the bold label and white-space: nowrap like
+        // Edit / Delete; without it the 7em actions column squeezed the label
+        // into one character per line.
+        confirmBtn.className = 'btn btn-confirm';
         confirmBtn.textContent = i18n.t('transaction_mgmt.confirm_btn') || 'Confirm';
         confirmBtn.setAttribute('data-i18n', 'transaction_mgmt.confirm_btn');
         confirmBtn.addEventListener('click', () => confirmScheduledTransaction(transaction.transaction_id));
@@ -475,12 +544,33 @@ function createTransactionItem(transaction) {
     deleteBtn.className = 'btn btn-danger';
     deleteBtn.textContent = i18n.t('common.delete');
     deleteBtn.setAttribute('data-i18n', 'common.delete');
-    deleteBtn.addEventListener('click', () => deleteTransaction(transaction.transaction_id));
+    deleteBtn.addEventListener('click', () => deleteTransaction(transaction.transaction_id, transaction.cancel_role));
     actionsDiv.appendChild(deleteBtn);
     
     item.appendChild(actionsDiv);
     
     return item;
+}
+
+const SUMMARY_MAX_CHARS = 20;
+
+/**
+ * The list row's description: the first detail's item name, followed by
+ * " etc." when the transaction has more than one detail; the memo when it
+ * has no details. Returns { text, full } (text cut to SUMMARY_MAX_CHARS
+ * characters) or null when there is nothing to show.
+ */
+function transactionSummary(transaction) {
+    const base = transaction.first_item_name || transaction.memo_text || '';
+    if (!base) return null;
+    const chars = [...base];
+    const cut = chars.length > SUMMARY_MAX_CHARS
+        ? chars.slice(0, SUMMARY_MAX_CHARS).join('') + '...'
+        : base;
+    const more = transaction.first_item_name && transaction.detail_count > 1
+        ? ' ' + i18n.t('transaction_mgmt.summary_etc')
+        : '';
+    return { text: cut + more, full: base + more };
 }
 
 function getCategoryLabel(category1Code) {
@@ -565,21 +655,40 @@ async function editTransaction(transactionId) {
 
 async function confirmScheduledTransaction(transactionId) {
     const confirmMessage = i18n.t('transaction_mgmt.confirm_scheduled') || 'Mark this scheduled transaction as actual?';
-    if (!confirm(confirmMessage)) return;
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('transaction_mgmt.confirm_btn'),
+    });
+    if (!confirmed) return;
     try {
         await invoke('confirm_scheduled_transaction', { transactionId });
         await loadTransactions();
     } catch (error) {
         console.error('Failed to confirm scheduled transaction:', error);
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+            showToast(i18n.t('transaction_mgmt.account_required'), { variant: 'error' });
+            return;
+        }
         showToast(i18n.t('transaction_mgmt.confirm_error') + ': ' + formatApiError(error), { variant: 'error' });
     }
 }
 
-async function deleteTransaction(transactionId) {
-    const confirmMessage = i18n.t('transaction_mgmt.delete_confirm') || 
-        'Are you sure you want to delete this transaction?';
+async function deleteTransaction(transactionId, cancelRole = null) {
+    // Deleting a cancelled expense takes its refund with it; deleting a
+    // refund undoes the cancellation. Say so before either happens.
+    const confirmKey = cancelRole === 'expense'
+        ? 'transaction_mgmt.delete_cancelled_confirm'
+        : cancelRole === 'refund'
+            ? 'transaction_mgmt.delete_refund_confirm'
+            : 'transaction_mgmt.delete_confirm';
+    const confirmMessage = i18n.t(confirmKey);
     
-    const confirmed = confirm(confirmMessage);
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('common.delete'),
+        danger: true,
+    });
     if (!confirmed) {
         return;
     }
@@ -603,9 +712,25 @@ async function deleteTransaction(transactionId) {
 // ============================================================================
 
 let editingTransactionId = null;
+// The edit modal's fields as loaded (JSON of collectModalFields()), or null
+// in add mode (scan2-T6).
+let loadedModalFields = null;
 let categories = [];
 let accounts = [];
+// Disabled shops by id: not offered for new entries, but a transaction that
+// already names one must still show it when edited (latent-audit M7).
+let disabledShopsById = new Map();
+// Same for disabled accounts, by account code.
+let disabledAccountsByCode = new Map();
 let transactionModal = null;
+let saveBeforeDetailsModal = null;
+let cancellationModal = null;
+// The header of the transaction being edited, as loaded (cancellation).
+let loadedTransaction = null;
+
+// Fields a cancelled expense and its refund cannot change (the backend
+// refuses them with cancellation_locked).
+const CANCELLATION_LOCKED_FIELDS = ['category1', 'from-account', 'to-account', 'total-amount', 'is-scheduled'];
 
 function initializeTransactionModal() {
     const category1Select = document.getElementById('category1');
@@ -634,7 +759,14 @@ function initializeTransactionModal() {
             // Reset form
             const form = document.getElementById('transaction-form');
             form.reset();
-            
+            // form.reset() leaves the account fields as the last category
+            // set them; show both, as on the first open. An edit hides the
+            // unused one again in loadTransactionData.
+            document.getElementById('from-account-group').style.display = '';
+            document.getElementById('to-account-group').style.display = '';
+            loadedTransaction = null;
+            applyCancellationState(null);
+
             // Set current date/time (round to hour, minutes=00, seconds=00)
             const now = new Date();
             now.setMinutes(0);
@@ -668,12 +800,20 @@ function initializeTransactionModal() {
             const memoInput = document.getElementById('transaction-memo');
             clearValidationError(memoInput);
             memoInput?.dispatchEvent(new Event('input'));
+            clearValidationError(document.getElementById('from-account'));
+            clearValidationError(document.getElementById('to-account'));
+
+            // The saved values, to tell whether the header was changed
+            // before "Manage details" (scan2-T6). A restored draft is
+            // applied after this, so its values count as changes.
+            loadedModalFields = mode === 'edit' ? JSON.stringify(collectModalFields()) : null;
         },
         onSave: async (formData) => {
             await handleTransactionSubmit(new Event('submit'));
         },
         onClose: () => {
             editingTransactionId = null;
+            loadedTransaction = null;
         }
     });
 
@@ -689,13 +829,17 @@ function initializeTransactionModal() {
     // the listener is a no-op until editingTransactionId is set.
     const handleTaxSettingChange = async () => {
         if (!editingTransactionId) return;
+        // A cancelled expense keeps its total (the refund is the whole
+        // amount); only the tax settings themselves change.
+        if (loadedTransaction?.cancel_role) return;
         try {
             const details = await invoke('get_transaction_details', {
                 transactionId: editingTransactionId
             });
             if (!details || details.length === 0) return;
             const rounding = parseInt(document.getElementById('tax-rounding').value, 10);
-            const recommended = calculateRecommendedTotal(details, rounding);
+            const included = parseInt(document.getElementById('tax-included-type').value, 10);
+            const recommended = calculateRecommendedTotal(details, rounding, included);
             document.getElementById('total-amount').value = recommended;
         } catch (error) {
             console.error('Failed to recompute total preview:', error);
@@ -720,16 +864,186 @@ function initializeTransactionModal() {
     const manageDetailsBtn = document.getElementById('manage-details-btn');
     if (manageDetailsBtn) {
         manageDetailsBtn.addEventListener('click', () => {
-            // Get transaction_id from the modal (when editing)
-            if (editingTransactionId) {
-                // Navigate to detail management screen with transaction_id
-                window.location.href = `${HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT}?transaction_id=${editingTransactionId}`;
-            } else {
+            if (!editingTransactionId) {
                 // New transaction - need to save first
                 showToast(i18n.t('transaction_mgmt.save_before_details'), { variant: 'warning' });
+                return;
             }
+            // Leaving used to drop unsaved header edits, and the detail
+            // screen then worked against the old date and total (scan2-T6).
+            if (JSON.stringify(collectModalFields()) !== loadedModalFields) {
+                saveBeforeDetailsModal.open('confirm', { transactionId: editingTransactionId });
+                return;
+            }
+            openDetailScreen(editingTransactionId);
         });
     }
+
+    initializeSaveBeforeDetailsModal();
+    initializeCancellationModal();
+}
+
+function openDetailScreen(transactionId) {
+    window.location.href = `${HTML_FILES.TRANSACTION_DETAIL_MANAGEMENT}?transaction_id=${transactionId}`;
+}
+
+// "Save the header changes before Manage details?" (scan2-T6). An in-app
+// modal, not confirm(): native dialogs break the flow under Tauri +
+// WebKitGTK. Its Save button runs the normal header save; the Modal's own
+// guard and loading state keep it from being sent twice, and the
+// transaction modal behind it cannot be clicked meanwhile.
+function initializeSaveBeforeDetailsModal() {
+    if (!document.getElementById('save-before-details-modal')) return;
+    saveBeforeDetailsModal = new Modal('save-before-details-modal', {
+        closeButtonId: 'close-save-before-details',
+        cancelButtonId: 'cancel-save-before-details',
+        saveButtonId: 'confirm-save-before-details',
+        // Both modals listen for Escape on document; handled below so one
+        // press closes only this dialog, not the edit modal behind it.
+        closeOnEscape: false,
+        onSave: async (data) => {
+            try {
+                await handleTransactionSubmit(new Event('submit'));
+            } catch {
+                // The save already showed why. This dialog closes and the
+                // edit modal stays open with the typed values.
+                return;
+            }
+            openDetailScreen(data.transactionId);
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        const dialog = document.getElementById('save-before-details-modal');
+        if (e.key === 'Escape' && !dialog.classList.contains('hidden')) {
+            e.stopPropagation();
+            saveBeforeDetailsModal.close();
+        }
+    }, true);
+}
+
+// ============================================================================
+// Transaction cancellation (a whole expense + the refund the app creates)
+// ============================================================================
+
+/**
+ * Whether the loaded transaction can be cancelled: an actual expense paid
+ * from an account and not cancelled yet. Mirrors the backend check, which
+ * has the last word.
+ */
+function canRegisterCancellation(transaction) {
+    return Boolean(transaction)
+        && transaction.category1_code === 'EXPENSE'
+        && transaction.is_scheduled !== 1
+        && transaction.from_account_code !== 'NONE'
+        && !transaction.cancel_role;
+}
+
+/**
+ * Show the edit window's cancellation note or button for `transaction`
+ * (null: add mode), and lock the fields a cancelled pair cannot change.
+ */
+function applyCancellationState(transaction) {
+    const section = document.getElementById('cancellation-section');
+    if (!section) return;
+    const status = document.getElementById('cancellation-status');
+    const button = document.getElementById('register-cancellation-btn');
+    const role = transaction?.cancel_role || null;
+
+    if (role === 'expense' || role === 'refund') {
+        const key = role === 'expense'
+            ? 'transaction_mgmt.cancelled_status'
+            : 'transaction_mgmt.refund_status';
+        const date = String(transaction.cancel_partner_date || '').substring(0, 16);
+        status.textContent = i18n.t(key, { date });
+        status.style.display = '';
+    } else {
+        status.textContent = '';
+        status.style.display = 'none';
+    }
+    button.style.display = canRegisterCancellation(transaction) ? '' : 'none';
+    section.style.display = (role || canRegisterCancellation(transaction)) ? '' : 'none';
+
+    for (const id of CANCELLATION_LOCKED_FIELDS) {
+        const field = document.getElementById(id);
+        if (field) field.disabled = Boolean(role);
+    }
+}
+
+/**
+ * The refund date the cancellation dialog starts with: now, to the minute,
+ * but never before the expense (the backend refuses a refund dated before
+ * it). Both are datetime-local strings (YYYY-MM-DDTHH:mm), which compare in
+ * date order.
+ */
+function defaultRefundDateTimeLocal(expenseDate) {
+    const now = new Date();
+    const nowLocal = now.getFullYear() + '-'
+        + String(now.getMonth() + 1).padStart(2, '0') + '-'
+        + String(now.getDate()).padStart(2, '0') + 'T'
+        + String(now.getHours()).padStart(2, '0') + ':'
+        + String(now.getMinutes()).padStart(2, '0');
+    const expenseLocal = String(expenseDate || '').replace(' ', 'T').substring(0, 16);
+    return expenseLocal > nowLocal ? expenseLocal : nowLocal;
+}
+
+function initializeCancellationModal() {
+    if (!document.getElementById('cancellation-modal')) return;
+    cancellationModal = new Modal('cancellation-modal', {
+        formId: 'cancellation-form',
+        closeButtonId: 'close-cancellation-modal',
+        cancelButtonId: 'cancel-cancellation-btn',
+        // Handled below so one Escape closes only this dialog.
+        closeOnEscape: false,
+        onOpen: () => {
+            document.getElementById('cancellation-refund-date').value =
+                defaultRefundDateTimeLocal(loadedTransaction?.transaction_date);
+        },
+        onSave: async (data) => {
+            await registerCancellation(data.transactionId);
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        const dialog = document.getElementById('cancellation-modal');
+        if (e.key === 'Escape' && !dialog.classList.contains('hidden')) {
+            e.stopPropagation();
+            cancellationModal.close();
+        }
+    }, true);
+
+    document.getElementById('register-cancellation-btn')?.addEventListener('click', () => {
+        if (!editingTransactionId) return;
+        // The cancellation is made from the saved expense; unsaved edits in
+        // the window would be lost when it reloads.
+        if (loadedModalFields !== null
+            && JSON.stringify(collectModalFields()) !== loadedModalFields) {
+            showToast(i18n.t('transaction_mgmt.cancel_save_first'), { variant: 'error' });
+            return;
+        }
+        cancellationModal.open('add', { transactionId: editingTransactionId });
+    });
+}
+
+async function registerCancellation(transactionId) {
+    const refundInput = document.getElementById('cancellation-refund-date').value;
+    // datetime-local (YYYY-MM-DDTHH:mm) → the stored form, as the save does.
+    const refundDate = refundInput.replace('T', ' ') + ':00';
+    try {
+        await invoke('cancel_transaction', { transactionId, refundDate });
+    } catch (error) {
+        console.error('Failed to register the cancellation:', error);
+        const code = error && typeof error === 'object' ? error.code : null;
+        if (code === API_ERROR_CODES.CANCELLATION_NOT_ALLOWED) {
+            showToast(i18n.t('transaction_mgmt.cancellation_not_allowed'), { variant: 'error' });
+        } else if (code === API_ERROR_CODES.CANCELLATION_DATE_BEFORE_EXPENSE) {
+            showToast(i18n.t('transaction_mgmt.cancellation_date_before_expense'), { variant: 'error' });
+        } else {
+            showToast(i18n.t('transaction_mgmt.cancel_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        }
+        throw error;
+    }
+    showToast(i18n.t('transaction_mgmt.cancel_success'), { variant: 'success' });
+    transactionModal.close();
+    await loadTransactions();
 }
 
 async function openTransactionModal(transactionId = null) {
@@ -738,10 +1052,13 @@ async function openTransactionModal(transactionId = null) {
         transactionId = null;
     }
     
+    // Wait for onOpen (master lists, form reset, default date, and for an
+    // edit the saved values) so a caller that fills the form in afterwards —
+    // restoreModalState — is not overwritten by it (latent-audit L6).
     if (transactionId) {
-        transactionModal.open('edit', { transactionId });
+        await transactionModal.open('edit', { transactionId });
     } else {
-        transactionModal.open('add', {});
+        await transactionModal.open('add', {});
     }
 }
 
@@ -778,7 +1095,12 @@ async function loadCategoriesForModal() {
 
 async function loadAccountsForModal() {
     try {
-        accounts = await invoke('get_accounts', {});
+        const loaded = await invoke('get_accounts', { includeDisabled: true });
+        // Disabled accounts are only added on demand by selectAccount()
+        disabledAccountsByCode = new Map(
+            loaded.filter(a => a.is_disabled === 1).map(a => [a.account_code, a])
+        );
+        accounts = loaded.filter(a => a.is_disabled !== 1);
         
         // Populate account dropdowns
         const fromAccountSelect = document.getElementById('from-account');
@@ -824,7 +1146,7 @@ async function loadAccountsForModal() {
 
 async function loadShopsForModal() {
     try {
-        const shops = await invoke('get_shops', {});
+        const shops = await invoke('get_shops', { includeDisabled: true });
 
         // Populate shop dropdown
         const shopSelect = document.getElementById('shop');
@@ -839,8 +1161,13 @@ async function loadShopsForModal() {
         noneOption.textContent = unspecifiedText;
         shopSelect.appendChild(noneOption);
 
-        // Add actual shops
+        // Add actual shops; disabled ones are only added on demand by selectShop()
+        disabledShopsById = new Map();
         shops.forEach(shop => {
+            if (shop.is_disabled === 1) {
+                disabledShopsById.set(String(shop.shop_id), shop);
+                return;
+            }
             const option = document.createElement('option');
             option.value = shop.shop_id;
             option.textContent = shop.shop_name;
@@ -851,6 +1178,51 @@ async function loadShopsForModal() {
         console.error('Failed to load shops:', error);
         showToast(i18n.t('error.load_shops_failed') + ': ' + formatApiError(error), { variant: 'error' });
     }
+}
+
+// Select an account in the from / to select. Like selectShop(), a disabled
+// account gets an option only when an existing transaction that names it is
+// shown, so editing that transaction keeps the account instead of dropping
+// it; a new transaction (allowDisabled: false) falls back to "Unspecified".
+function selectAccount(selectId, accountCode, { allowDisabled = true } = {}) {
+    const select = document.getElementById(selectId);
+    const value = accountCode || 'NONE';
+    const hasOption = Array.from(select.options).some(o => o.value === value);
+    if (!hasOption) {
+        const disabledAccount = allowDisabled ? disabledAccountsByCode.get(value) : undefined;
+        if (!disabledAccount) {
+            select.value = 'NONE';
+            return;
+        }
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = `${disabledAccount.account_name} ${i18n.t('common.disabled_label')}`;
+        select.appendChild(option);
+    }
+    select.value = value;
+}
+
+// Select a shop in the transaction form. A disabled shop has no option until
+// an existing transaction that names it is shown; without one, the select
+// would fall back to "Unspecified" and saving would silently drop the shop.
+// A new transaction (allowDisabled: false) is never given a disabled shop,
+// even when restoring a draft picked before the shop was disabled.
+function selectShop(shopId, { allowDisabled = true } = {}) {
+    const shopSelect = document.getElementById('shop');
+    const value = shopId ? String(shopId) : '';
+    const hasOption = Array.from(shopSelect.options).some(o => o.value === value);
+    if (value && !hasOption) {
+        const disabledShop = allowDisabled ? disabledShopsById.get(value) : undefined;
+        if (!disabledShop) {
+            shopSelect.value = '';
+            return;
+        }
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = `${disabledShop.shop_name} ${i18n.t('common.disabled_label')}`;
+        shopSelect.appendChild(option);
+    }
+    shopSelect.value = value;
 }
 
 function handleCategory1Change(event) {
@@ -925,7 +1297,7 @@ function handleCategory1Change(event) {
     // Populate category2 dropdown (if exists in modal)
     const category2Select = document.getElementById('category2');
     if (category2Select) {
-        category2Select.innerHTML = '<option value="">Select category</option>';
+        category2Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.select')) + '</option>';
         
         if (category1.children && category1.children.length > 0) {
             category1.children.forEach(cat2 => {
@@ -967,13 +1339,25 @@ async function handleTransactionSubmit(event) {
     // Validation — max memo length (mirrors Rust defense in src/services/transaction.rs)
     clearValidationError(memoInput);
     clearValidationError(totalAmountInput);
+    // Validation — required date. A blank datetime-local used to be sent as
+    // ':00' and surfaced the backend's raw English format error
+    // (latent-audit L8). Throw like the memo check so the modal stays open.
+    const transactionDateEl = document.getElementById('transaction-date');
+    clearValidationError(transactionDateEl);
+    if (!transactionDateInput) {
+        showValidationError(transactionDateEl, i18n.t('validation.required'));
+        throw new Error('Validation error: transaction date required');
+    }
     if (memoRaw && [...memoRaw].length > MAX_MEMO_LEN) {
         showMaxLengthError(memoInput, i18n.t('transaction_mgmt.memo'), MAX_MEMO_LEN);
         throw new Error('Validation error: memo too long');
     }
+    // Every rejected save throws so Modal keeps the form open; a resolved
+    // onSave counts as success and closes it, wiping the input
+    // (latent-scan2 T5). Modal's submit / save handlers catch the error.
     if (totalAmount === null) {
         showValidationError(totalAmountInput, i18n.t('common.error_amount_not_integer'));
-        return;
+        throw new Error('Validation error: total amount is not an integer');
     }
 
     // Fable-5 review #20 — TRANSFER with FROM == TO nets to zero but
@@ -981,13 +1365,30 @@ async function handleTransactionSubmit(event) {
     // the TO side, inflating the account balance. The backend rejects
     // this outright (returning `ApiError { code: transfer_same_account }`);
     // catch it here first so the user sees a specific toast instead
-    // of even reaching the invoke. Returning (rather than throwing)
-    // keeps this outside the surrounding try and avoids an unhandled
-    // Promise rejection if the caller doesn't await this handler
-    // (CodeRabbit on #127).
+    // of even reaching the invoke. It throws like the other checks so
+    // the form stays open (latent-scan2 T5); the only caller is Modal's
+    // onSave, whose handlers catch it.
+    // The account the category needs must be chosen (EXPENSE: From,
+    // INCOME: To, TRANSFER: both); "Unspecified" would count the amount on
+    // no account. The backend refuses it too (account_required).
+    const fromAccountEl = document.getElementById('from-account');
+    const toAccountEl = document.getElementById('to-account');
+    clearValidationError(fromAccountEl);
+    clearValidationError(toAccountEl);
+    const missingAccounts = missingRequiredAccounts(category1Code, fromAccountCode, toAccountCode);
+    if (missingAccounts.from) {
+        showValidationError(fromAccountEl, i18n.t('transaction_mgmt.from_account_required'));
+    }
+    if (missingAccounts.to) {
+        showValidationError(toAccountEl, i18n.t('transaction_mgmt.to_account_required'));
+    }
+    if (missingAccounts.from || missingAccounts.to) {
+        throw new Error('Validation error: account required');
+    }
+
     if (category1Code === 'TRANSFER' && fromAccountCode === toAccountCode) {
         showToast(i18n.t('transaction_mgmt.transfer_same_account'), { variant: 'error' });
-        return;
+        throw new Error('Validation error: transfer between the same account');
     }
 
     // Convert datetime-local format (YYYY-MM-DDTHH:mm) to SQLite DATETIME format (YYYY-MM-DD HH:MM:SS)
@@ -1066,6 +1467,29 @@ async function handleTransactionSubmit(event) {
             throw error;
         }
 
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+            showToast(i18n.t('transaction_mgmt.account_required'), { variant: 'error' });
+            throw error;
+        }
+
+        // A cancelled expense and its refund keep their amount, category,
+        // accounts and scheduled setting, and the refund stays after the
+        // expense.
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.CANCELLATION_LOCKED) {
+            showToast(i18n.t('transaction_mgmt.cancellation_locked'), { variant: 'error' });
+            throw error;
+        }
+
+        // Latent-audit M2 — the category1 of a transaction with details
+        // cannot change (their category2/3 belong to it).
+        if (error && typeof error === 'object'
+            && error.code === API_ERROR_CODES.CATEGORY1_HAS_DETAILS) {
+            showToast(i18n.t('transaction_mgmt.category1_has_details'), { variant: 'error' });
+            throw error;
+        }
+
         // Route bounded-field validation errors to the offending input.
         // Rust now emits a structured `ApiError { code: 'validation',
         // message: '...' }` (PR2b); the `code === 'validation'` gate
@@ -1087,6 +1511,7 @@ async function handleTransactionSubmit(event) {
         }
 
         showToast(i18n.t('transaction_mgmt.failed_to_save') + ': ' + formatApiError(error), { variant: 'error' });
+        throw error;
     }
 }
 
@@ -1104,10 +1529,10 @@ async function loadTransactionData(transactionId) {
         
         // Populate form fields
         document.getElementById('transaction-date').value = dateTimeLocal;
-        document.getElementById('shop').value = transaction.shop_id || '';
+        selectShop(transaction.shop_id);
         document.getElementById('category1').value = transaction.category1_code;
-        document.getElementById('from-account').value = transaction.from_account_code || 'NONE';
-        document.getElementById('to-account').value = transaction.to_account_code || 'NONE';
+        selectAccount('from-account', transaction.from_account_code);
+        selectAccount('to-account', transaction.to_account_code);
         document.getElementById('total-amount').value = transaction.total_amount;
         document.getElementById('tax-rounding').value = transaction.tax_rounding_type || 0;
         document.getElementById('tax-included-type').value = transaction.tax_included_type !== undefined ? transaction.tax_included_type : 1;
@@ -1116,7 +1541,10 @@ async function loadTransactionData(transactionId) {
 
         // Trigger category1 change to update account visibility
         handleCategory1Change({ target: document.getElementById('category1') });
-        
+
+        loadedTransaction = transaction;
+        applyCancellationState(transaction);
+
         // Update detail count
         await updateDetailCount(transactionId);
         
@@ -1149,25 +1577,80 @@ async function updateDetailCount(transactionId) {
 }
 
 // Modal state management functions
-async function saveModalState() {
-    const modalData = {
-        modal_open: true,
-        editing_transaction_id: editingTransactionId,
+// The header fields of the transaction modal, as the draft stores them.
+function collectModalFields() {
+    return {
         transaction_date: document.getElementById('transaction-date')?.value,
         category1: document.getElementById('category1')?.value,
-        category2: document.getElementById('category2')?.value,
-        category3: document.getElementById('category3')?.value,
-        account_id: document.getElementById('account')?.value,
         shop_id: document.getElementById('shop')?.value,
         from_account: document.getElementById('from-account')?.value,
         to_account: document.getElementById('to-account')?.value,
         total_amount: document.getElementById('total-amount')?.value,
         tax_rounding: document.getElementById('tax-rounding')?.value,
         tax_included_type: document.getElementById('tax-included-type')?.value,
-        memo: document.getElementById('transaction-memo')?.value
+        memo: document.getElementById('transaction-memo')?.value,
+        is_scheduled: document.getElementById('is-scheduled')?.checked
+    };
+}
+
+async function saveModalState() {
+    const modalData = {
+        modal_open: true,
+        editing_transaction_id: editingTransactionId,
+        ...collectModalFields()
     };
     
     await setSessionModalState(JSON.stringify(modalData));
+}
+
+// Put every field of the draft back into the form, in new and edit mode
+// alike (latent-scan2 T4). The edit restore used to put back only the date,
+// shop, total and memo, so the category, accounts and tax settings came back
+// from the DB while the total was the draft's; the scheduled flag was never
+// saved at all. Category1 goes first because it decides which account
+// fields are shown. A field the user cleared (e.g. the memo) is restored as
+// empty rather than skipped.
+function applyModalDraft(modalData, { allowDisabled }) {
+    const setValue = (id, value) => {
+        const el = document.getElementById(id);
+        if (el && value !== undefined && value !== null) el.value = value;
+    };
+
+    setValue('transaction-date', modalData.transaction_date);
+    // An empty category1 is one the user cleared, like the shop below.
+    if (modalData.category1 !== undefined && modalData.category1 !== null) {
+        const category1Select = document.getElementById('category1');
+        category1Select.value = modalData.category1;
+        handleCategory1Change({ target: category1Select });
+    }
+    // An empty shop_id is a shop the user cleared, not a missing value.
+    if (modalData.shop_id !== undefined && modalData.shop_id !== null) {
+        selectShop(modalData.shop_id === 'null' ? '' : modalData.shop_id, { allowDisabled });
+    }
+    if (modalData.from_account) {
+        selectAccount('from-account', modalData.from_account, { allowDisabled });
+    }
+    if (modalData.to_account) {
+        selectAccount('to-account', modalData.to_account, { allowDisabled });
+    }
+    if (modalData.tax_rounding) setValue('tax-rounding', modalData.tax_rounding);
+    if (modalData.tax_included_type) setValue('tax-included-type', modalData.tax_included_type);
+    setValue('total-amount', modalData.total_amount);
+    setValue('transaction-memo', modalData.memo);
+    if (typeof modalData.is_scheduled === 'boolean') {
+        const scheduled = document.getElementById('is-scheduled');
+        if (scheduled) scheduled.checked = modalData.is_scheduled;
+    }
+}
+
+// While restoreModalState awaits (the modal's initialisation, the category
+// lists) the user may close the modal or open it again; the saved draft then
+// belongs to a form that is gone and must not be written into the new one.
+// `session` is the modal session the restore opened.
+function isStillRestoring(session) {
+    const modal = document.getElementById('transaction-modal');
+    return !!modal && !modal.classList.contains('hidden')
+        && transactionModal.session === session;
 }
 
 async function restoreModalState() {
@@ -1182,80 +1665,19 @@ async function restoreModalState() {
         // Clear session state
         await clearSessionModalState();
         
-        // Open modal
+        // Open modal (open() bumps the session synchronously, so this is
+        // the one it opens)
+        const session = transactionModal.session + 1;
         if (modalData.editing_transaction_id) {
-            // Editing mode - open with transaction data
             await openTransactionModal(modalData.editing_transaction_id);
-            
-            // Wait for modal to be fully populated
-            await new Promise(resolve => setTimeout(resolve, 200));
-            
-            // Override with saved values (in case user made changes before navigating away)
-            if (modalData.transaction_date) {
-                document.getElementById('transaction-date').value = modalData.transaction_date;
-            }
-            if (modalData.shop_id && modalData.shop_id !== 'null') {
-                document.getElementById('shop').value = modalData.shop_id;
-            }
-            if (modalData.total_amount) {
-                document.getElementById('total-amount').value = modalData.total_amount;
-            }
-            if (modalData.memo) {
-                document.getElementById('transaction-memo').value = modalData.memo;
-            }
         } else {
-            // New transaction mode
             await openTransactionModal();
-            
-            // Restore form values
-            if (modalData.transaction_date) {
-                document.getElementById('transaction-date').value = modalData.transaction_date;
-            }
-            if (modalData.category1) {
-                document.getElementById('category1').value = modalData.category1;
-                // Trigger change to load dependent dropdowns
-                await handleCategory1Change({ target: document.getElementById('category1') });
-                
-                // Wait a bit for category2 to load
-                await new Promise(resolve => setTimeout(resolve, 100));
-                
-                if (modalData.category2) {
-                    document.getElementById('category2').value = modalData.category2;
-                    // Trigger change to load category3
-                    document.getElementById('category2').dispatchEvent(new Event('change'));
-                    
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                    
-                    if (modalData.category3) {
-                        document.getElementById('category3').value = modalData.category3;
-                    }
-                }
-            }
-            if (modalData.account_id) {
-                document.getElementById('account').value = modalData.account_id;
-            }
-            if (modalData.shop_id) {
-                document.getElementById('shop').value = modalData.shop_id;
-            }
-            if (modalData.from_account) {
-                document.getElementById('from-account').value = modalData.from_account;
-            }
-            if (modalData.to_account) {
-                document.getElementById('to-account').value = modalData.to_account;
-            }
-            if (modalData.total_amount) {
-                document.getElementById('total-amount').value = modalData.total_amount;
-            }
-            if (modalData.tax_rounding) {
-                document.getElementById('tax-rounding').value = modalData.tax_rounding;
-            }
-            if (modalData.tax_included_type) {
-                document.getElementById('tax-included-type').value = modalData.tax_included_type;
-            }
-            if (modalData.memo) {
-                document.getElementById('transaction-memo').value = modalData.memo;
-            }
         }
+        if (!isStillRestoring(session)) return;
+
+        // Override with the values the user had before navigating away. A
+        // disabled shop / account is only kept for an existing transaction.
+        applyModalDraft(modalData, { allowDisabled: Boolean(modalData.editing_transaction_id) });
     } catch (error) {
         console.error('Failed to restore modal state:', error);
         await clearSessionModalState();

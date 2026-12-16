@@ -8,6 +8,7 @@ import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar } from './menu.js';
 import * as AggCommon from './aggregation-common.js';
+import { getPeriodSettings, findYearlyPeriodContaining } from './period.js';
 
 console.log('aggregation-yearly.js loaded');
 
@@ -35,7 +36,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     i18n.updateUI();
 
     setupMenuHandlers();
-    await setupLanguageMenu();
+    await setupLanguageMenu(rerunAggregationOnLanguageChange);
     setupLanguageMenuHandlers();
     setupFontSizeMenuHandlers();
     await setupFontSizeMenu();
@@ -43,16 +44,20 @@ document.addEventListener('DOMContentLoaded', async function() {
     await applyFontSize();
     setupIndicators();
 
-    initializeFilterDefaults();
+    await initializeFilterDefaults();
     setupEventHandlers();
     await fitWindowToScreen();
 
     console.log('[DOMContentLoaded] Initialization complete');
 });
 
-function initializeFilterDefaults() {
+async function initializeFilterDefaults() {
     const yearInput = document.getElementById('year');
-    yearInput.value = AggCommon.getCurrentYear();
+    // Open on the yearly period that contains today, not the calendar year:
+    // with a start other than 01-01 the calendar year can name a future
+    // period (latent-scan2 A3).
+    const { yearStartMonth, yearStartDay } = await getPeriodSettings();
+    yearInput.value = findYearlyPeriodContaining(new Date(), yearStartMonth, yearStartDay);
 }
 
 function setupEventHandlers() {
@@ -104,6 +109,26 @@ function setupMenuHandlers() {
     setupFileMenuHandlers();
 }
 
+// Latest-request guard: a slower, older Execute must not overwrite the
+// newer result, message or loading state (latent-scan2 A4).
+const nextAggregationRequest = AggCommon.createLatestRequestGuard();
+
+// The group names come from the backend in the language of the request, so
+// the labels in a shown result stay in the old language after a language
+// change. The last request that started (shown, or still running) is kept,
+// and a language change runs it again with the same conditions, even if the
+// form was edited since.
+let lastRequest = null;
+
+async function rerunAggregationOnLanguageChange() {
+    if (!lastRequest) return;
+    try {
+        await runAggregation(lastRequest);
+    } catch (error) {
+        console.error('Failed to rerun the aggregation after the language change:', error);
+    }
+}
+
 async function executeAggregation() {
     const user = await getCurrentSessionUser();
     if (!user) {
@@ -119,7 +144,19 @@ async function executeAggregation() {
         return;
     }
 
+    const includeScheduled = document.getElementById('filter-include-scheduled').checked;
+    await runAggregation({ user, groupBy, year, includeScheduled });
+}
+
+async function runAggregation(request) {
+    const { user, groupBy, year, includeScheduled } = request;
+    lastRequest = request;
+
     const resultsContainer = document.getElementById('results-container');
+    // Taken only once the request really starts: an Execute stopped by
+    // the input checks in executeAggregation must not make the running one stale, or its
+    // loading state would never be cleared.
+    const isLatest = nextAggregationRequest();
     resultsContainer.classList.add('loading');
     clearMessage();
     
@@ -131,28 +168,31 @@ async function executeAggregation() {
     try {
         console.log(`Executing yearly aggregation: user_id=${user.user_id}, year=${year}, group_by=${groupBy}`);
 
-        const includeScheduled = document.getElementById('filter-include-scheduled').checked;
         const results = await invoke('get_yearly_aggregation', {
             year: year,
             groupBy: groupBy,
             includeScheduled: includeScheduled
         });
+        if (!isLatest()) return;
 
         console.log('Aggregation results:', results);
         
         const tbody = document.getElementById('results-list');
         const tfoot = document.getElementById('results-footer');
-        AggCommon.renderResults(results, tbody, tfoot);
+        AggCommon.renderResults(results, tbody, tfoot, groupBy);
 
         const resultCount = document.getElementById('result-count');
         resultCount.textContent = `(${results.length} ${i18n.t('aggregation.items') || 'items'})`;
 
     } catch (error) {
+        if (!isLatest()) return;
         console.error('Aggregation error:', error);
         showMessage('error', AggCommon.translateAggregationError(error));
         clearResults();
     } finally {
-        resultsContainer.classList.remove('loading');
+        if (isLatest()) {
+            resultsContainer.classList.remove('loading');
+        }
     }
 }
 

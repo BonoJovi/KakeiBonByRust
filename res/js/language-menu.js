@@ -53,7 +53,6 @@ export async function setupLanguageMenu(onLanguageChanged) {
     if (onLanguageChanged !== undefined) {
         lastOnLanguageChanged = onLanguageChanged;
     }
-    const callback = lastOnLanguageChanged;
     try {
         const languageNames = await invoke('get_language_names');
         const currentLang = i18n.getCurrentLanguage();
@@ -75,7 +74,10 @@ export async function setupLanguageMenu(onLanguageChanged) {
 
             item.addEventListener('click', async function(e) {
                 e.stopPropagation();
-                await handleLanguageChange(langCode, callback);
+                // Read at click time: menu.js renders the items once without a
+                // callback on every page, and that render may finish after
+                // the screen's own call that passed the callback.
+                await handleLanguageChange(langCode, lastOnLanguageChanged);
                 languageDropdown.classList.remove('show');
             });
 

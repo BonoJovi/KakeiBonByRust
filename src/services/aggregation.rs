@@ -705,6 +705,11 @@ pub fn build_where_clause(user_id: i64, filter: &AggregationFilter) -> (String, 
         conditions.push("th.IS_SCHEDULED = 0".to_string());
     }
 
+    // Leave out both rows of every cancelled pair (an expense cancelled as a
+    // whole and its refund). Filtered row by row here, so a group's count
+    // and amounts always drop together.
+    conditions.push(crate::sql_queries::AGGREGATION_EXCLUDE_CANCELLED.to_string());
+
     // Add amount filter if present
     if let Some(ref amount) = filter.amount {
         if amount.has_condition() {
@@ -828,26 +833,34 @@ ORDER BY {} {}
 ///    sums them. No further rounding happens here, so cross-transaction
 ///    aggregation is exact.
 ///
-/// The amount classification follows the rule we agreed on with the data:
-/// a row counts as "already tax-included" when the *header* declares the
-/// ledger as tax-included (`TAX_INCLUDED_TYPE == TAX_INCLUDED = 0` — the
-/// user typed the AMOUNT column as prices that already contain tax), OR
-/// when `TAX_RATE = 0` (gross-up has no effect anyway), OR when
-/// `AMOUNT = AMOUNT_INCLUDING_TAX` and the tax-included column is
-/// actually populated (a single already-included row inside an otherwise
-/// tax-excluded ledger). Everything else is treated as pre-tax and
-/// grossed up, matching the authoritative Rust classifier in
-/// `services::transaction::calculate_recommended_total_with_settings`.
+/// The amount classification follows the header, because `AMOUNT` is always
+/// tax-excluded (owner decision 2026-09-26):
 ///
-/// The `TAX_INCLUDED_TYPE` branch is what closes Fable-5 review #3:
-/// legacy rows (v2.0 or earlier) whose `AMOUNT_INCLUDING_TAX` is NULL
-/// under a tax-included header used to fall through to the pre-tax bucket
-/// and get grossed up a second time, silently over-reporting the amount
-/// by the tax rate. The header-level check catches those rows before
-/// per-detail heuristics ever run.
+/// - Tax-included header (`TAX_INCLUDED_TYPE == TAX_INCLUDED = 0`): each
+///   row contributes its own tax-included price, `AMOUNT_INCLUDING_TAX`
+///   (derived from `AMOUNT` + `TAX_RATE` when the column is missing).
+/// - Tax-excluded header: each row's `AMOUNT` is pre-tax and grossed up
+///   once per tax rate.
+///
+/// This matches the authoritative Rust classifier in
+/// `services::transaction::calculate_recommended_total_with_settings`.
+/// It supersedes the Fable-5 #3 reading ("tax-included header ⇒ AMOUNT is
+/// tax-included"), which under-reported tax-included details by their tax
+/// (latent-audit H5).
 ///
 /// The two branches remain exhaustive complements so no row silently
 /// drops out of both sums.
+/// Group key of the Category2 / Category3 / Product group that holds headers
+/// without details (latent-audit M10).
+pub const NO_DETAILS_GROUP_KEY: &str = "__NO_DETAILS__";
+
+/// Category2 / Category3 / Product aggregation. Tax is rounded per
+/// (transaction × group × tax rate) slice, while the header total rounds once
+/// per (transaction × tax rate), so when one transaction is split across
+/// groups the group totals can differ from the Category1 total by up to
+/// (groups sharing that rate − 1) yen for each tax rate of the transaction.
+/// This drift is accepted (latent-audit L9): a header-level rounding cannot
+/// be split across groups.
 fn build_detail_query(request: &AggregationRequest, lang: &str) -> (String, Vec<BindValue>) {
     let (where_clause, where_binds) = build_where_clause(request.user_id, &request.filter);
     let order_field = request.order_by.to_order_by_field();
@@ -909,35 +922,46 @@ FROM (
             {gk} AS group_key,
             {gn} AS group_name,
             th.CATEGORY1_CODE AS cat1,
-            td.TAX_RATE AS tax_rate,
+            COALESCE(td.TAX_RATE, 0) AS tax_rate,
             th.TAX_ROUNDING_TYPE AS rounding_type,
+            -- AMOUNT is always tax-excluded (owner decision 2026-09-26).
+            -- A tax-included header sums each row's own tax-included
+            -- price; a row missing AMOUNT_INCLUDING_TAX (NULL, or the 0
+            -- empty-input sentinel on a non-zero row) derives it from
+            -- AMOUNT and TAX_RATE under the header rounding, mirroring
+            -- `services::transaction::detail_included_amount`. The
+            -- `{tax_included}` placeholder is `consts::TAX_INCLUDED`
+            -- interpolated at build time.
             SUM(CASE
-                -- Fable-5 #3: header-level tax-included declaration wins
-                -- over the per-detail heuristic. Without this, legacy
-                -- rows (AMOUNT_INCLUDING_TAX IS NULL, tax-included
-                -- header) fall into the pretax bucket below and get
-                -- grossed up again, silently over-reporting by the tax
-                -- rate. The `{tax_included}` placeholder is
-                -- `consts::TAX_INCLUDED` interpolated at build time —
-                -- CodeRabbit #124 review: hard-coding a bare `0` here
-                -- couples the SQL to a specific numeric encoding of the
-                -- constant and would silently drift if the constant is
-                -- ever renumbered.
-                WHEN th.TAX_INCLUDED_TYPE = {tax_included}
-                  OR td.TAX_RATE = 0
-                  OR (td.AMOUNT_INCLUDING_TAX IS NOT NULL
-                      AND td.AMOUNT = td.AMOUNT_INCLUDING_TAX)
-                THEN td.AMOUNT ELSE 0
+                -- A header without details (LEFT JOIN miss) counts with its
+                -- own TOTAL_AMOUNT, as in the Category1 aggregation
+                -- (latent-audit M10).
+                WHEN td.DETAIL_ID IS NULL THEN th.TOTAL_AMOUNT
+                WHEN th.TAX_INCLUDED_TYPE = {tax_included} THEN
+                    CASE
+                        WHEN td.AMOUNT_INCLUDING_TAX IS NULL
+                          OR (td.AMOUNT_INCLUDING_TAX = 0 AND td.AMOUNT > 0)
+                        THEN td.AMOUNT + CASE th.TAX_ROUNDING_TYPE
+                            WHEN 1 THEN (td.AMOUNT * td.TAX_RATE + 50) / 100
+                            WHEN 2 THEN (td.AMOUNT * td.TAX_RATE + 99) / 100
+                            ELSE td.AMOUNT * td.TAX_RATE / 100
+                        END
+                        ELSE td.AMOUNT_INCLUDING_TAX
+                    END
+                ELSE 0
             END) AS already_included_sum,
+            -- A tax-excluded header grosses up every row: per tax rate the
+            -- AMOUNTs are summed here and rounded once in the middle query.
+            -- No per-row "AMOUNT = AMOUNT_INCLUDING_TAX" short-circuit: a
+            -- small row whose tax rounds to 0 would match it and skip the
+            -- gross-up (latent-audit L1).
             SUM(CASE
-                WHEN th.TAX_INCLUDED_TYPE != {tax_included}
-                  AND td.TAX_RATE > 0
-                  AND (td.AMOUNT_INCLUDING_TAX IS NULL
-                       OR td.AMOUNT != td.AMOUNT_INCLUDING_TAX)
-                THEN td.AMOUNT ELSE 0
+                WHEN td.DETAIL_ID IS NULL THEN 0
+                WHEN th.TAX_INCLUDED_TYPE != {tax_included} THEN td.AMOUNT
+                ELSE 0
             END) AS pretax_sum
         FROM TRANSACTIONS_HEADER th
-        INNER JOIN TRANSACTIONS_DETAIL td
+        LEFT JOIN TRANSACTIONS_DETAIL td
             ON th.USER_ID = td.USER_ID AND th.TRANSACTION_ID = td.TRANSACTION_ID
         {joins}
         WHERE {where_clause}
@@ -981,9 +1005,26 @@ fn build_detail_group_pieces(
     group_by: &GroupBy,
     lang: &str,
 ) -> (String, String, String, Vec<BindValue>) {
-    match group_by {
+    // A header without details (latent-audit M10) has no category2/3 or
+    // product, so it gets its own group: NO_DETAILS_GROUP_KEY, prefixed with
+    // the header's category1 for the category groupings (the dashboard picks
+    // pie-chart slices by that prefix), named by the localised
+    // `aggregation.no_details` resource.
+    //
+    // A detail may leave category2/3 empty (NULL). Those codes are COALESCEd
+    // to '' so the key keeps its category1 prefix: `'EXPENSE/' || NULL` is
+    // NULL, which merged every such detail, income and expense alike, into
+    // one netted group the dashboard could not place (latent-scan2 A6).
+    let no_details_join = "LEFT JOIN I18N_RESOURCES ndr ON ndr.RESOURCE_KEY = 'aggregation.no_details' \
+                           AND ndr.LANG_CODE = ?";
+    let no_details_name = "COALESCE(ndr.RESOURCE_VALUE, '')";
+    let (key, name, joins, mut binds) = match group_by {
         GroupBy::Category2 => (
-            "td.CATEGORY1_CODE || '/' || td.CATEGORY2_CODE".to_string(),
+            format!(
+                "CASE WHEN td.DETAIL_ID IS NULL THEN th.CATEGORY1_CODE || '/{nd}' \
+                 ELSE td.CATEGORY1_CODE || '/' || COALESCE(td.CATEGORY2_CODE, '') END",
+                nd = NO_DETAILS_GROUP_KEY
+            ),
             "COALESCE(c2i.CATEGORY2_NAME_I18N, c2.CATEGORY2_NAME)".to_string(),
             "LEFT JOIN CATEGORY2 c2 ON td.USER_ID = c2.USER_ID \
              AND td.CATEGORY1_CODE = c2.CATEGORY1_CODE \
@@ -996,8 +1037,12 @@ fn build_detail_group_pieces(
             vec![BindValue::Str(lang.to_string())],
         ),
         GroupBy::Category3 => (
-            "td.CATEGORY1_CODE || '/' || td.CATEGORY2_CODE || '/' || td.CATEGORY3_CODE"
-                .to_string(),
+            format!(
+                "CASE WHEN td.DETAIL_ID IS NULL THEN th.CATEGORY1_CODE || '/{nd}' \
+                 ELSE td.CATEGORY1_CODE || '/' || COALESCE(td.CATEGORY2_CODE, '') \
+                 || '/' || COALESCE(td.CATEGORY3_CODE, '') END",
+                nd = NO_DETAILS_GROUP_KEY
+            ),
             "COALESCE(c3i.CATEGORY3_NAME_I18N, c3.CATEGORY3_NAME)".to_string(),
             "LEFT JOIN CATEGORY3 c3 ON td.USER_ID = c3.USER_ID \
              AND td.CATEGORY1_CODE = c3.CATEGORY1_CODE \
@@ -1012,7 +1057,11 @@ fn build_detail_group_pieces(
             vec![BindValue::Str(lang.to_string())],
         ),
         GroupBy::Product => (
-            "CAST(COALESCE(td.PRODUCT_ID, 0) AS TEXT)".to_string(),
+            format!(
+                "CASE WHEN td.DETAIL_ID IS NULL THEN '{nd}' \
+                 ELSE CAST(COALESCE(td.PRODUCT_ID, 0) AS TEXT) END",
+                nd = NO_DETAILS_GROUP_KEY
+            ),
             // Fable-5 review #22 — empty string sentinel, swapped to
             // `i18n.t('common.unspecified')` on the frontend. See
             // the matching comment on the Shop branch above.
@@ -1024,7 +1073,19 @@ fn build_detail_group_pieces(
         _ => unreachable!(
             "build_detail_group_pieces is only valid for Category2/Category3/Product"
         ),
-    }
+    };
+    binds.push(BindValue::Str(lang.to_string()));
+    (
+        key,
+        // A missing category2/3 code (or product) finds no name row; return
+        // '' explicitly rather than relying on sqlx decoding NULL TEXT as ""
+        // (latent-scan2 A6, CodeRabbit on #169).
+        format!(
+            "CASE WHEN td.DETAIL_ID IS NULL THEN {no_details_name} ELSE COALESCE({name}, '') END"
+        ),
+        format!("{joins}\n{no_details_join}"),
+        binds,
+    )
 }
 
 /// Build account aggregation query using UNION ALL approach
@@ -1060,6 +1121,8 @@ fn build_account_aggregation_query(request: &AggregationRequest) -> (String, Vec
     if !request.filter.include_scheduled {
         additional_conditions.push("th.IS_SCHEDULED = 0".to_string());
     }
+    // Cancelled pairs drop out row by row, as in `build_where_clause`.
+    additional_conditions.push(crate::sql_queries::AGGREGATION_EXCLUDE_CANCELLED.to_string());
     if let Some(ref amount) = request.filter.amount {
         if amount.has_condition() {
             let (sql, more) = amount.to_sql_parts();
@@ -1311,7 +1374,8 @@ pub fn monthly_aggregation(
     validate_month(month)?;
     validate_start_day(start_day)?;
 
-    let (start_date, end_date) = monthly_period_bounds(year, month, start_day);
+    let (start_date, end_date) =
+        monthly_period_bounds(year, month, start_day).ok_or(AggregationError::InvalidYear(year))?;
 
     let filter = AggregationFilter::new(DateFilter::Between(start_date, end_date));
 
@@ -1435,33 +1499,35 @@ pub fn weekly_aggregation(
     Ok(request)
 }
 
-/// Calculate the start and end date for a given week
+/// Calculate the start and end date for a given week.
+///
+/// Week numbers follow ISO 8601, like the frontend's `getWeekNumber`
+/// (aggregation-common.js): week 1 is the Monday-start week containing
+/// January 4th, so it may begin in the previous December, and a year has 52
+/// or 53 weeks. With `WeekStart::Sunday` the same-numbered week starts one
+/// day earlier (the Sunday before the ISO Monday). The old computation
+/// started week 1 at the first Monday / Sunday on or after January 1st,
+/// which left the first days of the year in no week at all and disagreed
+/// with the frontend's numbering (latent-audit L11). A week number the year
+/// does not have (e.g. 53 in a 52-week year) is rejected.
 fn calculate_week_range(
     year: i32,
     week: u32,
     week_start: WeekStart,
 ) -> Result<(NaiveDate, NaiveDate), AggregationError> {
-    use chrono::Weekday;
-    
-    // Get January 1st of the year
-    let jan_1 = NaiveDate::from_ymd_opt(year, 1, 1)
-        .ok_or(AggregationError::InvalidYear(year))?;
-    
-    // Find the first target weekday
-    let target_weekday = match week_start {
-        WeekStart::Sunday => Weekday::Sun,
-        WeekStart::Monday => Weekday::Mon,
+    let iso_monday = NaiveDate::from_isoywd_opt(year, week, chrono::Weekday::Mon)
+        .ok_or(AggregationError::InvalidMonth(week))?; // Reuse error type, as the 1..=53 check does
+
+    let start_date = match week_start {
+        WeekStart::Monday => iso_monday,
+        WeekStart::Sunday => iso_monday
+            .pred_opt()
+            .ok_or(AggregationError::InvalidYear(year))?,
     };
-    
-    let days_to_first_week_start = (7 + target_weekday.num_days_from_monday() as i32
-        - jan_1.weekday().num_days_from_monday() as i32) % 7;
-    
-    let first_week_start = jan_1 + chrono::Duration::days(days_to_first_week_start as i64);
-    
-    // Calculate the start of the target week
-    let start_date = first_week_start + chrono::Duration::weeks((week - 1) as i64);
-    let end_date = start_date + chrono::Duration::days(6);
-    
+    let end_date = start_date
+        .checked_add_days(chrono::Days::new(6))
+        .ok_or(AggregationError::InvalidYear(year))?;
+
     Ok((start_date, end_date))
 }
 
@@ -1506,8 +1572,16 @@ pub fn weekly_aggregation_by_date(
     let days_from_start = (7 + current_weekday.num_days_from_monday() as i32
         - target_weekday.num_days_from_monday() as i32) % 7;
     
-    let start_date = reference_date - chrono::Duration::days(days_from_start as i64);
-    let end_date = start_date + chrono::Duration::days(6);
+    // checked_* (not `-` / `+`, which panic past chrono's date range): a
+    // direct invoke can send a signed year such as "+262142-12-31"
+    // (scan2-A5), as calculate_week_range already guards.
+    let invalid_year = || AggregationError::InvalidYear(reference_date.year());
+    let start_date = reference_date
+        .checked_sub_days(chrono::Days::new(days_from_start as u64))
+        .ok_or_else(invalid_year)?;
+    let end_date = start_date
+        .checked_add_days(chrono::Days::new(6))
+        .ok_or_else(invalid_year)?;
     
     // Create filter for week range
     let filter = AggregationFilter::new(DateFilter::Between(start_date, end_date));
@@ -1543,7 +1617,8 @@ pub fn yearly_aggregation(
     validate_start_month(start_month)?;
     validate_start_day(start_day)?;
 
-    let (start_date, end_date) = yearly_period_bounds(year, start_month, start_day);
+    let (start_date, end_date) = yearly_period_bounds(year, start_month, start_day)
+        .ok_or(AggregationError::InvalidYear(year))?;
 
     let filter = AggregationFilter::new(DateFilter::Between(start_date, end_date));
 
@@ -1674,1393 +1749,9 @@ pub fn monthly_aggregation_full(
 // =============================================================================
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Small helper: extract the string-form of the first bind, since
-    // most filter tests only need to confirm what got bound.
-    fn first_str_bind(binds: &[BindValue]) -> &str {
-        match binds.first() {
-            Some(BindValue::Str(s)) => s.as_str(),
-            other => panic!("expected first bind to be Str, got {:?}", other),
-        }
-    }
-
-    fn first_i64_bind(binds: &[BindValue]) -> i64 {
-        match binds.first() {
-            Some(BindValue::I64(v)) => *v,
-            other => panic!("expected first bind to be I64, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn test_date_filter_from() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = DateFilter::From(date);
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.contains(">= ?"));
-        assert!(!sql.contains("2025-01-01"), "date must not appear inline: {}", sql);
-        assert_eq!(first_str_bind(&binds), "2025-01-01");
-    }
-
-    #[test]
-    fn test_date_filter_between() {
-        let from = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let to = NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
-        let filter = DateFilter::Between(from, to);
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.contains("BETWEEN ? AND ?"));
-        assert_eq!(binds.len(), 2);
-        assert_eq!(first_str_bind(&binds), "2025-01-01");
-        assert!(
-            matches!(&binds[1], BindValue::Str(s) if s == "2025-12-31"),
-            "second bind must be end date: {:?}",
-            binds[1]
-        );
-    }
-
-    #[test]
-    fn test_amount_filter_greater_than() {
-        let filter = AmountFilter::GreaterThan(1000);
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.contains(">= ?"));
-        assert!(!sql.contains("1000"), "amount must not appear inline: {}", sql);
-        assert_eq!(first_i64_bind(&binds), 1000);
-    }
-
-    #[test]
-    fn test_amount_filter_none() {
-        let filter = AmountFilter::None;
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.is_empty());
-        assert!(binds.is_empty());
-        assert!(!filter.has_condition());
-    }
-
-    #[test]
-    fn test_category_filter_category1() {
-        let filter = CategoryFilter::Category1("EXPENSE".to_string());
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.contains("CATEGORY1_CODE = ?"));
-        assert!(!sql.contains("EXPENSE"), "category code must not appear inline: {}", sql);
-        assert_eq!(first_str_bind(&binds), "EXPENSE");
-    }
-
-    #[test]
-    fn test_category_filter_binds_value_not_inline() {
-        // Regression pin for PR5 (Fable-5 #25): the previous
-        // `escape_sql_literal` helper doubled single quotes inline. Now the
-        // value is bound, so a canonical injection attempt round-trips as a
-        // literal string in the bind vec — the SQL still contains a plain
-        // `?` placeholder.
-        let filter = CategoryFilter::Category1("X' OR 1=1--".to_string());
-        let (sql, binds) = filter.to_sql_parts();
-        assert_eq!(sql, "th.CATEGORY1_CODE = ?");
-        assert_eq!(first_str_bind(&binds), "X' OR 1=1--");
-    }
-
-    #[test]
-    fn test_join_clauses_bind_lang_not_inline() {
-        // Regression pin for PR5 (Fable-5 #25): `lang` is now bound rather
-        // than inlined via `escape_sql_literal`. A canonical injection
-        // attempt survives as the bound value; the SQL just has `?`.
-        let (sql, binds) = build_join_clauses(&GroupBy::Category1, 1, "ja' OR '1'='1");
-        assert!(sql.contains("c1i.LANG_CODE = ?"), "lang must be a placeholder: {}", sql);
-        assert_eq!(first_str_bind(&binds), "ja' OR '1'='1");
-    }
-
-    #[test]
-    fn test_category_filter_category3() {
-        let filter = CategoryFilter::Category3(
-            "EXPENSE".to_string(),
-            "FOOD".to_string(),
-            "GROCERY".to_string(),
-        );
-        let (sql, binds) = filter.to_sql_parts();
-        assert!(sql.contains("CATEGORY1_CODE = ?"));
-        assert!(sql.contains("CATEGORY2_CODE = ?"));
-        assert!(sql.contains("CATEGORY3_CODE = ?"));
-        assert_eq!(binds.len(), 3);
-        assert!(matches!(&binds[0], BindValue::Str(s) if s == "EXPENSE"));
-        assert!(matches!(&binds[1], BindValue::Str(s) if s == "FOOD"));
-        assert!(matches!(&binds[2], BindValue::Str(s) if s == "GROCERY"));
-    }
-
-    #[test]
-    fn test_group_by_category1() {
-        let group = GroupBy::Category1;
-        let select = group.to_select_clause();
-        let group_by = group.to_group_by_clause();
-        assert!(select.contains("group_key"));
-        assert!(select.contains("group_name"));
-        assert!(group_by.contains("CATEGORY1_CODE"));
-    }
-
-    #[test]
-    fn test_aggregation_filter_builder() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date))
-            .with_amount(AmountFilter::GreaterThan(1000))
-            .with_category(CategoryFilter::Category1("EXPENSE".to_string()))
-            .with_shop(5);
-
-        assert!(filter.amount.is_some());
-        assert!(filter.category.is_some());
-        assert_eq!(filter.shop_id, Some(5));
-    }
-
-    #[test]
-    fn test_aggregation_request_builder() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Category1)
-            .with_sort(OrderField::Amount, SortOrder::Desc)
-            .with_limit(10);
-
-        assert_eq!(request.user_id, 1);
-        assert_eq!(request.limit, Some(10));
-    }
-
-    #[test]
-    fn test_build_where_clause() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date))
-            .with_amount(AmountFilter::GreaterThan(1000));
-
-        let (where_clause, binds) = build_where_clause(1, &filter);
-        // Every value is now bound; SQL is placeholders only.
-        assert!(where_clause.contains("th.USER_ID = ?"));
-        assert!(where_clause.contains("DATE(th.TRANSACTION_DATE) >= ?"));
-        assert!(where_clause.contains("th.TOTAL_AMOUNT >= ?"));
-        assert!(!where_clause.contains("2025-01-01"), "date must not appear inline: {}", where_clause);
-        assert!(!where_clause.contains("1000"), "amount must not appear inline: {}", where_clause);
-        assert!(!where_clause.contains(" 1 ") && !where_clause.contains("USER_ID = 1"),
-                "user_id must not appear inline: {}", where_clause);
-
-        // Bind order: user_id → date → amount (scheduled + TRANSFER
-        // exclusion are constant SQL fragments with no binds).
-        assert_eq!(binds.len(), 3);
-        assert!(matches!(binds[0], BindValue::I64(1)));
-        assert!(matches!(&binds[1], BindValue::Str(s) if s == "2025-01-01"));
-        assert!(matches!(binds[2], BindValue::I64(1000)));
-    }
-
-    #[test]
-    fn test_build_query() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Category1)
-            .with_limit(10);
-
-        let (sql, binds) = build_query(&request, "ja");
-        assert!(sql.contains("SELECT"));
-        assert!(sql.contains("FROM TRANSACTIONS_HEADER"));
-        assert!(sql.contains("GROUP BY"));
-        assert!(sql.contains("ORDER BY"));
-        assert!(sql.contains("LIMIT ?"), "LIMIT must now be a placeholder: {}", sql);
-        assert!(!sql.contains("LIMIT 10"), "limit must not appear inline: {}", sql);
-        // Category1 join emits one lang bind, then user_id + date, then limit.
-        assert!(binds.len() >= 4, "expected at least 4 binds, got {:?}", binds);
-        assert!(matches!(binds.last(), Some(BindValue::I64(10))));
-    }
-
-    // =========================================================================
-    // SQL shape tests for build_query dispatcher (per GroupBy)
-    //
-    // These tests guard the structural pieces of the generated SQL that
-    // matter for correctness. They are *not* exhaustive — full behaviour is
-    // covered by the integration tests in Step 5 — but they fail fast when a
-    // refactor accidentally drops the subquery wrapping, the per-tax-rate
-    // GROUP BY, or the rounding switch.
-    // =========================================================================
-
-    #[test]
-    fn test_build_query_category1_uses_header_shape() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Category1);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        // Header-level: no subquery wrapping, no rounding switch, no detail join.
-        assert!(
-            !sql.contains("CASE agg.rounding_type"),
-            "Category1 must not use the detail rounding switch: {}",
-            sql
-        );
-        assert!(
-            !sql.contains("INNER JOIN TRANSACTIONS_DETAIL"),
-            "Category1 must not join TRANSACTIONS_DETAIL: {}",
-            sql
-        );
-        assert!(
-            sql.contains("SUM(") && sql.contains("th.TOTAL_AMOUNT"),
-            "Category1 should still aggregate th.TOTAL_AMOUNT directly: {}",
-            sql
-        );
-        assert!(
-            sql.contains("GROUP BY th.CATEGORY1_CODE"),
-            "Category1 must group on th.CATEGORY1_CODE: {}",
-            sql
-        );
-    }
-
-    #[test]
-    fn test_build_query_category2_uses_subquery_shape() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Category2);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        // Outer layer
-        assert!(
-            sql.contains("SUM(sub.signed_amount)"),
-            "outer SUM must read from sub.signed_amount: {}",
-            sql
-        );
-        assert!(
-            sql.contains("COUNT(DISTINCT sub.txn_id)"),
-            "count must be COUNT(DISTINCT txn_id), not row count: {}",
-            sql
-        );
-        assert!(
-            sql.contains("GROUP BY sub.group_key, sub.group_name"),
-            "outer GROUP BY must be (group_key, group_name): {}",
-            sql
-        );
-
-        // Middle layer (rounding switch on transaction's TAX_ROUNDING_TYPE)
-        assert!(
-            sql.contains("CASE agg.rounding_type"),
-            "middle layer must switch on rounding_type: {}",
-            sql
-        );
-
-        // Inner layer
-        assert!(
-            sql.contains("td.CATEGORY1_CODE || '/' || td.CATEGORY2_CODE"),
-            "Category2 group key expression missing: {}",
-            sql
-        );
-        assert!(
-            sql.contains("INNER JOIN TRANSACTIONS_DETAIL td"),
-            "inner FROM must join TRANSACTIONS_DETAIL: {}",
-            sql
-        );
-        assert!(
-            sql.contains("AMOUNT_INCLUDING_TAX"),
-            "inner classification must inspect AMOUNT_INCLUDING_TAX: {}",
-            sql
-        );
-        assert!(
-            sql.contains("td.TAX_RATE")
-                && sql.contains("th.TAX_ROUNDING_TYPE")
-                && sql.contains("th.TRANSACTION_ID"),
-            "inner GROUP BY must include txn / tax_rate / rounding_type: {}",
-            sql
-        );
-    }
-
-    #[test]
-    fn test_build_query_category3_extends_group_key() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Category3);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        assert!(
-            sql.contains(
-                "td.CATEGORY1_CODE || '/' || td.CATEGORY2_CODE || '/' || td.CATEGORY3_CODE"
-            ),
-            "Category3 group key must walk down to CATEGORY3_CODE: {}",
-            sql
-        );
-        assert!(
-            sql.contains("LEFT JOIN CATEGORY3 c3"),
-            "Category3 must join CATEGORY3: {}",
-            sql
-        );
-        // Same subquery contract as Category2.
-        assert!(sql.contains("SUM(sub.signed_amount)"));
-        assert!(sql.contains("COUNT(DISTINCT sub.txn_id)"));
-    }
-
-    #[test]
-    fn test_build_query_product_uses_product_id_grouping() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Product);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        assert!(
-            sql.contains("CAST(COALESCE(td.PRODUCT_ID, 0) AS TEXT)"),
-            "Product group key must be derived from td.PRODUCT_ID: {}",
-            sql
-        );
-        assert!(
-            sql.contains("LEFT JOIN PRODUCTS p"),
-            "Product must join PRODUCTS: {}",
-            sql
-        );
-        // Same subquery contract.
-        assert!(sql.contains("SUM(sub.signed_amount)"));
-        assert!(sql.contains("COUNT(DISTINCT sub.txn_id)"));
-    }
-
-    // Fable-5 review #22 — pins the "no hardcoded 指定なし in the
-    // group_name fallback" contract across Shop / Product / Account
-    // aggregation. Each groupings previously inlined `'指定なし'` as
-    // the COALESCE fallback, which surfaced Japanese on English UIs;
-    // the fix returns an empty string sentinel and the frontend
-    // (`aggregation-common.js::renderResults`) swaps that for
-    // `i18n.t('common.unspecified')`. If any of these tests fail,
-    // a regression has re-introduced the hardcoded Japanese literal
-    // and the aggregation banner will leak locale again.
-
-    #[test]
-    fn test_build_query_shop_uses_empty_string_fallback_no_hardcoded_ja() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Shop);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        assert!(
-            !sql.contains("'指定なし'"),
-            "Shop grouping must not hardcode Japanese '指定なし' — swap is now a frontend concern: {}",
-            sql
-        );
-        assert!(
-            sql.contains("COALESCE(s.SHOP_NAME, '')"),
-            "Shop grouping must return the empty-string sentinel for the NULL-shop case: {}",
-            sql
-        );
-    }
-
-    #[test]
-    fn test_build_query_product_uses_empty_string_fallback_no_hardcoded_ja() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Product);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        assert!(
-            !sql.contains("'指定なし'"),
-            "Product grouping must not hardcode Japanese '指定なし': {}",
-            sql
-        );
-        assert!(
-            sql.contains("COALESCE(p.PRODUCT_NAME, '')"),
-            "Product grouping must return the empty-string sentinel for the NULL-product case: {}",
-            sql
-        );
-    }
-
-    #[test]
-    fn test_build_query_account_uses_empty_string_for_none_no_hardcoded_ja() {
-        let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date));
-        let request = AggregationRequest::new(1, filter, GroupBy::Account);
-
-        let (sql, _binds) = build_query(&request, "ja");
-
-        assert!(
-            !sql.contains("'指定なし'"),
-            "Account grouping must not hardcode Japanese '指定なし' — the NONE account's persisted \
-             `template_name_ja` name is intercepted at build time: {}",
-            sql
-        );
-        // Both branches of the CASE (NONE → '' and every-other-account →
-        // COALESCE-empty) must be present.
-        assert!(
-            sql.contains("account_data.account_code = 'NONE' THEN ''"),
-            "Account grouping must map the NONE account_code to empty string: {}",
-            sql
-        );
-        assert!(
-            sql.contains("COALESCE(a.ACCOUNT_NAME, '')"),
-            "Account grouping must return the empty-string sentinel for a missing account row: {}",
-            sql
-        );
-    }
-
-    // =========================================================================
-    // Wrapper Function Tests
-    // =========================================================================
-
-    #[test]
-    fn test_validate_year_valid() {
-        assert!(validate_year(2025).is_ok());
-        assert!(validate_year(1900).is_ok());
-        assert!(validate_year(2100).is_ok());
-    }
-
-    #[test]
-    fn test_validate_year_invalid() {
-        assert_eq!(validate_year(1899), Err(AggregationError::InvalidYear(1899)));
-        assert_eq!(validate_year(2101), Err(AggregationError::InvalidYear(2101)));
-    }
-
-    #[test]
-    fn test_validate_month_valid() {
-        assert!(validate_month(1).is_ok());
-        assert!(validate_month(6).is_ok());
-        assert!(validate_month(12).is_ok());
-    }
-
-    #[test]
-    fn test_validate_month_invalid() {
-        assert_eq!(validate_month(0), Err(AggregationError::InvalidMonth(0)));
-        assert_eq!(validate_month(13), Err(AggregationError::InvalidMonth(13)));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_success() {
-        let result = monthly_aggregation(1, 2024, 6, 1, GroupBy::Category1);
-        assert!(result.is_ok());
-
-        let request = result.unwrap();
-        assert_eq!(request.user_id, 1);
-
-        if let DateFilter::Between(start, end) = &request.filter.date {
-            assert_eq!(start.year(), 2024);
-            assert_eq!(start.month(), 6);
-            assert_eq!(start.day(), 1);
-            assert_eq!(end.year(), 2024);
-            assert_eq!(end.month(), 6);
-            assert_eq!(end.day(), 30);
-        } else {
-            panic!("Expected DateFilter::Between");
-        }
-    }
-
-    #[test]
-    fn test_monthly_aggregation_custom_start_day() {
-        let result = monthly_aggregation(1, 2026, 5, 13, GroupBy::Category1);
-        assert!(result.is_ok());
-
-        if let DateFilter::Between(start, end) = &result.unwrap().filter.date {
-            assert_eq!(*start, NaiveDate::from_ymd_opt(2026, 5, 13).unwrap());
-            assert_eq!(*end, NaiveDate::from_ymd_opt(2026, 6, 12).unwrap());
-        } else {
-            panic!("Expected DateFilter::Between");
-        }
-    }
-
-    #[test]
-    fn test_monthly_aggregation_invalid_year() {
-        let result = monthly_aggregation(1, 1800, 6, 1, GroupBy::Category1);
-        assert!(matches!(result, Err(AggregationError::InvalidYear(1800))));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_invalid_month() {
-        let result = monthly_aggregation(1, 2024, 13, 1, GroupBy::Category1);
-        assert!(matches!(result, Err(AggregationError::InvalidMonth(13))));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_invalid_start_day() {
-        let result = monthly_aggregation(1, 2024, 6, 32, GroupBy::Category1);
-        assert!(matches!(result, Err(AggregationError::InvalidStartDay(32))));
-        let result_zero = monthly_aggregation(1, 2024, 6, 0, GroupBy::Category1);
-        assert!(matches!(result_zero, Err(AggregationError::InvalidStartDay(0))));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_future_date_allowed() {
-        let result = monthly_aggregation(1, 2099, 1, 1, GroupBy::Category1);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_monthly_aggregation_by_category() {
-        let result = monthly_aggregation_by_category(
-            1,
-            2024,
-            6,
-            1,
-            GroupBy::Category2,
-            CategoryFilter::Category1("EXPENSE".to_string()),
-        );
-        assert!(result.is_ok());
-
-        let request = result.unwrap();
-        assert!(request.filter.category.is_some());
-    }
-
-    #[test]
-    fn test_monthly_aggregation_by_amount() {
-        let result = monthly_aggregation_by_amount(
-            1,
-            2024,
-            6,
-            1,
-            GroupBy::Category1,
-            AmountFilter::GreaterThan(10000),
-        );
-        assert!(result.is_ok());
-
-        let request = result.unwrap();
-        assert!(request.filter.amount.is_some());
-    }
-
-    #[test]
-    fn test_monthly_aggregation_sorted() {
-        let result = monthly_aggregation_sorted(
-            1,
-            2024,
-            6,
-            1,
-            GroupBy::Date,
-            OrderField::TransactionDate,
-            SortOrder::Asc,
-        );
-        assert!(result.is_ok());
-
-        let request = result.unwrap();
-        assert!(matches!(request.order_by, OrderField::TransactionDate));
-        assert!(matches!(request.sort_order, SortOrder::Asc));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_full() {
-        let result = monthly_aggregation_full(
-            1,
-            2024,
-            6,
-            1,
-            GroupBy::Category1,
-            Some(CategoryFilter::Category1("EXPENSE".to_string())),
-            Some(AmountFilter::GreaterThan(1000)),
-            Some(5),
-            OrderField::Count,
-            SortOrder::Desc,
-            Some(20),
-        );
-        assert!(result.is_ok());
-
-        let request = result.unwrap();
-        assert!(request.filter.category.is_some());
-        assert!(request.filter.amount.is_some());
-        assert_eq!(request.filter.shop_id, Some(5));
-        assert_eq!(request.limit, Some(20));
-    }
-
-    #[test]
-    fn test_monthly_aggregation_generates_correct_sql() {
-        let request = monthly_aggregation(1, 2024, 11, 1, GroupBy::Category1).unwrap();
-        let (sql, binds) = build_query(&request, "ja");
-
-        // Post-PR5 (Fable-5 #25) the date bounds are bound, not inlined —
-        // assert the SQL uses `BETWEEN ? AND ?` and the two boundary
-        // values reach the bind vec.
-        assert!(sql.contains("BETWEEN ? AND ?"), "expected parameterized BETWEEN: {}", sql);
-        assert!(binds.iter().any(|b| matches!(b, BindValue::Str(s) if s == "2024-11-01")),
-                "start-of-month must appear as a bind: {:?}", binds);
-        assert!(binds.iter().any(|b| matches!(b, BindValue::Str(s) if s == "2024-11-30")),
-                "end-of-month must appear as a bind: {:?}", binds);
-    }
-
-    #[test]
-    fn test_yearly_aggregation_calendar_year() {
-        let result = yearly_aggregation(1, 2026, 1, 1, GroupBy::Category1);
-        assert!(result.is_ok());
-
-        if let DateFilter::Between(start, end) = &result.unwrap().filter.date {
-            assert_eq!(*start, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
-            assert_eq!(*end, NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
-        } else {
-            panic!("Expected DateFilter::Between");
-        }
-    }
-
-    #[test]
-    fn test_yearly_aggregation_fiscal_year() {
-        let result = yearly_aggregation(1, 2026, 4, 1, GroupBy::Category1);
-        assert!(result.is_ok());
-
-        if let DateFilter::Between(start, end) = &result.unwrap().filter.date {
-            assert_eq!(*start, NaiveDate::from_ymd_opt(2026, 4, 1).unwrap());
-            assert_eq!(*end, NaiveDate::from_ymd_opt(2027, 3, 31).unwrap());
-        } else {
-            panic!("Expected DateFilter::Between");
-        }
-    }
-
-    #[test]
-    fn test_yearly_aggregation_invalid_start_month() {
-        let result = yearly_aggregation(1, 2026, 13, 1, GroupBy::Category1);
-        assert!(matches!(result, Err(AggregationError::InvalidStartMonth(13))));
-    }
-
-    #[test]
-    fn test_weekly_by_date_monday_start_range() {
-        // Post-PR5 (Fable-5 #25): the date boundaries land in the bind
-        // vec, not inline; SQL only has `BETWEEN ? AND ?`. Check both.
-        let has_str_bind = |binds: &[BindValue], s: &str| {
-            binds.iter().any(|b| matches!(b, BindValue::Str(v) if v == s))
-        };
-
-        // 2026-04-19 is Sunday, Monday-start week = 2026-04-13(Mon) ~ 2026-04-19(Sun)
-        let date = NaiveDate::from_ymd_opt(2026, 4, 19).unwrap();
-        let request = weekly_aggregation_by_date(1, date, WeekStart::Monday, GroupBy::Category1).unwrap();
-        let (sql, binds) = build_query(&request, "ja");
-
-        assert!(sql.contains("BETWEEN ? AND ?"), "expected parameterized BETWEEN: {}", sql);
-        assert!(has_str_bind(&binds, "2026-04-13"), "start bind missing: {:?}", binds);
-        assert!(has_str_bind(&binds, "2026-04-19"), "end bind missing: {:?}", binds);
-
-        // 2026-04-20 is Monday, so it starts a new week: 2026-04-20(Mon) ~ 2026-04-26(Sun)
-        let date2 = NaiveDate::from_ymd_opt(2026, 4, 20).unwrap();
-        let request2 = weekly_aggregation_by_date(1, date2, WeekStart::Monday, GroupBy::Category1).unwrap();
-        let (sql2, binds2) = build_query(&request2, "ja");
-
-        assert!(sql2.contains("BETWEEN ? AND ?"), "expected parameterized BETWEEN: {}", sql2);
-        assert!(has_str_bind(&binds2, "2026-04-20"), "start bind missing: {:?}", binds2);
-        assert!(has_str_bind(&binds2, "2026-04-26"), "end bind missing: {:?}", binds2);
-    }
-
-    #[test]
-    fn test_weekly_by_date_include_scheduled_sql() {
-        let date = NaiveDate::from_ymd_opt(2026, 4, 19).unwrap();
-        let mut request = weekly_aggregation_by_date(1, date, WeekStart::Monday, GroupBy::Category1).unwrap();
-
-        // Default: exclude scheduled
-        let (sql_default, _) = build_query(&request, "ja");
-        assert!(sql_default.contains("IS_SCHEDULED = 0"), "Default should exclude scheduled: {}", sql_default);
-
-        // Include scheduled
-        request.filter.include_scheduled = true;
-        let (sql_include, _) = build_query(&request, "ja");
-        assert!(!sql_include.contains("IS_SCHEDULED"), "Include scheduled should not filter: {}", sql_include);
-    }
-
-    #[test]
-    fn test_weekly_by_date_account_include_scheduled_sql() {
-        let date = NaiveDate::from_ymd_opt(2026, 4, 19).unwrap();
-        let mut request = weekly_aggregation_by_date(1, date, WeekStart::Monday, GroupBy::Account).unwrap();
-
-        // Default: exclude scheduled
-        let (sql_default, _) = build_query(&request, "ja");
-        assert!(sql_default.contains("IS_SCHEDULED = 0"), "Account default should exclude scheduled: {}", sql_default);
-
-        // Include scheduled
-        request.filter.include_scheduled = true;
-        let (sql_include, _) = build_query(&request, "ja");
-        assert!(!sql_include.contains("IS_SCHEDULED"), "Account include scheduled should not filter: {}", sql_include);
-    }
-
-    // =========================================================================
-    // Integration tests for build_detail_query
-    //
-    // These run the SQL produced by build_query against an in-memory SQLite
-    // database with hand-crafted detail data, and assert that the aggregated
-    // amounts match what the new "sum-then-tax-then-round" rule prescribes.
-    // The old per-detail-rounding shape and the row-multiplication bug both
-    // produce different values, so each test pins down a specific failure
-    // mode that v1.x had.
-    // =========================================================================
-
-    /// Set up a minimal in-memory SQLite with just the tables the aggregation
-    /// query needs, plus a single user and a couple of CATEGORY2 rows. Each
-    /// integration test inserts the transactions and details it actually
-    /// cares about on top of this baseline.
-    async fn setup_aggregation_test_db() -> sqlx::SqlitePool {
-        let pool = sqlx::SqlitePool::connect(":memory:").await.unwrap();
-
-        let create_stmts = [
-            "CREATE TABLE USERS (
-                USER_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-                NAME TEXT NOT NULL UNIQUE,
-                PAW TEXT NOT NULL,
-                ROLE INTEGER NOT NULL,
-                ENTRY_DT TEXT NOT NULL
-            )",
-            "CREATE TABLE CATEGORY1 (
-                USER_ID INTEGER NOT NULL,
-                CATEGORY1_CODE TEXT NOT NULL,
-                CATEGORY1_NAME TEXT,
-                DISPLAY_ORDER INTEGER,
-                PRIMARY KEY (USER_ID, CATEGORY1_CODE)
-            )",
-            "CREATE TABLE CATEGORY2 (
-                USER_ID INTEGER NOT NULL,
-                CATEGORY1_CODE TEXT NOT NULL,
-                CATEGORY2_CODE TEXT NOT NULL,
-                DISPLAY_ORDER INTEGER,
-                CATEGORY2_NAME TEXT,
-                PRIMARY KEY (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE)
-            )",
-            "CREATE TABLE CATEGORY2_I18N (
-                USER_ID INTEGER NOT NULL,
-                CATEGORY1_CODE TEXT NOT NULL,
-                CATEGORY2_CODE TEXT NOT NULL,
-                LANG_CODE TEXT NOT NULL,
-                CATEGORY2_NAME_I18N TEXT,
-                PRIMARY KEY (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, LANG_CODE)
-            )",
-            "CREATE TABLE TRANSACTIONS_HEADER (
-                USER_ID INTEGER NOT NULL,
-                TRANSACTION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-                SHOP_ID INTEGER,
-                CATEGORY1_CODE TEXT NOT NULL,
-                FROM_ACCOUNT_CODE TEXT,
-                TO_ACCOUNT_CODE TEXT,
-                TRANSACTION_DATE TEXT NOT NULL,
-                TOTAL_AMOUNT INTEGER NOT NULL,
-                TAX_ROUNDING_TYPE INTEGER,
-                TAX_INCLUDED_TYPE INTEGER NOT NULL DEFAULT 1,
-                IS_SCHEDULED INTEGER NOT NULL DEFAULT 0
-            )",
-            "CREATE TABLE TRANSACTIONS_DETAIL (
-                USER_ID INTEGER NOT NULL,
-                TRANSACTION_ID INTEGER NOT NULL,
-                DETAIL_ID INTEGER NOT NULL,
-                CATEGORY1_CODE TEXT NOT NULL,
-                CATEGORY2_CODE TEXT,
-                CATEGORY3_CODE TEXT,
-                PRODUCT_ID INTEGER,
-                ITEM_NAME TEXT,
-                AMOUNT INTEGER NOT NULL,
-                TAX_RATE INTEGER DEFAULT 8,
-                TAX_AMOUNT INTEGER DEFAULT 0,
-                AMOUNT_INCLUDING_TAX INTEGER,
-                MEMO TEXT,
-                PRIMARY KEY (USER_ID, TRANSACTION_ID, DETAIL_ID)
-            )",
-        ];
-
-        for stmt in create_stmts {
-            sqlx::query(stmt).execute(&pool).await.unwrap();
-        }
-
-        sqlx::query(
-            "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) \
-             VALUES (1, 'tester', 'x', 1, '2024-01-01')",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, CATEGORY1_NAME, DISPLAY_ORDER) \
-             VALUES (1, 'EXPENSE', '支出', 1)",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO CATEGORY2 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, DISPLAY_ORDER, CATEGORY2_NAME) \
-             VALUES (1, 'EXPENSE', 'FOOD', 1, '食費')",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        pool
-    }
-
-    /// Insert one EXPENSE header that matches the test date range.
-    async fn insert_test_header(
-        pool: &sqlx::SqlitePool,
-        user_id: i64,
-        rounding_type: i64,
-        tax_included_type: i64,
-        total_amount: i64,
-    ) -> i64 {
-        let row = sqlx::query(
-            "INSERT INTO TRANSACTIONS_HEADER \
-             (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, TRANSACTION_DATE, \
-              TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, IS_SCHEDULED) \
-             VALUES (?, 'EXPENSE', 'CASH', 'BANK', '2024-06-15', ?, ?, ?, 0) \
-             RETURNING TRANSACTION_ID",
-        )
-        .bind(user_id)
-        .bind(total_amount)
-        .bind(rounding_type)
-        .bind(tax_included_type)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        use sqlx::Row;
-        row.get::<i64, _>("TRANSACTION_ID")
-    }
-
-    async fn insert_detail(
-        pool: &sqlx::SqlitePool,
-        user_id: i64,
-        txn_id: i64,
-        detail_id: i64,
-        category2: &str,
-        amount: i64,
-        tax_rate: i64,
-        amount_including_tax: Option<i64>,
-    ) {
-        sqlx::query(
-            "INSERT INTO TRANSACTIONS_DETAIL \
-             (USER_ID, TRANSACTION_ID, DETAIL_ID, CATEGORY1_CODE, CATEGORY2_CODE, \
-              ITEM_NAME, AMOUNT, TAX_RATE, AMOUNT_INCLUDING_TAX) \
-             VALUES (?, ?, ?, 'EXPENSE', ?, 'item', ?, ?, ?)",
-        )
-        .bind(user_id)
-        .bind(txn_id)
-        .bind(detail_id)
-        .bind(category2)
-        .bind(amount)
-        .bind(tax_rate)
-        .bind(amount_including_tax)
-        .execute(pool)
-        .await
-        .unwrap();
-    }
-
-    fn june_2024_request(group_by: GroupBy) -> AggregationRequest {
-        let from = NaiveDate::from_ymd_opt(2024, 6, 1).unwrap();
-        let to = NaiveDate::from_ymd_opt(2024, 6, 30).unwrap();
-        AggregationRequest::new(1, AggregationFilter::new(DateFilter::Between(from, to)), group_by)
-    }
-
-    /// Pre-condition for the row-multiplication regression: a single
-    /// transaction with N details on the same Category2 must collapse to one
-    /// aggregated row whose amount is computed once. The previous shape would
-    /// produce `th.TOTAL_AMOUNT * N` because the INNER JOIN on
-    /// TRANSACTIONS_DETAIL multiplied the header rows.
-    #[tokio::test]
-    async fn test_detail_query_no_row_multiplication() {
-        let pool = setup_aggregation_test_db().await;
-
-        // One EXPENSE header (TOTAL_AMOUNT is irrelevant to the new shape but
-        // we set it to a misleading value to make sure we are NOT reading it).
-        let txn = insert_test_header(&pool, 1, /*round_down*/ 0, /*tax_excluded*/ 1, 9999).await;
-        // Two details on FOOD: 500 + 300 (pre-tax), 8%, tax-excluded input.
-        insert_detail(&pool, 1, txn, 1, "FOOD", 500, 8, Some(540)).await;
-        insert_detail(&pool, 1, txn, 2, "FOOD", 300, 8, Some(324)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1, "expected one FOOD row, got {:?}", results);
-        let row = &results[0];
-        assert_eq!(row.group_key, "EXPENSE/FOOD");
-        // (500 + 300) × 1.08 = 864 → EXPENSE so signed = -864.
-        assert_eq!(
-            row.total_amount, -864,
-            "unexpected total_amount; row-multiplication regression?"
-        );
-        // count is COUNT(DISTINCT txn_id), so 1 transaction → 1.
-        assert_eq!(row.count, 1, "count must be transaction count, not detail rows");
-    }
-
-    /// Same Category2, two details, same tax rate: `floor((999+999) × 1.08) =
-    /// 2157`. Per-detail rounding would give `floor(999 × 1.08) × 2 = 2156`.
-    /// The 1-yen difference is the accumulated rounding error that prompted
-    /// this whole refactor.
-    #[tokio::test]
-    async fn test_detail_query_no_per_detail_rounding_accumulation() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 999, 8, Some(1078)).await;
-        insert_detail(&pool, 1, txn, 2, "FOOD", 999, 8, Some(1078)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        // Per-detail rounding (the v1.x behaviour) would give -2156.
-        // The new shape rounds once over the per-rate sum, giving -2157.
-        assert_eq!(
-            results[0].total_amount, -2157,
-            "rounding must happen on the per-(txn,group,rate) sum, not per detail"
-        );
-    }
-
-    /// Regression test for the ceil rounding bug: a 16,654-yen pre-tax row
-    /// at 10% with TAX_ROUND_UP must round up to 18,320, not 18,319.
-    ///
-    /// The original `-CAST(-n / 100 AS INTEGER)` SQL idiom looked like ceil
-    /// but actually equalled floor on positive integers, because SQLite's
-    /// integer division truncates towards zero. The 1-yen difference
-    /// surfaced in real data when reconciling the 教養 (entertainment)
-    /// category total: dashboard returned 44,150 instead of the correct
-    /// 44,151 because exactly one of its five transactions used ceil
-    /// rounding and got short-changed by 1 yen.
-    #[tokio::test]
-    async fn test_detail_query_ceil_rounds_up_correctly() {
-        let pool = setup_aggregation_test_db().await;
-
-        // Single header, ceil rounding, one detail at 16,654 / 10%.
-        // 16,654 × 1.10 = 18,319.4 → ceil → 18,320.
-        let txn = insert_test_header(&pool, 1, /*ceil*/ 2, /*tax_excluded*/ 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 16654, 10, Some(18320)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        // EXPENSE → signed = -18,320. The pre-fix shape produced -18,319.
-        assert_eq!(
-            results[0].total_amount, -18320,
-            "ceil mode must round up; got {} (the v1.x integer-divide-then-negate idiom \
-             returned 18319 here, one yen short)",
-            results[0].total_amount
-        );
-    }
-
-    /// AMOUNT == AMOUNT_INCLUDING_TAX with TAX_RATE > 0 means the user typed
-    /// in a tax-included receipt verbatim. The new query has to recognise
-    /// this and pass the value through untouched, instead of grossing it up
-    /// a second time with `× (100 + tax_rate) / 100`.
-    #[tokio::test]
-    async fn test_detail_query_passes_tax_included_input_through() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
-        // 216 円, both columns equal → already tax-included.
-        insert_detail(&pool, 1, txn, 1, "FOOD", 216, 8, Some(216)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        // If we mistakenly grossed this up, we'd get -233 (= -floor(216 × 1.08)).
-        assert_eq!(
-            results[0].total_amount, -216,
-            "tax-included input must not be grossed up a second time"
-        );
-    }
-
-    /// Fable-5 review #3 — before the fix, an `AMOUNT_INCLUDING_TAX = NULL`
-    /// row at TAX_RATE > 0 satisfied neither CASE branch (both compared with
-    /// NULL and evaluated to NULL, i.e. not true), so its amount silently
-    /// dropped out of both `already_included_sum` and `pretax_sum`. Detail
-    /// aggregations returned 0 for a category that clearly had spend, while
-    /// the header total (via `calculate_recommended_total`, which treats
-    /// `amount_including_tax = None` as pre-tax) reported the correct value —
-    /// so the two disagreed and the money appeared to vanish.
-    ///
-    /// The corrected classifier grosses this row up exactly like the Rust
-    /// side does: 1000 × 1.08 = 1080, EXPENSE → signed = -1080.
-    #[tokio::test]
-    async fn test_detail_query_grosses_up_null_tax_included_row() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_excluded*/ 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 8, /*NULL*/ None).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1, "row must not be dropped: got {:?}", results);
-        assert_eq!(
-            results[0].total_amount, -1080,
-            "NULL AMOUNT_INCLUDING_TAX at TAX_RATE > 0 must be treated as pre-tax \
-             and grossed up (matches calculate_recommended_total)"
-        );
-    }
-
-    /// Same regression, `AMOUNT_INCLUDING_TAX = 0` variant. The frontend
-    /// sends 0 for empty input (transaction-detail-management.js), so this
-    /// happens for every detail row saved without a tax-included receipt.
-    /// Before the fix the row dropped out; after the fix it's grossed up.
-    #[tokio::test]
-    async fn test_detail_query_grosses_up_zero_tax_included_row() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 10, Some(0)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        // 1000 × 1.10 = 1100, EXPENSE → -1100.
-        assert_eq!(
-            results[0].total_amount, -1100,
-            "AMOUNT_INCLUDING_TAX = 0 (frontend's empty-input sentinel) must be \
-             treated as pre-tax"
-        );
-    }
-
-    /// Fable-5 review #3 — legacy (v2.0-era) transactions saved before
-    /// `AMOUNT_INCLUDING_TAX` existed carry `AMOUNT_INCLUDING_TAX = NULL`
-    /// under a `TAX_INCLUDED_TYPE = TAX_INCLUDED (0)` header, with the
-    /// per-detail AMOUNT already containing tax. Prior to the fix, the
-    /// detail-side classifier looked at the per-row shape only
-    /// (`AMOUNT_INCLUDING_TAX IS NOT NULL AND AMOUNT = AMOUNT_INCLUDING_TAX`)
-    /// and, finding the row failed that pattern, dropped it into the
-    /// pretax bucket. The gross-up then multiplied the tax-included
-    /// AMOUNT by (1 + rate) again — a 10 % row went from ¥110 to ¥121,
-    /// a permanent silent 10 % over-count on legacy tax-included rows.
-    ///
-    /// The corrected classifier now consults the header first:
-    /// `TAX_INCLUDED_TYPE = 0` means the whole ledger is tax-included,
-    /// so every AMOUNT in it goes straight into `already_included_sum`
-    /// regardless of the per-detail column. This aligns detail
-    /// aggregation with `calculate_recommended_total_with_settings`,
-    /// which has taken the header type into account since v2.0.
-    #[tokio::test]
-    async fn test_detail_query_included_header_legacy_null_row_no_double_taxation() {
-        let pool = setup_aggregation_test_db().await;
-
-        // TAX_INCLUDED_TYPE = 0 (INCLUDED) header. TOTAL_AMOUNT would
-        // have been stamped as 110 by a v2.0-era `save_transaction`
-        // path; we set 0 here so we can prove the detail-side
-        // computation stands on its own.
-        let txn = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_included*/ 0, 0).await;
-        // Legacy row: AMOUNT is the tax-included price (110), TAX_RATE
-        // is stored but AMOUNT_INCLUDING_TAX was not yet a column.
-        insert_detail(&pool, 1, txn, 1, "FOOD", 110, 10, /*NULL*/ None).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        // Pre-fix: -121 (110 × 1.10). Post-fix: -110.
-        assert_eq!(
-            results[0].total_amount, -110,
-            "tax-included header must not gross up its details a second time"
-        );
-    }
-
-    /// Fable-5 review #3 companion — legacy tax-included row with a
-    /// zero `AMOUNT_INCLUDING_TAX` (the frontend's empty-input sentinel).
-    /// Same root cause as the NULL variant: pre-fix, the row failed the
-    /// `AMOUNT = AMOUNT_INCLUDING_TAX` short-circuit (0 ≠ 100), fell into
-    /// the pretax bucket, and was grossed up. Post-fix, the header
-    /// `TAX_INCLUDED_TYPE = 0` catches it first.
-    #[tokio::test]
-    async fn test_detail_query_included_header_zero_col_no_double_taxation() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 100, 8, Some(0)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        assert_eq!(
-            results[0].total_amount, -100,
-            "tax-included header must treat AMOUNT verbatim regardless of AMOUNT_INCLUDING_TAX column shape"
-        );
-    }
-
-    /// Fable-5 review #4 — under a tax-included header, the header-dim
-    /// aggregation (`SUM(th.TOTAL_AMOUNT)`) and the detail-dim
-    /// aggregation (reconstruct from details) must agree on the same
-    /// transaction. Prior to the #3 fix, the two diverged for any
-    /// legacy tax-included row: the header side would return the stored
-    /// 110, the detail side would gross it up to 121, and switching the
-    /// group_by axis appeared to change the money. With #3 fixed, both
-    /// sides now return the same value. Uses `GroupBy::Date` for the
-    /// header side to avoid the CATEGORY1_I18N join (this test's fixture
-    /// DB doesn't seed the i18n tables); Date shares `build_header_query`
-    /// with Category1 / Shop, so the invariant is proved for the whole
-    /// header code path.
-    #[tokio::test]
-    async fn test_detail_query_matches_header_query_for_included_ledger() {
-        let pool = setup_aggregation_test_db().await;
-
-        // TOTAL_AMOUNT = 110 stamped by `save_transaction`, exact match
-        // for the AMOUNT the detail carries under a tax-included header.
-        let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 110).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 110, 10, None).await;
-
-        let header_request = june_2024_request(GroupBy::Date);
-        let (header_sql, header_binds) = build_query(&header_request, "ja");
-        let header_results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&header_sql),
-            header_binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        let detail_request = june_2024_request(GroupBy::Category2);
-        let (detail_sql, detail_binds) = build_query(&detail_request, "ja");
-        let detail_results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&detail_sql),
-            detail_binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(header_results.len(), 1);
-        assert_eq!(detail_results.len(), 1);
-        assert_eq!(
-            header_results[0].total_amount, detail_results[0].total_amount,
-            "header dim and detail dim must agree on the same transaction (Fable-5 #4)"
-        );
-        assert_eq!(header_results[0].total_amount, -110);
-    }
-
-    /// Fable-5 review #4 — `avg_amount` used to come from
-    /// `AVG(sub.signed_amount)`, where `sub` had one row per
-    /// (txn × group × tax_rate × rounding_type) slice. A transaction with
-    /// details at both 8 % and 10 % produced two `sub` rows but only one
-    /// distinct `txn_id`, so the average was computed over 2 slices while
-    /// `count` remained 1 — giving `avg × count ≠ total` and roughly halving
-    /// the displayed average.
-    ///
-    /// After the fix, `avg_amount = total_amount / txn_count` by construction,
-    /// so the equality always holds.
-    #[tokio::test]
-    async fn test_detail_query_avg_matches_total_over_count_with_mixed_rates() {
-        let pool = setup_aggregation_test_db().await;
-
-        // One transaction, two details on FOOD at different tax rates.
-        // Pre-fix would put them in two `sub` rows → AVG halved.
-        let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 8, Some(1080)).await;
-        insert_detail(&pool, 1, txn, 2, "FOOD", 500, 10, Some(550)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        let row = &results[0];
-        // 1000×1.08 + 500×1.10 = 1080 + 550 = 1630, EXPENSE → -1630.
-        assert_eq!(row.total_amount, -1630);
-        assert_eq!(row.count, 1, "one transaction");
-        // The invariant that failed pre-fix: avg × count must equal total.
-        assert_eq!(
-            row.avg_amount * row.count,
-            row.total_amount,
-            "avg × count must equal total; got avg={}, count={}, total={}",
-            row.avg_amount, row.count, row.total_amount,
-        );
-    }
-
-    /// Two-transaction avg sanity check: total = -1080 + -550 = -1630 over
-    /// 2 transactions → avg = -815. Guards against the numerator/denominator
-    /// pair drifting apart in future refactors.
-    #[tokio::test]
-    async fn test_detail_query_avg_multi_transaction_arithmetic() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn1 = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn1, 1, "FOOD", 1000, 8, Some(1080)).await;
-        let txn2 = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn2, 1, "FOOD", 500, 10, Some(550)).await;
-
-        let request = june_2024_request(GroupBy::Category2);
-        let (sql, binds) = build_query(&request, "ja");
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert_eq!(results.len(), 1);
-        let row = &results[0];
-        assert_eq!(row.total_amount, -1630);
-        assert_eq!(row.count, 2);
-        // -1630 / 2 = -815 (integer division truncates towards zero).
-        assert_eq!(row.avg_amount, -815);
-    }
-
-    /// End-to-end injection-safety pin for PR5 (Fable-5 #25). A category
-    /// filter whose value is a canonical SQLite injection payload
-    /// (`FOOD' OR '1'='1`) must be treated as an opaque string literal
-    /// after the `format!()` → `.bind()` migration — the aggregator
-    /// returns zero rows because no CATEGORY2_CODE actually equals that
-    /// literal. If the value were ever re-inlined into the SQL, the
-    /// `OR '1'='1` would degenerate the filter to always-true and we
-    /// would see the FOOD row (`total_amount == -108`) come back.
-    #[tokio::test]
-    async fn test_detail_query_binds_category_filter_no_injection() {
-        let pool = setup_aggregation_test_db().await;
-
-        let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-        insert_detail(&pool, 1, txn, 1, "FOOD", 100, 8, Some(108)).await;
-
-        let from = NaiveDate::from_ymd_opt(2024, 6, 1).unwrap();
-        let to = NaiveDate::from_ymd_opt(2024, 6, 30).unwrap();
-        // Use Category1 (a column that does live on TRANSACTIONS_HEADER)
-        // so the WHERE clause hits a real column; a malicious literal
-        // in Category2/3 would exercise the same bind path but would
-        // require a fatter test schema for the inner subquery to
-        // resolve the column reference.
-        let malicious = "EXPENSE' OR '1'='1";
-        let filter = AggregationFilter::new(DateFilter::Between(from, to)).with_category(
-            CategoryFilter::Category1(malicious.to_string()),
-        );
-        let request = AggregationRequest::new(1, filter, GroupBy::Category2);
-
-        let (sql, binds) = build_query(&request, "ja");
-
-        // The payload must NOT appear inline in the SQL; it must be in
-        // the bind vec instead.
-        assert!(
-            !sql.contains(malicious),
-            "injection payload leaked into SQL text: {}",
-            sql
-        );
-        assert!(
-            binds.iter().any(|b| matches!(b, BindValue::Str(s) if s == malicious)),
-            "injection payload must be bound as a literal: {:?}",
-            binds
-        );
-
-        let results: Vec<AggregationResult> = bind_all(
-            sqlx::query_as::<_, AggregationResult>(&sql),
-            binds,
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-
-        assert!(
-            results.is_empty(),
-            "malicious payload must match zero rows (would have been -108 if inlined): {:?}",
-            results
-        );
-    }
-
-    // Regression pin for PR6 / Fable-5 #17. Category2 and Category3
-    // filters used to reference `th.CATEGORY2_CODE` / `th.CATEGORY3_CODE`
-    // — columns that never existed on TRANSACTIONS_HEADER. The corrected
-    // shape targets `td.CATEGORY2_CODE` / `td.CATEGORY3_CODE`, which
-    // resolve against the detail-level JOIN that build_detail_query
-    // already sets up.
-    #[test]
-    fn test_category_filter_category2_targets_detail_column() {
-        let filter = CategoryFilter::Category2("EXPENSE".to_string(), "FOOD".to_string());
-        let (sql, _binds) = filter.to_sql_parts();
-        assert!(
-            sql.contains("td.CATEGORY1_CODE = ?") && sql.contains("td.CATEGORY2_CODE = ?"),
-            "Category2 must target detail-scope columns: {}",
-            sql
-        );
-        assert!(
-            !sql.contains("th.CATEGORY2_CODE"),
-            "Category2 must not reference the non-existent th.CATEGORY2_CODE: {}",
-            sql
-        );
-    }
-
-    #[test]
-    fn test_category_filter_category3_targets_detail_column() {
-        let filter = CategoryFilter::Category3(
-            "EXPENSE".to_string(),
-            "FOOD".to_string(),
-            "GROCERY".to_string(),
-        );
-        let (sql, _binds) = filter.to_sql_parts();
-        assert!(
-            sql.contains("td.CATEGORY2_CODE = ?") && sql.contains("td.CATEGORY3_CODE = ?"),
-            "Category3 must target detail-scope columns: {}",
-            sql
-        );
-        assert!(
-            !sql.contains("th.CATEGORY2_CODE") && !sql.contains("th.CATEGORY3_CODE"),
-            "Category3 must not reference non-existent th.CATEGORY*_CODE: {}",
-            sql
-        );
-    }
-
-    // Regression pin for PR6 / Fable-5 #18. The account UNION ALL
-    // query used to build its WHERE clause from scratch and drop
-    // request.filter.category on the floor — a Category1 filter would
-    // silently expand into every account's total. Confirm the filter
-    // now reaches all four branches and that its binds show up 4x.
-    #[test]
-    fn test_account_query_applies_category_filter_to_all_union_branches() {
-        let date = NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
-        let filter = AggregationFilter::new(DateFilter::From(date))
-            .with_category(CategoryFilter::Category1("EXPENSE".to_string()));
-        let request = AggregationRequest::new(1, filter, GroupBy::Account);
-
-        let (sql, binds) = build_query(&request, "ja");
-
-        // Category1 predicate is present in the SQL and binds hold the
-        // literal 4 times (one per UNION ALL branch).
-        let occurrences = sql.matches("th.CATEGORY1_CODE = ?").count();
-        assert_eq!(
-            occurrences, 4,
-            "expected the Category1 bind placeholder in all four branches: {}",
-            sql
-        );
-        let expense_binds = binds
-            .iter()
-            .filter(|b| matches!(b, BindValue::Str(s) if s == "EXPENSE"))
-            .count();
-        assert_eq!(
-            expense_binds, 4,
-            "the category filter must be bound once per UNION branch: {:?}",
-            binds
-        );
-    }
-}
+#[path = "unit_tests/aggregation.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "latent_audit/aggregation.rs"]
+mod latent_audit;

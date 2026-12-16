@@ -45,7 +45,14 @@ export const TAX_EXCLUDED = 1;  // 外税 - tax is calculated separately
 // Bounded-field length limits in characters (must match src/consts.rs).
 // Used by HTML maxlength + JS submit-time validation.
 export const MAX_NAME_LEN = 128;        // shop/manufacturer/product/account/category/user names
+export const MAX_ACCOUNT_CODE_LEN = 50; // account code (checked on add; the code cannot be changed afterwards)
 export const MAX_I18N_NAME_LEN = 256;   // category i18n names
 export const MAX_ITEM_NAME_LEN = 200;   // transaction detail item_name, recurring rule detail item_name
 export const MAX_RULE_NAME_LEN = 200;   // recurring rule name
 export const MAX_MEMO_LEN = 1000;       // memo fields (transactions, recurring rules, shops, etc.)
+
+// Years of holidays seeded at startup, relative to the current year; a
+// recurring rule may only span them (latent-audit M15 / M18). Mirrors
+// consts::HOLIDAY_SEED_YEARS_BACK / _AHEAD in src/consts.rs.
+export const HOLIDAY_SEED_YEARS_BACK = 5;
+export const HOLIDAY_SEED_YEARS_AHEAD = 10;

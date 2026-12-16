@@ -76,22 +76,17 @@ KakeiBonByRust/
 ├── res/                          # フロントエンド
 │   ├── index.html                # ログイン画面
 │   ├── user-management.html      # ユーザー管理画面
-│   ├── main.html                 # メイン画面
 │   ├── js/                       # JavaScript
 │   │   ├── consts.js             # 定数
-│   │   ├── validation-helpers.js # バリデーション共通
+│   │   ├── validation-display.js # 入力エラーの表示
 │   │   └── (各画面のJS)
 │   ├── css/                      # スタイルシート
-│   ├── locales/                  # 翻訳ファイル
-│   │   ├── ja/
-│   │   └── en/
-│   └── tests/                    # フロントエンドテスト
-├── sql/                          # SQLスクリプト
-│   ├── create_tables.sql
-│   └── (その他DDL)
+│   └── sql/dbaccess.sql          # DB 初期化 (翻訳リソース I18N_RESOURCES を含む)
+├── tests/
+│   └── frontend/                 # フロントエンドテスト
+├── sql/                          # 初期化・マイグレーション用 SQL スクリプト
 ├── docs/                         # ドキュメント
 │   ├── design/                   # 設計書
-│   ├── api/                      # API仕様
 │   └── developer/                # 開発者向け
 └── tauri.conf.json               # Tauri設定
 ```
@@ -105,7 +100,7 @@ KakeiBonByRust/
     ↓ (1) 入力/クリック
 [HTML/JS]
     ↓ (2) クライアント側バリデーション
-[validation-helpers.js]
+[各画面の JS (res/js/*.js)]
     ↓ (3) Tauri IPC呼び出し
 [window.__TAURI__.invoke()]
     ↓ (4) コマンド実行
@@ -131,7 +126,7 @@ KakeiBonByRust/
     ↓ セッション作成
 [session.rs]
     ↓ 画面遷移
-[main.html]
+[index.html]
 ```
 
 ### 4.3 データ暗号化フロー
@@ -256,10 +251,8 @@ ENCRYPTED_FIELDS (暗号化メモ)
 
 ### 8.2 フロントエンド (JavaScript)
 
-- **共通モジュール**: 
-  - `validation-helpers.js`: 検証ロジック
-  - `*-validation-tests.js`: テストスイート
-- **各画面**: 共通モジュールをインポート
+- **page テスト**: `tests/frontend/pages/*.test.js` が実際の画面の HTML と JS を起動し、入力チェックの表示と Tauri コマンドの呼び出しを確かめる
+- **起動の共通部品**: `tests/frontend/pages/_page-harness.js`
 
 ### 8.3 CI/CD
 
@@ -285,7 +278,7 @@ cargo build --release
 ./db.sh "SELECT * FROM USERS;"
 
 # マイグレーション
-./db.sh < sql/create_tables.sql
+./db.sh < sql/<スクリプト名>.sql
 ```
 
 ### 9.3 テスト実行
@@ -300,7 +293,7 @@ cargo tarpaulin --out Html
 
 ## 10. 関連ドキュメント
 
-- [API仕様](../api/ja/) - 各Tauriコマンドの詳細
+- [API仕様](../developer/ja/api/) - 各Tauriコマンドの詳細
 - [トランザクション設計](./architecture/TRANSACTION_DESIGN_V2_ja.md) - ヘッダ・明細構造の詳細
 - [セッション管理仕様](./architecture/session-management-spec.md)
 - [税計算ロジック](./architecture/tax-calculation-logic.md)

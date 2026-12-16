@@ -1,7 +1,7 @@
 # インストールガイド
 
 **バージョン**: 1.0.1  
-**最終更新**: 2025-12-03 14:40 JST
+**最終更新**: 2026-12-16 JST
 
 ---
 
@@ -33,9 +33,23 @@
 
 ## Linux へのインストール
 
-### 方法1: ビルド済みバイナリを使用（推奨）
+### 方法1: ビルド済みパッケージを使用（推奨）
 
-**注意**: 現在、ビルド済みバイナリは配布していません。方法2（ソースからビルド）をご利用ください。
+[Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)から、次のどれかをダウンロードします。
+
+- **Debian / Ubuntu**: `KakeiBon_x.y.z_amd64.deb`
+  ```bash
+  sudo apt install ./KakeiBon_x.y.z_amd64.deb
+  ```
+- **Fedora / RHEL**: `KakeiBon-x.y.z-1.x86_64.rpm`
+  ```bash
+  sudo dnf install ./KakeiBon-x.y.z-1.x86_64.rpm
+  ```
+- **その他のディストリビューション**: `KakeiBon_x.y.z_amd64.AppImage`
+  ```bash
+  chmod +x KakeiBon_x.y.z_amd64.AppImage
+  ./KakeiBon_x.y.z_amd64.AppImage
+  ```
 
 ### 方法2: ソースからビルド
 
@@ -100,8 +114,8 @@ source $HOME/.cargo/env
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# 安定版をチェックアウト
-git checkout v1.0.1
+# 最新のリリース版をチェックアウト（既定のブランチは dev）
+git checkout main
 
 # ビルド
 cargo tauri build
@@ -124,9 +138,13 @@ sudo dpkg -i target/release/bundle/deb/kakeibon_1.0.1_amd64.deb
 
 ## Windows へのインストール
 
-### 方法1: インストーラを使用（準備中）
+### 方法1: インストーラを使用（推奨）
 
-ビルド済み Windows インストーラは今後のリリースで提供予定です。
+1. [Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)から `KakeiBon_x.y.z_x64-setup.exe`（または `KakeiBon_x.y.z_x64_en-US.msi`）をダウンロードします。ダウンロードは必ずこのページから行ってください。
+2. ダウンロードしたファイルを実行します。
+3. 「WindowsによってPCが保護されました」（SmartScreen）と表示されたら、「詳細情報」をクリックし、続けて「実行」をクリックします。
+
+インストーラにコード署名がないため、Windows がこの警告を出します。ファイルに問題が見つかったという意味ではありません。
 
 ### 方法2: ソースからビルド
 
@@ -143,8 +161,8 @@ sudo dpkg -i target/release/bundle/deb/kakeibon_1.0.1_amd64.deb
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# 安定版をチェックアウト
-git checkout v1.0.1
+# 最新のリリース版をチェックアウト（既定のブランチは dev）
+git checkout main
 
 # ビルド
 cargo tauri build
@@ -153,15 +171,19 @@ cargo tauri build
 # .\target\release\
 ```
 
-**注意**: Windows のビルド手順は Tauri ドキュメントに基づいており、実環境での検証は行っていません。問題が発生した場合は [GitHub Issues](https://github.com/BonoJovi/KakeiBonByRust/issues) で報告してください。
+問題が発生した場合は [GitHub Issues](https://github.com/BonoJovi/KakeiBonByRust/issues) で報告してください。
 
 ---
 
 ## macOS へのインストール
 
-### 方法1: DMG を使用（準備中）
+### 方法1: DMG を使用（推奨）
 
-ビルド済み macOS DMG は今後のリリースで提供予定です。
+1. [Releases ページ](https://github.com/BonoJovi/KakeiBonByRust/releases/latest)から DMG をダウンロードします。Apple シリコン（M1 以降）は `KakeiBon_x.y.z_aarch64.dmg`、Intel の Mac は `KakeiBon_x.y.z_x64.dmg` です。
+2. DMG を開き、**KakeiBon** を「アプリケーション」フォルダにドラッグします。
+3. KakeiBon を開きます。Apple の署名がないため、macOS が「開けません」と表示します。「システム設定」→「プライバシーとセキュリティ」を開き、KakeiBon についての表示の横にある「このまま開く」をクリックして、確認します。
+
+署名がないために出る警告で、アプリに問題が見つかったという意味ではありません。
 
 ### 方法2: ソースからビルド
 
@@ -185,8 +207,8 @@ cargo tauri build
 git clone https://github.com/BonoJovi/KakeiBonByRust.git
 cd KakeiBonByRust
 
-# 安定版をチェックアウト
-git checkout v1.0.1
+# 最新のリリース版をチェックアウト（既定のブランチは dev）
+git checkout main
 
 # ビルド
 cargo tauri build
@@ -243,7 +265,7 @@ KakeiBon は以下の場所にデータを保存します：
 - 口座の追加（銀行口座、現金、クレジットカード）
 - 取引の記録開始
 
-詳細な使い方については、[クイックスタートガイド](QUICK_START_GUIDE.md)（準備中）を参照してください。
+詳細な使い方については、[クイックスタートガイド](QUICK_START_GUIDE.md)を参照してください。
 
 ---
 
@@ -298,4 +320,4 @@ tail -f ~/.local/share/kakeibon/logs/*
 
 ---
 
-**次へ**: [クイックスタートガイド](QUICK_START_GUIDE.md)（準備中）
+**次へ**: [クイックスタートガイド](QUICK_START_GUIDE.md)

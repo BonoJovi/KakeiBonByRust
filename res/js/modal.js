@@ -53,6 +53,11 @@ class Modal {
         // UNIQUE constraint message.
         this._isSaving = false;
 
+        // Incremented on every open(). A save remembers the session it was
+        // started in, so its completion only acts on that session — not on
+        // one the user re-opened meanwhile (latent-audit L22).
+        this._session = 0;
+
         this._setupEventListeners();
     }
     
@@ -169,11 +174,29 @@ class Modal {
     }
     
     /**
+     * Counter bumped by every open(). A caller that awaits after opening can
+     * compare it with the value it captured to tell whether the modal it
+     * opened is still the one on screen (latent-audit L6).
+     * @returns {number}
+     */
+    get session() {
+        return this._session;
+    }
+
+    /**
      * Open the modal
      * @param {string} mode - Mode of the modal (e.g., 'add', 'edit')
      * @param {Object} data - Data to pass to the modal
+     * @returns {Promise<void>} Settles when `onOpen` has finished (it may be
+     *   async), so a caller can fill the form in afterwards without the
+     *   modal's own initialisation overwriting it (latent-audit L6).
      */
     open(mode = 'add', data = {}) {
+        this._session += 1;
+        // A save still in flight belongs to an earlier session; it must not
+        // block saving in this one (guard and save button alike).
+        this._isSaving = false;
+        this.hideLoading();
         this.mode = mode;
         this.data = data || {};
 
@@ -189,7 +212,7 @@ class Modal {
         this.previousActiveElement = document.activeElement;
         
         // Call onOpen callback
-        this.options.onOpen(mode, data);
+        const opened = this.options.onOpen(mode, data);
         
         // Show modal
         this.modal.classList.remove('hidden');
@@ -207,6 +230,8 @@ class Modal {
         if (this.focusableElements.length > 0) {
             this.focusableElements[0].focus();
         }
+
+        return Promise.resolve(opened);
     }
     
     /**
@@ -297,20 +322,31 @@ class Modal {
             Object.assign(data, this.data);
         }
 
+        // If the user closes and re-opens the modal while this save is in
+        // flight, its completion must leave the new session alone: no
+        // close() (which would also form.reset() what they are typing), no
+        // loading / saving state changes (latent-audit L22).
+        const session = this._session;
+        const isCurrentSession = () => session === this._session;
+
         this.showLoading();
         try {
             // Call onSave callback
             await this.options.onSave(data);
 
             // Close modal on success
-            this.close();
+            if (isCurrentSession()) {
+                this.close();
+            }
         } catch (error) {
             console.error('Error saving:', error);
             // Don't close modal on error
             throw error;
         } finally {
-            this.hideLoading();
-            this._isSaving = false;
+            if (isCurrentSession()) {
+                this.hideLoading();
+                this._isSaving = false;
+            }
         }
     }
 

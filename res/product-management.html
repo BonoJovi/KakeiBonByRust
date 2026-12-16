@@ -10,7 +10,7 @@
         <script type="importmap">
         {
             "imports": {
-                "@tauri-apps/api/core": "https://esm.sh/@tauri-apps/api@2/core"
+                "@tauri-apps/api/core": "./vendor/tauri-api-core.js"
             }
         }
         </script>
@@ -23,7 +23,7 @@
                 <h1 data-i18n="product_mgmt.title">Product Management</h1>
 
                 <!-- Shown only when arrived from transaction detail entry via the "Open in product master" jump. -->
-                <button id="back-to-detail-btn" class="btn-secondary back-to-detail-btn" style="display: none;" data-i18n="product_mgmt.back_to_detail">← Back to detail entry</button>
+                <button id="back-to-detail-btn" class="btn-secondary btn-nav back-to-detail-btn" style="display: none;" data-i18n="product_mgmt.back_to_detail">← Back to detail entry</button>
 
                 <!-- Product List Section -->
                 <div class="section">
@@ -79,7 +79,7 @@
                                 <select id="product-manufacturer" name="product-manufacturer">
                                     <option value="">-- Select Manufacturer --</option>
                                 </select>
-                                <button type="button" class="btn-secondary manufacturer-jump-btn" id="open-manufacturer-master-btn" data-i18n="product_mgmt.open_manufacturer_master">Open in manufacturer master ↗</button>
+                                <button type="button" class="btn-secondary btn-nav manufacturer-jump-btn" id="open-manufacturer-master-btn" data-i18n="product_mgmt.open_manufacturer_master">Open in manufacturer master ↗</button>
                             </div>
                         </div>
                     </div>

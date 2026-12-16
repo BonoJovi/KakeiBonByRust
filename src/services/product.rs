@@ -13,7 +13,7 @@ const SPEC: MasterCrudSpec = MasterCrudSpec {
     name_label: "Product name",
     check_duplicate_for_add_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_ADD,
     check_duplicate_for_update_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_UPDATE,
-    delete_logical_sql: sql_queries::PRODUCT_DELETE_LOGICAL,
+    delete_sql: sql_queries::PRODUCT_DELETE,
 };
 
 #[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
@@ -64,20 +64,36 @@ pub async fn get_products(pool: &SqlitePool, user_id: i64, include_disabled: boo
     Ok(products)
 }
 
-/// Search products by partial name match for autocomplete in transaction entry.
-/// Returns up to 20 enabled products matching the query (case-insensitive
-/// substring). Empty/whitespace-only queries return an empty list to avoid
-/// dumping the full master into the dropdown on focus.
+/// Product suggestions without a category. The Tauri command calls
+/// `suggest_products` directly; this shorthand is kept for the module tests.
+#[cfg(test)]
 pub async fn search_products_by_name(
     pool: &SqlitePool,
     user_id: i64,
     query: &str,
 ) -> Result<Vec<Product>, ApiError> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return Ok(Vec::new());
-    }
+    suggest_products(pool, user_id, query, &SuggestCategory::default()).await
+}
 
+/// Category of the detail being entered, used to rank product suggestions.
+#[derive(Debug, Default, Clone)]
+pub struct SuggestCategory {
+    pub category1_code: Option<String>,
+    pub category2_code: Option<String>,
+    pub category3_code: Option<String>,
+}
+
+/// Product suggestions for the detail item-name field.
+///
+/// Products whose name contains `query` (all products for an empty query),
+/// ranked: used in details of `category` first, then other used products,
+/// both by most recent use; never-used products last, by name. At most 20.
+pub async fn suggest_products(
+    pool: &SqlitePool,
+    user_id: i64,
+    query: &str,
+    category: &SuggestCategory,
+) -> Result<Vec<Product>, ApiError> {
     // Fable-5 review #23 — the previous form was
     // `format!("%{}%", trimmed)`, which passed `%` and `_` through as
     // LIKE wildcards. A product named "果汁100%ジュース" typed as
@@ -85,9 +101,15 @@ pub async fn search_products_by_name(
     // and pair with `LIKE ? ESCAPE '\'` in
     // `sql_queries::PRODUCT_SEARCH_BY_NAME` so the metacharacters
     // match literally.
-    let pattern = format!("%{}%", escape_like_pattern(trimmed));
+    let pattern = format!("%{}%", escape_like_pattern(query.trim()));
+    let category3 = category.category3_code.as_deref().filter(|c| !c.is_empty());
 
     let products = sqlx::query_as::<_, Product>(sql_queries::PRODUCT_SEARCH_BY_NAME)
+        .bind(category.category1_code.as_deref())
+        .bind(category.category2_code.as_deref())
+        .bind(category3)
+        .bind(category3)
+        .bind(user_id)
         .bind(user_id)
         .bind(&pattern)
         .fetch_all(pool)
@@ -138,16 +160,34 @@ pub async fn add_product(
     .await?;
 
     let is_disabled = request.is_disabled.unwrap_or(0);
+    master_data::validate_is_disabled(is_disabled)?;
 
-    sqlx::query(sql_queries::PRODUCT_INSERT)
-        .bind(user_id)
-        .bind(&request.product_name)
+    // A disabled / logically deleted product with the same name still holds
+    // the UNIQUE slot, so reuse that row instead of inserting
+    // (latent-audit M6).
+    let revived = sqlx::query(sql_queries::PRODUCT_REVIVE_DISABLED_BY_NAME)
+        .bind(is_disabled)
         .bind(&request.manufacturer_id)
         .bind(&request.memo)
         .bind(display_order)
-        .bind(is_disabled)
+        .bind(user_id)
+        .bind(&request.product_name)
         .execute(pool)
-        .await?;
+        .await?
+        .rows_affected();
+
+    if revived == 0 {
+        sqlx::query(sql_queries::PRODUCT_INSERT)
+            .bind(user_id)
+            .bind(&request.product_name)
+            .bind(&request.manufacturer_id)
+            .bind(&request.memo)
+            .bind(display_order)
+            .bind(is_disabled)
+            .execute(pool)
+            .await
+            .map_err(|e| master_data::map_insert_error(&SPEC, e))?;
+    }
 
     Ok("Product added successfully".to_string())
 }
@@ -189,6 +229,7 @@ pub async fn update_product(
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
+    master_data::validate_is_disabled(request.is_disabled)?;
 
     verify_manufacturer_ownership(pool, user_id, request.manufacturer_id).await?;
 
@@ -220,10 +261,11 @@ pub async fn update_product(
     Ok("Product updated successfully".to_string())
 }
 
-/// Delete a product (logical deletion). Rejected with
-/// `ApiError::in_use("Product")` when any transaction detail — from an
-/// active or disabled transaction — still names this product. See
-/// `sql_queries::PRODUCT_CHECK_IN_USE`.
+/// Delete a product. Rejected with `ApiError::in_use("Product")` when any
+/// transaction detail — from an active or disabled transaction — still
+/// names this product (see `sql_queries::PRODUCT_CHECK_IN_USE`); otherwise
+/// the row is removed. Hiding a product that is still in use is what
+/// `IS_DISABLED` is for (latent-audit M7).
 pub async fn delete_product(
     pool: &SqlitePool,
     user_id: i64,
@@ -232,7 +274,7 @@ pub async fn delete_product(
     // Fable-5 review #14 — same TOCTOU-window closure as
     // `delete_shop` / `delete_manufacturer`. Check + delete now
     // run inside one transaction so the reference-count guard
-    // and the `IS_DISABLED=1` write can never be separated by a
+    // and the delete can never be separated by a
     // concurrent transaction-detail insert.
     let mut tx = pool.begin().await?;
     let (in_use,): (i64,) = sqlx::query_as(sql_queries::PRODUCT_CHECK_IN_USE)
@@ -283,7 +325,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        sqlx::query(sql_queries::TEST_CREATE_TRANSACTIONS_DETAIL_MINIMAL)
+        sqlx::query(sql_queries::TEST_CREATE_TRANSACTIONS_DETAIL_WITH_CATEGORY)
             .execute(&pool)
             .await
             .unwrap();
@@ -408,9 +450,74 @@ mod tests {
         let result = delete_product(&pool, 2, product_id).await;
         assert!(result.is_ok());
 
-        // Verify product is disabled
-        let products = get_products(&pool, 2, false).await.unwrap();
+        // An unused product is removed, not just hidden (latent-audit M7).
+        let products = get_products(&pool, 2, true).await.unwrap();
         assert_eq!(products.len(), 0);
+    }
+
+    /// Latent-audit M7: a disabled product that nothing uses can still be
+    /// deleted, which removes the row.
+    #[tokio::test]
+    async fn test_delete_disabled_product_removes_row() {
+        let pool = setup_test_db().await;
+
+        add_product(&pool, 2, AddProductRequest {
+            product_name: "サバ缶".to_string(),
+            manufacturer_id: None,
+            memo: None,
+            is_disabled: Some(1),
+        })
+        .await
+        .unwrap();
+        let product_id = get_products(&pool, 2, true).await.unwrap()[0].product_id;
+
+        delete_product(&pool, 2, product_id).await.unwrap();
+
+        assert!(get_products(&pool, 2, true).await.unwrap().is_empty());
+    }
+
+    /// Latent-audit M7: a product still named by a transaction detail cannot
+    /// be deleted, but it can be disabled.
+    #[tokio::test]
+    async fn test_disable_product_allowed_while_referenced() {
+        let pool = setup_test_db().await;
+
+        add_product(&pool, 2, AddProductRequest {
+            product_name: "サバ缶".to_string(),
+            manufacturer_id: None,
+            memo: None,
+            is_disabled: None,
+        })
+        .await
+        .unwrap();
+        let product_id = get_products(&pool, 2, false).await.unwrap()[0].product_id;
+        let transaction_id = sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_HEADER_USER_ONLY)
+            .bind(2_i64)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_rowid();
+        sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_DETAIL_PRODUCT_REF)
+            .bind(transaction_id)
+            .bind(product_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        update_product(&pool, 2, product_id, UpdateProductRequest {
+            product_name: "サバ缶".to_string(),
+            manufacturer_id: None,
+            memo: None,
+            display_order: 1,
+            is_disabled: 1,
+        })
+        .await
+        .unwrap();
+
+        assert!(get_products(&pool, 2, false).await.unwrap().is_empty());
+        let all = get_products(&pool, 2, true).await.unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].is_disabled, 1);
     }
 
     #[tokio::test]
@@ -737,7 +844,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_search_products_empty_query_returns_empty() {
+    async fn test_search_products_empty_query_lists_products() {
         let pool = setup_test_db().await;
 
         add_product(&pool, 2, AddProductRequest {
@@ -747,9 +854,13 @@ mod tests {
             is_disabled: None,
         }).await.unwrap();
 
-        // Empty query must not dump the master into the dropdown
-        assert!(search_products_by_name(&pool, 2, "").await.unwrap().is_empty());
-        assert!(search_products_by_name(&pool, 2, "   ").await.unwrap().is_empty());
+        // The item-name field shows suggestions as soon as it gets focus, so
+        // an empty query lists products (up to the suggestion limit).
+        for query in ["", "   "] {
+            let hits = search_products_by_name(&pool, 2, query).await.unwrap();
+            assert_eq!(hits.len(), 1, "query {:?}", query);
+            assert_eq!(hits[0].product_name, "anything");
+        }
     }
 
     #[tokio::test]
@@ -831,6 +942,195 @@ mod tests {
         assert_eq!(hits.len(), 1, "only A_1 must match: {:?}",
                    hits.iter().map(|p| p.product_name.as_str()).collect::<Vec<_>>());
         assert_eq!(hits[0].product_name, "A_1");
+    }
+
+    // Product suggestions for the detail item-name field: products used in
+    // details of the selected category come first, then other used products,
+    // both by most recent use; never-used products follow by name.
+
+    async fn add_named_product(pool: &SqlitePool, name: &str) -> i64 {
+        add_product(pool, 2, AddProductRequest {
+            product_name: name.to_string(),
+            manufacturer_id: None,
+            memo: None,
+            is_disabled: None,
+        }).await.unwrap();
+        get_products(pool, 2, true).await.unwrap()
+            .into_iter()
+            .find(|p| p.product_name == name)
+            .unwrap()
+            .product_id
+    }
+
+    async fn use_product(pool: &SqlitePool, product_id: i64, category: (&str, &str, &str), date: &str) {
+        add_detail(pool, Some(product_id), "item", category, date).await;
+    }
+
+    /// A detail typed by hand (no product link) under `item_name`.
+    async fn use_free_text(pool: &SqlitePool, item_name: &str, category: (&str, &str, &str), date: &str) {
+        add_detail(pool, None, item_name, category, date).await;
+    }
+
+    async fn add_detail(
+        pool: &SqlitePool,
+        product_id: Option<i64>,
+        item_name: &str,
+        category: (&str, &str, &str),
+        date: &str,
+    ) {
+        let (c1, c2, c3) = category;
+        let transaction_id = sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_HEADER_DATED)
+            .bind(2_i64)
+            .bind(c1)
+            .bind(date)
+            .execute(pool)
+            .await
+            .unwrap()
+            .last_insert_rowid();
+        sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_DETAIL_WITH_PRODUCT)
+            .bind(transaction_id)
+            .bind(c2)
+            .bind(c3)
+            .bind(item_name)
+            .bind(product_id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    fn category(c1: &str, c2: &str, c3: Option<&str>) -> SuggestCategory {
+        SuggestCategory {
+            category1_code: Some(c1.to_string()),
+            category2_code: Some(c2.to_string()),
+            category3_code: c3.map(|c| c.to_string()),
+        }
+    }
+
+    fn names(products: &[Product]) -> Vec<&str> {
+        products.iter().map(|p| p.product_name.as_str()).collect()
+    }
+
+    const FOOD_SNACK: (&str, &str, &str) = ("EXPENSE", "C2_FOOD", "C3_SNACK");
+    const FOOD_DRINK: (&str, &str, &str) = ("EXPENSE", "C2_FOOD", "C3_DRINK");
+    const DAILY_SOAP: (&str, &str, &str) = ("EXPENSE", "C2_DAILY", "C3_SOAP");
+
+    /// A: snack 01-10, B: soap 03-01, D: snack 02-01, C: never used.
+    async fn seed_four_products(pool: &SqlitePool) {
+        let a = add_named_product(pool, "Apple chips").await;
+        let b = add_named_product(pool, "Bar soap").await;
+        add_named_product(pool, "Cookies").await;
+        let d = add_named_product(pool, "Dried mango").await;
+        use_product(pool, a, FOOD_SNACK, "2026-01-10").await;
+        use_product(pool, b, DAILY_SOAP, "2026-03-01").await;
+        use_product(pool, d, FOOD_SNACK, "2026-02-01").await;
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_ranks_selected_category_then_used_then_unused() {
+        let pool = setup_test_db().await;
+        seed_four_products(&pool).await;
+
+        let hits = suggest_products(&pool, 2, "", &category("EXPENSE", "C2_FOOD", Some("C3_SNACK")))
+            .await
+            .unwrap();
+        assert_eq!(names(&hits), ["Dried mango", "Apple chips", "Bar soap", "Cookies"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_without_category_ranks_by_recent_use() {
+        let pool = setup_test_db().await;
+        seed_four_products(&pool).await;
+
+        let hits = suggest_products(&pool, 2, "", &SuggestCategory::default()).await.unwrap();
+        assert_eq!(names(&hits), ["Bar soap", "Dried mango", "Apple chips", "Cookies"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_category3_must_match_when_given() {
+        let pool = setup_test_db().await;
+        let snack = add_named_product(&pool, "Snack").await;
+        let drink = add_named_product(&pool, "Drink").await;
+        use_product(&pool, snack, FOOD_SNACK, "2026-01-01").await;
+        use_product(&pool, drink, FOOD_DRINK, "2026-05-01").await;
+
+        // Medium and minor category selected: only the snack is in tier 1.
+        let hits = suggest_products(&pool, 2, "", &category("EXPENSE", "C2_FOOD", Some("C3_SNACK")))
+            .await
+            .unwrap();
+        assert_eq!(names(&hits), ["Snack", "Drink"]);
+
+        // Only the medium category selected: both match, most recent first.
+        let hits = suggest_products(&pool, 2, "", &category("EXPENSE", "C2_FOOD", None))
+            .await
+            .unwrap();
+        assert_eq!(names(&hits), ["Drink", "Snack"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_uses_the_latest_use_of_each_product() {
+        let pool = setup_test_db().await;
+        let tea = add_named_product(&pool, "Tea").await;
+        let milk = add_named_product(&pool, "Milk").await;
+        use_product(&pool, tea, FOOD_DRINK, "2026-01-01").await;
+        use_product(&pool, milk, FOOD_DRINK, "2026-02-01").await;
+        use_product(&pool, tea, FOOD_DRINK, "2026-03-01").await;
+
+        let hits = suggest_products(&pool, 2, "", &SuggestCategory::default()).await.unwrap();
+        assert_eq!(names(&hits), ["Tea", "Milk"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_query_filters_and_keeps_the_ranking() {
+        let pool = setup_test_db().await;
+        seed_four_products(&pool).await;
+
+        // "o" matches Bar soap, Cookies and Dried mango, not Apple chips.
+        let hits = suggest_products(&pool, 2, "o", &category("EXPENSE", "C2_FOOD", Some("C3_SNACK")))
+            .await
+            .unwrap();
+        assert_eq!(names(&hits), ["Dried mango", "Bar soap", "Cookies"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_counts_typed_details_with_the_same_name() {
+        let pool = setup_test_db().await;
+        add_named_product(&pool, "Apple chips").await;
+        add_named_product(&pool, "Bar soap").await;
+        add_named_product(&pool, "Cookies").await;
+        // Details typed by hand before the product master was used: only an
+        // exact name match counts as a use of that product.
+        use_free_text(&pool, "Cookies", FOOD_SNACK, "2026-02-01").await;
+        use_free_text(&pool, "Bar soap", DAILY_SOAP, "2026-03-01").await;
+        use_free_text(&pool, "Apple chips and nuts", FOOD_SNACK, "2026-04-01").await;
+
+        let hits = suggest_products(&pool, 2, "", &category("EXPENSE", "C2_FOOD", Some("C3_SNACK")))
+            .await
+            .unwrap();
+        assert_eq!(names(&hits), ["Cookies", "Bar soap", "Apple chips"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_typed_detail_linked_elsewhere_is_not_counted_twice() {
+        let pool = setup_test_db().await;
+        let milk = add_named_product(&pool, "Milk").await;
+        add_named_product(&pool, "Oat milk").await;
+        // A detail linked to Milk but typed as "Oat milk" is a use of Milk only.
+        add_detail(&pool, Some(milk), "Oat milk", FOOD_DRINK, "2026-05-01").await;
+
+        let hits = suggest_products(&pool, 2, "", &SuggestCategory::default()).await.unwrap();
+        assert_eq!(names(&hits), ["Milk", "Oat milk"]);
+    }
+
+    #[tokio::test]
+    async fn test_suggest_products_returns_at_most_20() {
+        let pool = setup_test_db().await;
+        for i in 0..25 {
+            add_named_product(&pool, &format!("Item {:02}", i)).await;
+        }
+
+        let hits = suggest_products(&pool, 2, "", &SuggestCategory::default()).await.unwrap();
+        assert_eq!(hits.len(), 20);
+        assert_eq!(hits[0].product_name, "Item 00");
     }
 
     /// Helper: seed a second general user (USER_ID = 3) alongside the
@@ -1069,3 +1369,7 @@ mod tests {
         assert_eq!(hits[0].manufacturer_name, None);
     }
 }
+
+#[cfg(test)]
+#[path = "latent_audit/product.rs"]
+mod latent_audit;

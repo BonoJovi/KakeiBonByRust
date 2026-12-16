@@ -3,7 +3,7 @@
 **Last Updated**: 2025-12-11 03:48 JST  
 **Purpose**: This document helps AI assistants quickly understand the project structure without reading every file  
 **Keywords**: project structure, プロジェクト構造, directory structure, ディレクトリ構造, module organization, モジュール構成, file organization, ファイル構成, Rust modules, Rustモジュール, src directory, srcディレクトリ, res directory, resディレクトリ, frontend, フロントエンド, backend, バックエンド, Tauri, services, サービス, components, コンポーネント, locales, ロケール, i18n, tests, テスト, architecture, アーキテクチャ, codebase, コードベース  
-**Related**: @architecture/TAURI_DEVELOPMENT.md, @core/QUICK_REFERENCE.md, @development/CONVENTIONS.md, @development/TESTING_STRATEGY.md
+**Related**: @architecture/TAURI_DEVELOPMENT.md, @core/QUICK_REFERENCE.md, @development/CONVENTIONS_OVERVIEW.md, @development/TESTING_STRATEGY.md
 
 ---
 
@@ -94,27 +94,15 @@ KakeiBonByRust/
 │   │   ├── html-files.js     # HTML file paths
 │   │   └── consts.js         # JS constants
 │   ├── css/                  # Stylesheets
-│   └── locales/              # Translation files (ja, en)
+│   └── sql/dbaccess.sql      # DB init, incl. i18n resources (ja, en)
 │
-├── res/tests/                # Test suites (29 test files, 488 tests)
-│   ├── validation-helpers.js          # Common validation logic
-│   ├── password-validation-tests.js   # Password test suite
-│   ├── username-validation-tests.js   # Username test suite
-│   ├── admin-setup.test.js            # Admin setup tests
-│   ├── user-addition.test.js          # User addition tests
-│   ├── login.test.js                  # Login tests
-│   ├── category-management.test.js    # Category CRUD tests
-│   ├── account-management.test.js     # Account CRUD tests
-│   ├── transaction-edit.test.js       # Transaction editing tests
-│   ├── manufacturer-management.test.js # Manufacturer tests
-│   ├── product-management.test.js     # Product tests
-│   ├── shop-management.test.js        # Shop tests
-│   └── [additional test files]        # See test output for full list
+├── tests/frontend/           # Test suites (29 test files, 488 tests)
+│   ├── pages/                         # Tests that boot the real screens
+│   │   └── _page-harness.js           # Boots a real page with mocked Tauri/i18n/session
+│   └── [additional test files]        # See docs/testing/en/FRONTEND_TEST_INDEX.md
 │
-├── .ai-context/              # AI assistant context (THIS DIRECTORY)
-│   ├── PROJECT_STRUCTURE.md  # This file
-│   ├── KEY_FILES.md          # Important files quick reference
-│   └── CONVENTIONS.md        # Coding conventions
+├── .ai-context/              # AI assistant context
+│   └── architecture/PROJECT_STRUCTURE.md # This file
 │
 ├── Cargo.toml                # Rust dependencies
 ├── tauri.conf.json           # Tauri configuration
@@ -176,16 +164,8 @@ KakeiBonByRust/
 
 | Module | File | Purpose |
 |--------|------|---------|
-| Validation Helpers | `res/tests/validation-helpers.js` | Common validation functions |
-| Password Tests | `res/tests/password-validation-tests.js` | Reusable password test suite (26 tests) |
-| Username Tests | `res/tests/username-validation-tests.js` | Reusable username test suite (13 tests) |
-| Admin Setup Tests | `res/tests/admin-setup.test.js` | Admin registration screen tests |
-| User Tests | `res/tests/user-*.test.js` | User addition, deletion, update tests |
-| Login Tests | `res/tests/login.test.js` | Login functionality tests |
-| Category Tests | `res/tests/category-management.test.js` | Category CRUD tests |
-| Account Tests | `res/tests/account-management.test.js` | Account CRUD tests |
-| Transaction Tests | `res/tests/transaction-*.test.js` | Transaction editing tests |
-| Master Data Tests | `res/tests/*-management.test.js` | Manufacturer, Product, Shop tests |
+| Page Harness | `tests/frontend/pages/_page-harness.js` | Loads a page's HTML and boots its real module with mocked Tauri, i18n and session |
+| Page Tests | `tests/frontend/pages/*.test.js` | Tests that boot the real screens (login, masters, transactions, aggregation, ...) |
 
 ---
 
@@ -381,7 +361,7 @@ CREATE TABLE MEMO (
 - English (`en`)
 
 ### Files
-- Backend: `res/locales/{lang}.json`
+- Resources: `I18N_RESOURCES` rows in `res/sql/dbaccess.sql` (see `@workflows/I18N_MANAGEMENT.md`)
 - Frontend: Loaded via `i18n.js`
 - Keys: Dot notation (e.g., `user_mgmt.add_user`)
 
@@ -389,29 +369,29 @@ CREATE TABLE MEMO (
 
 ## Test Architecture
 
-### Common Module Pattern
-Tests use a DRY (Don't Repeat Yourself) pattern:
+### Frontend (JavaScript): test the real page
+Frontend tests boot the real page module, not a copy of its rules:
 
-**Frontend (JavaScript):**
-1. **Common validation functions** in `validation-helpers.js`
-2. **Common test suites** in `*-validation-tests.js`
-3. **Screen-specific tests** import and reuse common modules
+1. `tests/frontend/pages/_page-harness.js` loads the screen's HTML from `res/` and mocks Tauri `invoke`, i18n (keys are echoed), toast and session
+2. The test imports the real `res/js/*.js` module, fills in the form and submits it
+3. It checks the messages shown and the commands sent to `invoke`
 
-**Backend (Rust):**
+Checks shared by several screens live in a helper next to the tests that use it (for example `pages/_user-self-edit-checks.js`).
+
+### Backend (Rust): common module pattern
 1. **Common test helpers** in `src/test_helpers.rs`
 2. **Common validation test suites** in `src/validation_tests.rs`
 3. **Module-specific tests** use common helpers and test suites
 
 **Example (JavaScript)**:
 ```javascript
-// user-addition.test.js
-import { validateUserAddition } from './validation-helpers.js';
-import { runAllPasswordTests } from './password-validation-tests.js';
-import { testUsernameValidation } from './username-validation-tests.js';
-
-// Reuse 26 password tests + 13 username tests
-runAllPasswordTests(wrapperFn, 'User Addition Password Tests');
-testUsernameValidation(validateUserAddition);
+// pages/index-setup-validation.test.js
+const { invoke } = mockPageModules(jest, { keepMenu: true, invoke: (cmd) => ... });
+loadPageBody('index.html');
+await import('../../../res/js/menu.js');
+await bootPage();
+// fill in #admin-setup-form, dispatch submit, then check
+// #setup-message and callsOf(invoke, 'register_admin')
 ```
 
 **Example (Rust)**:
@@ -428,10 +408,8 @@ async fn test_register_general_user() {
 ```
 
 **Benefits**:
-- Validation rule change → modify 1 file → all screens updated
-- New screen → 5 lines of code → full test coverage
-- Consistent behavior across all screens
-- Backend and frontend tests follow same pattern
+- A frontend test fails when the screen's real code changes behavior
+- Backend checks are shared through common Rust test suites
 
 ---
 
@@ -448,11 +426,11 @@ cargo tauri dev
 cargo test
 
 # JavaScript tests (488 tests)
-cd res/tests
+cd tests/frontend
 npm test
 
 # All tests
-./res/tests/run-all-tests.sh
+./scripts/run-all-tests.sh
 ```
 
 **Test Count:**
@@ -486,17 +464,16 @@ cargo tauri build
 1. Create HTML file in `res/`
 2. Create JS file in `res/js/`
 3. Add Tauri commands in `src/` (if needed)
-4. Create test file in `res/tests/` using common modules
+4. Create a page test in `tests/frontend/pages/` using `_page-harness.js`
 5. Update test documentation
 
 ### Modifying validation rules
-1. Update `res/tests/validation-helpers.js`
-2. Update `res/tests/*-validation-tests.js` (if needed)
-3. Update backend in `src/validation.rs`
-4. Run `npm test` to verify all screens
+1. Update the screen's handler in `res/js/` (for passwords: `res/js/menu.js` and `res/js/user-management.js`)
+2. Update backend in `src/validation.rs`
+3. Update the page tests in `tests/frontend/pages/` and run `npm test`
 
 ### Adding a new language
-1. Create `res/locales/{lang}.json`
+1. Add the language's `I18N_RESOURCES` rows to `res/sql/dbaccess.sql`
 2. Add to `src/services/i18n.rs`
 3. Test with `invoke('set_language', { lang })`
 
@@ -513,7 +490,5 @@ cargo tauri build
 
 ## Related Documentation
 
-- **User Documentation**: See `res/tests/README_NEW.md`
-- **Test Design**: See `res/tests/TEST_DESIGN.md`
-- **Test Cases**: See `res/tests/TEST_CASES.md`
-- **Quick Start**: See `res/tests/QUICK_START.md`
+- **Frontend Tests**: See `tests/frontend/README.md`
+- **Test Index**: See `docs/testing/en/FRONTEND_TEST_INDEX.md` and `docs/testing/en/BACKEND_TEST_INDEX.md`

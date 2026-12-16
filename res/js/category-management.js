@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
+import { setupCustomValidationMessages } from './custom-validity.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
@@ -404,8 +406,9 @@ function renderCategory1(categoryTree, index, total) {
         childrenDiv.className = `category-children ${isExpanded ? '' : 'collapsed'}`;
         childrenDiv.id = `cat1-${category.category1_code}-children`;
         
-        categoryTree.children.forEach((cat2Tree, idx) => {
-            const childElement = renderCategory2(cat2Tree, category.category1_code, idx, categoryTree.children.length);
+        const visible = visibleSiblings(categoryTree.children, (c) => c.category2);
+        categoryTree.children.forEach((cat2Tree) => {
+            const childElement = renderCategory2(cat2Tree, category.category1_code, visible.indexOf(cat2Tree), visible.length);
             childrenDiv.appendChild(childElement);
         });
         
@@ -413,6 +416,12 @@ function renderCategory1(categoryTree, index, total) {
     }
     
     return div;
+}
+
+// ↑/↓ only move among visible siblings (the backend skips hidden ones), so
+// the first / last visible row gets its button disabled (scan2-M5).
+function visibleSiblings(children, categoryOf) {
+    return children.filter((c) => categoryOf(c).is_disabled !== 1);
 }
 
 function renderCategory2(cat2Tree, parent1Code, index, total) {
@@ -489,8 +498,9 @@ function renderCategory2(cat2Tree, parent1Code, index, total) {
         childrenDiv.className = `category-children ${isExpanded ? '' : 'collapsed'}`;
         childrenDiv.id = `cat2-${category.category2_code}-children`;
 
-        cat2Tree.children.forEach((cat3, idx) => {
-            const childElement = renderCategory3(cat3, parent1Code, category.category2_code, idx, cat2Tree.children.length);
+        const visible = visibleSiblings(cat2Tree.children, (c) => c);
+        cat2Tree.children.forEach((cat3) => {
+            const childElement = renderCategory3(cat3, parent1Code, category.category2_code, visible.indexOf(cat3), visible.length);
             childrenDiv.appendChild(childElement);
         });
 
@@ -943,7 +953,9 @@ async function moveCategoryUp(categoryCode, category1Code, category2Code, level)
         scrollToCategory(categoryCode, level);
     } catch (error) {
         console.error('Failed to move category up:', error);
-        showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        if (!(await handleCategoryNotFound(error))) {
+            showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        }
         
         // Re-enable button on error
         if (button) {
@@ -980,7 +992,9 @@ async function moveCategoryDown(categoryCode, category1Code, category2Code, leve
         scrollToCategory(categoryCode, level);
     } catch (error) {
         console.error('Failed to move category down:', error);
-        showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        if (!(await handleCategoryNotFound(error))) {
+            showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
+        }
         
         // Re-enable button on error
         if (button) {
@@ -1000,9 +1014,11 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
             'Are you sure you want to hide this category? It will no longer appear in selection lists.';
     }
 
-    if (!confirm(confirmMessage)) {
-        return;
-    }
+    const confirmed = await confirmDialog({
+        message: confirmMessage,
+        confirmLabel: i18n.t('common.hide'),
+    });
+    if (!confirmed) return;
 
     try {
         if (level === LEVEL_CATEGORY2) {
@@ -1040,6 +1056,25 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
     }
 }
 
+/**
+ * Show the dedicated not_found toast and reload the tree when a category
+ * action targeted a row that no longer exists (e.g. changed in another
+ * window). Returns true when it handled the error. Move / show now receive
+ * a structured `not_found` from the backend instead of a raw database error
+ * (latent-audit L19), matching the hide flow.
+ * @param {unknown} error
+ * @returns {Promise<boolean>}
+ */
+async function handleCategoryNotFound(error) {
+    const isNotFound = error !== null
+        && typeof error === 'object'
+        && error.code === API_ERROR_CODES.NOT_FOUND;
+    if (!isNotFound) return false;
+    showToast(i18n.t('category_mgmt.not_found'), { variant: 'error' });
+    await loadCategories();
+    return true;
+}
+
 async function showCategory(category1Code, category2Code, category3Code, level) {
     try {
         if (level === LEVEL_CATEGORY2) {
@@ -1059,6 +1094,7 @@ async function showCategory(category1Code, category2Code, category3Code, level) 
         await loadCategories();
     } catch (error) {
         console.error('Failed to show category:', error);
+        if (await handleCategoryNotFound(error)) return;
         showToast(i18n.t('category_mgmt.failed_to_show') + ': ' + formatApiError(error), { variant: 'error' });
     }
 }
@@ -1092,24 +1128,6 @@ function setupFocusHoverManagement() {
         if (e.key === 'Tab') {
             document.body.classList.remove('mouse-active');
         }
-    });
-}
-
-function setupCustomValidationMessages() {
-    // Set custom validation messages for required fields
-    const requiredInputs = document.querySelectorAll('input[required], select[required], textarea[required]');
-    
-    requiredInputs.forEach(input => {
-        input.addEventListener('invalid', function(e) {
-            if (this.validity.valueMissing) {
-                this.setCustomValidity(i18n.t('validation.required'));
-            }
-        });
-        
-        // Clear custom validity on input
-        input.addEventListener('input', function() {
-            this.setCustomValidity('');
-        });
     });
 }
 

@@ -9,12 +9,14 @@ import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
+import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
 import { formatApiError, API_ERROR_CODES } from './master-crud.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
+import { setupFocusTrap } from './modal-utils.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -247,66 +249,8 @@ function installTaxCalculationListeners() {
     }
     setupTaxCalculationListeners(
         { taxRate, amountExcludingTax, amountIncludingTax, taxAmount },
-        {
-            getRoundingType: () => taxRoundingType,
-            onRoundingDiscrepancy: ({ userInput, calculated }) =>
-                showRoundingWarning(userInput, calculated),
-            onCalculationCleared: clearRoundingWarning,
-        }
+        { getRoundingType: () => taxRoundingType }
     );
-}
-
-/**
- * Show warning message for rounding discrepancy
- */
-function showRoundingWarning(userInput, calculated) {
-    const warningDiv = document.getElementById('rounding-warning');
-    if (!warningDiv) {
-        // Create warning element if it doesn't exist
-        const detailForm = document.getElementById('detail-form');
-        const newWarning = document.createElement('div');
-        newWarning.id = 'rounding-warning';
-        newWarning.className = 'rounding-warning';
-        newWarning.style.cssText = 'background-color: #fff3cd; color: #856404; padding: 10px; margin: 10px 0; border: 1px solid #ffc107; border-radius: 4px;';
-        
-        const amountInputs = detailForm.querySelector('#amount-including-tax').closest('.form-group');
-        amountInputs.parentNode.insertBefore(newWarning, amountInputs.nextSibling);
-    }
-    
-    const warning = document.getElementById('rounding-warning');
-    const diff = Math.abs(userInput - calculated);
-    // Fable-5 #8 — wording now reads "auto-adjusted to N" because the
-    // form actually rewrites the tax-included input rather than
-    // leaving three inconsistent numbers behind for the user to
-    // ignore. Uses the new i18n keys (2451-2454); the older
-    // `rounding_warning_*` keys are dead but stay in the resource
-    // table as a fallback for anything that still resolved them.
-    //
-    // CodeRabbit on #129 — the i18n resource text is DB-sourced, so
-    // in principle a malicious admin could seed an `<img onerror>`
-    // and land it in `innerHTML` here. escapeHtml every dynamic
-    // fragment (the title, the message body after `{userInput}` /
-    // `{calculated}` / `{diff}` substitution) so untrusted characters
-    // render as text.
-    const titleEscaped = escapeHtml(i18n.t('detail_mgmt.rounding_auto_correct_title'));
-    const bodyEscaped = escapeHtml(
-        i18n.t('detail_mgmt.rounding_auto_correct_message')
-            .replace('{userInput}', userInput.toLocaleString())
-            .replace('{calculated}', calculated.toLocaleString())
-            .replace('{diff}', diff)
-    );
-    warning.innerHTML = `<strong>✏️ ${titleEscaped}</strong><br>${bodyEscaped}`;
-    warning.style.display = 'block';
-}
-
-/**
- * Clear rounding warning message
- */
-function clearRoundingWarning() {
-    const warningDiv = document.getElementById('rounding-warning');
-    if (warningDiv) {
-        warningDiv.style.display = 'none';
-    }
 }
 
 function setupEventListeners() {
@@ -366,7 +310,9 @@ function setupEventListeners() {
     // Detail form submit
     const detailForm = document.getElementById('detail-form');
     if (detailForm) {
-        detailForm.addEventListener('submit', handleDetailFormSubmit);
+        // singleFlight: a double click / repeated Enter while the save is
+        // in flight must not add the detail twice (latent-audit M19).
+        detailForm.addEventListener('submit', singleFlight(handleDetailFormSubmit));
     }
     
     // Delete modal handlers
@@ -395,6 +341,12 @@ function setupEventListeners() {
         });
     }
     
+    // Keep Tab inside the detail and delete windows while they are open:
+    // they do not use the Modal class, and the buttons behind them must not
+    // be reachable.
+    setupFocusTrap('detail-modal');
+    setupFocusTrap('delete-modal');
+
     // Global ESC key handler for modals
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -435,7 +387,19 @@ function setupEventListeners() {
 /**
  * Load category dropdowns based on CATEGORY1_CODE from header
  */
-async function loadCategoryDropdowns() {
+// Category options list enabled entries only, plus the hidden category2/3 an
+// existing row already holds (`keep*Code`), labelled as disabled. Without it
+// the select matched no option and saving an old row silently cleared its
+// category (latent-scan2 T3), unlike the shop / account selects.
+function isOfferedCategory(code, isDisabled, keepCode) {
+    return !isDisabled || (keepCode != null && code === keepCode);
+}
+
+function categoryOptionLabel(name, isDisabled) {
+    return isDisabled ? `${name} ${i18n.t('common.disabled_label')}` : name;
+}
+
+async function loadCategoryDropdowns(keepCategory2Code = null) {
     console.log('loadCategoryDropdowns called, category1Code:', category1Code);
     
     if (!category1Code) {
@@ -445,7 +409,7 @@ async function loadCategoryDropdowns() {
     }
     
     try {
-        const categoryTree = await invoke('get_category_tree_with_lang', {
+        const categoryTree = await invoke('get_category_tree_all_with_lang', {
             langCode: i18n.getCurrentLanguage()
         });
         
@@ -470,9 +434,12 @@ async function loadCategoryDropdowns() {
             if (category1Node.children && category1Node.children.length > 0) {
                 category1Node.children.forEach(cat2Item => {
                     const cat2 = cat2Item.category2;
+                    if (!isOfferedCategory(cat2.category2_code, cat2.is_disabled, keepCategory2Code)) {
+                        return;
+                    }
                     const option = document.createElement('option');
                     option.value = cat2.category2_code;
-                    option.textContent = cat2.category2_name_i18n;
+                    option.textContent = categoryOptionLabel(cat2.category2_name_i18n, cat2.is_disabled);
                     category2Select.appendChild(option);
                 });
             }
@@ -493,7 +460,7 @@ async function loadCategoryDropdowns() {
 /**
  * Load CATEGORY3 options based on selected CATEGORY2
  */
-async function loadCategory3Options(category2Code) {
+async function loadCategory3Options(category2Code, keepCategory3Code = null) {
     if (!category2Code) {
         const category3Select = document.getElementById('category3-code');
         if (category3Select) {
@@ -503,7 +470,7 @@ async function loadCategory3Options(category2Code) {
     }
     
     try {
-        const categoryTree = await invoke('get_category_tree_with_lang', {
+        const categoryTree = await invoke('get_category_tree_all_with_lang', {
             langCode: i18n.getCurrentLanguage()
         });
         
@@ -521,9 +488,12 @@ async function loadCategory3Options(category2Code) {
             
             if (category2Node.children && category2Node.children.length > 0) {
                 category2Node.children.forEach(cat3 => {
+                    if (!isOfferedCategory(cat3.category3_code, cat3.is_disabled, keepCategory3Code)) {
+                        return;
+                    }
                     const option = document.createElement('option');
                     option.value = cat3.category3_code;
-                    option.textContent = cat3.category3_name_i18n;
+                    option.textContent = categoryOptionLabel(cat3.category3_name_i18n, cat3.is_disabled);
                     category3Select.appendChild(option);
                 });
             }
@@ -558,16 +528,20 @@ async function loadTransactionHeader() {
 
         // Display account based on category1_code
         // EXPENSE: from_account (出金元), INCOME: to_account (入金先), TRANSFER: from → to
+        // The NONE account is stored as 指定なし, so it gets the localized
+        // label like the transaction form (latent-scan2 M8).
+        const accountName = (code, name) =>
+            code === 'NONE' ? i18n.t('common.unspecified') : (name || code || '-');
         let accountDisplay = '-';
         if (header.category1_code === 'TRANSFER') {
-            const from = header.from_account_name || header.from_account_code || '-';
-            const to = header.to_account_name || header.to_account_code || '-';
+            const from = accountName(header.from_account_code, header.from_account_name);
+            const to = accountName(header.to_account_code, header.to_account_name);
             accountDisplay = `${from} → ${to}`;
         } else if (header.category1_code === 'INCOME') {
-            accountDisplay = header.to_account_name || header.to_account_code || '-';
+            accountDisplay = accountName(header.to_account_code, header.to_account_name);
         } else {
             // EXPENSE or other
-            accountDisplay = header.from_account_name || header.from_account_code || '-';
+            accountDisplay = accountName(header.from_account_code, header.from_account_name);
         }
         document.getElementById('header-account').textContent = accountDisplay;
 
@@ -581,6 +555,25 @@ async function loadTransactionHeader() {
         console.error('Failed to load transaction header:', error);
         showMessage('error', `${i18n.t('detail_mgmt.error_load_header_failed')}: ${formatApiError(error)}`);
     }
+}
+
+/**
+ * Tax-included price of a detail row for display. AMOUNT is always
+ * tax-excluded; when AMOUNT_INCLUDING_TAX is missing (null, or the 0
+ * empty-input sentinel on a non-zero row, as in legacy data) it is shown as
+ * AMOUNT + TAX_AMOUNT. `(0).toLocaleString()` is the truthy string "0", so
+ * the old `incl?.toLocaleString() || amount` fallback never kicked in and
+ * such rows showed ¥0 (latent-audit L7).
+ *
+ * @param {{amount: number, amount_including_tax: number|null, tax_amount: number|null}} detail
+ * @returns {number}
+ */
+function detailIncludedAmount(detail) {
+    const included = detail.amount_including_tax;
+    if (included === null || included === undefined || (included === 0 && detail.amount > 0)) {
+        return detail.amount + (detail.tax_amount || 0);
+    }
+    return included;
 }
 
 async function loadDetails() {
@@ -621,7 +614,7 @@ async function loadDetails() {
             <tr data-detail-id="${detail.detail_id}">
                 <td>${escapeHtml(detail.item_name)}</td>
                 <td>${escapeHtml(detail.category2_name)} / ${escapeHtml(detail.category3_name)}</td>
-                <td style="text-align: right;">¥${detail.amount_including_tax?.toLocaleString() || detail.amount.toLocaleString()}</td>
+                <td style="text-align: right;">¥${detailIncludedAmount(detail).toLocaleString()}</td>
                 <td style="text-align: right;">¥${detail.tax_amount.toLocaleString()}</td>
                 <td class="actions">
                     <button class="btn btn-small btn-secondary edit-detail-btn" data-detail-id="${detail.detail_id}" data-i18n="common.edit">Edit</button>
@@ -682,6 +675,9 @@ function installProductAutocomplete() {
     if (!input || !dropdown) return;
 
     input.addEventListener('input', handleAutocompleteInput);
+    // Suggestions appear as soon as the field gets focus, so the user sees
+    // that registered products can be picked before typing anything.
+    input.addEventListener('focus', handleAutocompleteFocus);
     input.addEventListener('keydown', handleAutocompleteKeydown);
     input.addEventListener('blur', handleAutocompleteBlur);
     // mousedown (not click) so the input's blur doesn't fire first and hide
@@ -694,21 +690,37 @@ function handleAutocompleteInput(event) {
     // master link; demote back to free-text until they pick again.
     autocompleteState.selectedProductId = setHiddenProductId(null);
 
+    // An empty field lists suggestions too (the backend ranks them by use).
+    // Drop any answer still on its way (e.g. the search sent on focus): it
+    // was for the text before this keystroke.
     const query = event.target.value.trim();
-    if (!query) {
-        hideAutocomplete();
-        return;
-    }
-
+    autocompleteState.requestToken++;
     clearTimeout(autocompleteState.debounceTimer);
     autocompleteState.debounceTimer = setTimeout(() => fetchAndRenderCandidates(query), AUTOCOMPLETE_DEBOUNCE_MS);
+}
+
+function handleAutocompleteFocus(event) {
+    clearTimeout(autocompleteState.debounceTimer);
+    fetchAndRenderCandidates(event.target.value.trim());
+}
+
+// The detail's categories let the backend rank products used in the same
+// category first: category1 from the header, category2/3 from the form.
+function currentSuggestCategories() {
+    return {
+        category1Code: category1Code || null,
+        category2Code: document.getElementById('category2-code')?.value || null,
+        category3Code: document.getElementById('category3-code')?.value || null,
+    };
 }
 
 async function fetchAndRenderCandidates(query) {
     const token = ++autocompleteState.requestToken;
     try {
-        const results = await invoke('search_products_by_name', { query });
+        const results = await invoke('search_products_by_name', { query, ...currentSuggestCategories() });
         if (token !== autocompleteState.requestToken) return; // stale
+        // The user may have left the field while the request was running.
+        if (document.activeElement !== document.getElementById('item-name')) return;
         renderAutocomplete(results || []);
     } catch (err) {
         console.error('search_products_by_name failed:', err);
@@ -802,6 +814,10 @@ function selectCandidate(index) {
         // Notify char counter / validators of the programmatic change
         input.dispatchEvent(new Event('input', { bubbles: false }));
     }
+    // That synthetic input also scheduled a new search; cancel it (and any
+    // request in flight) so the list does not open again after the pick.
+    clearTimeout(autocompleteState.debounceTimer);
+    autocompleteState.requestToken++;
     autocompleteState.selectedProductId = setHiddenProductId(candidate.product_id);
     hideAutocomplete();
 }
@@ -853,8 +869,8 @@ async function openDetailModal(detail = null) {
     // Set CATEGORY1_CODE from header (always needed for both add and edit)
     document.getElementById('category1-code').value = category1Code || '';
 
-    // Load category dropdowns
-    await loadCategoryDropdowns();
+    // Load category dropdowns (an edited row keeps its hidden category2)
+    await loadCategoryDropdowns(detail?.category2_code ?? null);
 
     if (detail) {
         // Edit mode
@@ -871,7 +887,7 @@ async function openDetailModal(detail = null) {
         
         // Set category values after dropdowns are loaded
         document.getElementById('category2-code').value = detail.category2_code;
-        await loadCategory3Options(detail.category2_code);
+        await loadCategory3Options(detail.category2_code, detail.category3_code);
         document.getElementById('category3-code').value = detail.category3_code;
         
         document.getElementById('amount-excluding-tax').value = detail.amount;
@@ -898,15 +914,21 @@ async function openDetailModal(detail = null) {
 
     // Clear validation errors and refresh char counters after programmatic
     // value changes (form.reset() / direct .value assignments do not fire 'input').
+    // Re-attaching (idempotent) refreshes the counter without dispatching a
+    // synthetic 'input': that event also reaches handleAutocompleteInput,
+    // which treats it as the user retyping and drops the PRODUCT_ID link
+    // restored above (latent-audit H3).
     const itemNameInput = document.getElementById('item-name');
     const memoInput = document.getElementById('memo');
     clearValidationError(itemNameInput);
     clearValidationError(memoInput);
-    itemNameInput?.dispatchEvent(new Event('input'));
-    memoInput?.dispatchEvent(new Event('input'));
+    if (itemNameInput) attachCharCounter(itemNameInput, MAX_ITEM_NAME_LEN);
+    if (memoInput) attachCharCounter(memoInput, MAX_MEMO_LEN);
 
-    // Focus on item name input after modal opens (preventScroll to avoid modal shifting)
-    setTimeout(() => document.getElementById('item-name')?.focus({ preventScroll: true }), 0);
+    // Focus the first field, the medium category, after the modal opens
+    // (preventScroll to avoid modal shifting). The categories come before the
+    // item name so its suggestions can be ranked by them.
+    setTimeout(() => document.getElementById('category2-code')?.focus({ preventScroll: true }), 0);
 }
 
 function closeDetailModal() {
@@ -936,8 +958,13 @@ export async function restoreDraftIntoModal(draft) {
         autocompleteState.selectedProductId = setHiddenProductId(draft.selected_product_id);
     }
     if (draft.category2_code) {
+        // A draft of an existing row keeps its hidden category (latent-scan2 T3).
+        const keep = Boolean(draft.detail_id);
+        if (keep) {
+            await loadCategoryDropdowns(draft.category2_code);
+        }
         document.getElementById('category2-code').value = draft.category2_code;
-        await loadCategory3Options(draft.category2_code);
+        await loadCategory3Options(draft.category2_code, keep ? draft.category3_code : null);
         document.getElementById('category3-code').value = draft.category3_code || '';
     }
     document.getElementById('tax-rate').value = draft.tax_rate || '10';
@@ -1220,11 +1247,4 @@ function showMessage(type, text) {
     setTimeout(() => {
         messageDiv.style.display = 'none';
     }, 5000);
-}
-
-// Export functions for testing
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-        applyTaxRounding
-    };
 }

@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { HTML_FILES } from './html-files.js';
 import i18n from './i18n.js';
+import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, MAX_ACCOUNT_CODE_LEN } from './consts.js';
 import { Modal } from './modal.js';
 import { setupIndicators } from './indicators.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
@@ -26,6 +27,10 @@ let templates = [];
 let accounts = [];
 let editingAccountCode = null;
 let accountModal = null;
+let showDisabledItems = false;
+// Bumped per loadAccounts() call so a slower, older response (e.g. from a
+// quick double toggle of "show disabled") cannot overwrite a newer list.
+let loadAccountsToken = 0;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async () => {
@@ -105,6 +110,12 @@ function initAccountModal() {
                 modalTitle.textContent = i18n.t('account_mgmt.modal_title_add');
                 accountCodeInput.removeAttribute('readonly');
                 editingAccountCode = null;
+                document.getElementById('account-is-disabled').checked = false;
+
+                // Live character counter for the code (kept in sync with
+                // backend chars().count()). Add only: attached here, after
+                // form.reset(), so it starts from the empty value.
+                attachCharCounter(accountCodeInput, MAX_ACCOUNT_CODE_LEN);
 
                 // Focus on account code input after modal opens
                 setTimeout(() => accountCodeInput.focus(), 0);
@@ -112,12 +123,19 @@ function initAccountModal() {
                 modalTitle.setAttribute('data-i18n', 'account_mgmt.modal_title_edit');
                 modalTitle.textContent = i18n.t('account_mgmt.modal_title_edit');
 
+                // The code is read-only here. Remove the add-mode counter
+                // before filling it in: the counter cuts the value at the
+                // limit, and a code saved before the limit existed must be
+                // sent to update_account unchanged.
+                accountCodeInput.__charCounterDetach?.();
+
                 // Populate form
                 accountCodeInput.value = data.account_code;
                 accountCodeInput.setAttribute('readonly', 'true');
                 accountNameInput.value = data.account_name;
                 document.getElementById('template-code').value = data.template_code;
                 document.getElementById('initial-balance').value = data.initial_balance;
+                document.getElementById('account-is-disabled').checked = data.is_disabled === 1;
 
                 editingAccountCode = data.account_code;
             }
@@ -139,6 +157,13 @@ function setupEventListeners() {
     // Add account button
     document.getElementById('add-account-btn').addEventListener('click', () => {
         openModal('add');
+    });
+
+    // Toggle disabled items button
+    document.getElementById('toggle-disabled-btn').addEventListener('click', () => {
+        showDisabledItems = !showDisabledItems;
+        updateToggleButton();
+        loadAccounts();
     });
 
     // Account code auto-uppercase
@@ -188,8 +213,20 @@ function populateTemplateDropdown() {
     });
 }
 
+function updateToggleButton() {
+    const btn = document.getElementById('toggle-disabled-btn');
+    if (showDisabledItems) {
+        btn.setAttribute('data-i18n', 'common.hide_disabled');
+        btn.textContent = i18n.t('common.hide_disabled');
+    } else {
+        btn.setAttribute('data-i18n', 'common.show_disabled');
+        btn.textContent = i18n.t('common.show_disabled');
+    }
+}
+
 // Load accounts
 async function loadAccounts() {
+    const token = ++loadAccountsToken;
     const loading = document.getElementById('loading');
     const tbody = document.getElementById('accounts-tbody');
 
@@ -197,7 +234,10 @@ async function loadAccounts() {
     tbody.innerHTML = '';
 
     try {
-        accounts = await invoke('get_accounts', {});
+        const loaded = await invoke('get_accounts', { includeDisabled: showDisabledItems });
+        if (token !== loadAccountsToken) return;
+        accounts = loaded;
+        tbody.innerHTML = '';
         
         // Filter out NONE account (internal use only, not user-editable)
         const displayAccounts = accounts.filter(a => a.account_code !== 'NONE');
@@ -211,10 +251,13 @@ async function loadAccounts() {
             });
         }
     } catch (error) {
+        if (token !== loadAccountsToken) return;
         console.error('Failed to load accounts:', error);
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #dc3545;">Error loading accounts: ${escapeHtml(formatApiError(error))}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #dc3545;">${escapeHtml(i18n.t('account_mgmt.failed_to_load'))}</td></tr>`;
     } finally {
-        loading.style.display = 'none';
+        if (token === loadAccountsToken) {
+            loading.style.display = 'none';
+        }
     }
 }
 
@@ -233,9 +276,19 @@ function createAccountRow(account) {
         ? `<button class="btn-small btn-delete" disabled style="opacity: 0.5; cursor: not-allowed;" data-i18n="common.delete">${i18n.t('common.delete')}</button>`
         : `<button class="btn-small btn-delete" data-code="${escapeHtml(account.account_code)}" data-i18n="common.delete">${i18n.t('common.delete')}</button>`;
 
+    // Disabled accounts: same grey row and label as the other master lists
+    const isDisabled = account.is_disabled === 1;
+    const disabledBadge = isDisabled
+        ? `<span style="color: #ffc107; font-weight: bold; margin-left: 8px;">[${escapeHtml(i18n.t('common.disabled_label'))}]</span>`
+        : '';
+    if (isDisabled) {
+        row.style.backgroundColor = '#6c757d';
+        row.style.color = '#ffffff';
+    }
+
     row.innerHTML = `
         <td>${escapeHtml(account.account_code)}</td>
-        <td>${escapeHtml(account.account_name)}</td>
+        <td>${escapeHtml(account.account_name)}${disabledBadge}</td>
         <td>${escapeHtml(templateName)}</td>
         <td style="text-align: right;">${account.initial_balance.toLocaleString()}</td>
         <td class="actions">
@@ -275,34 +328,44 @@ async function saveAccount() {
     const accountName = accountNameInput.value.trim();
     const templateCode = document.getElementById('template-code').value;
     const initialBalance = parseInt(document.getElementById('initial-balance').value);
+    const isDisabled = document.getElementById('account-is-disabled').checked ? 1 : 0;
 
     clearValidationError(accountNameInput);
 
-    // Validation
+    // Validation. A rejected save throws so Modal keeps the form open; a
+    // resolved onSave closes it and resets the input (latent-scan2 M4), as
+    // the other masters already do. Modal's handlers catch the error.
     if (!accountCode) {
-        showError('account-code-error', 'Account code is required');
-        return;
+        showValidationError(document.getElementById('account-code'), i18n.t('validation.required'));
+        throw new Error('Validation error: account code required');
+    }
+
+    // Validation — code max length on add only (mirrors Rust defense in
+    // src/services/account.rs); the code cannot be changed when editing.
+    if (!editingAccountCode && [...accountCode].length > MAX_ACCOUNT_CODE_LEN) {
+        showMaxLengthError(document.getElementById('account-code'), i18n.t('account_mgmt.account_code'), MAX_ACCOUNT_CODE_LEN);
+        throw new Error('Validation error: account code too long');
     }
 
     if (!accountName) {
-        showValidationError(accountNameInput, 'Account name is required');
-        return;
+        showValidationError(accountNameInput, i18n.t('validation.required'));
+        throw new Error('Validation error: account name required');
     }
 
     // Validation — max length (mirrors Rust defense in src/services/account.rs)
     if ([...accountName].length > MAX_NAME_LEN) {
         showMaxLengthError(accountNameInput, i18n.t('account_mgmt.account_name'), MAX_NAME_LEN);
-        return;
+        throw new Error('Validation error: account name too long');
     }
 
     if (!templateCode) {
-        showError('template-code-error', 'Template is required');
-        return;
+        showValidationError(document.getElementById('template-code'), i18n.t('validation.required'));
+        throw new Error('Validation error: template required');
     }
 
     if (isNaN(initialBalance)) {
-        showError('initial-balance-error', 'Initial balance must be a number');
-        return;
+        showValidationError(document.getElementById('initial-balance'), i18n.t('common.error_amount_not_integer'));
+        throw new Error('Validation error: initial balance is not a number');
     }
 
     // Resolve the edit target from the local cache BEFORE invoke so a
@@ -326,7 +389,8 @@ async function saveAccount() {
                 accountName: accountName,
                 templateCode: templateCode,
                 initialBalance: initialBalance,
-                displayOrder: accountForUpdate.display_order
+                displayOrder: accountForUpdate.display_order,
+                isDisabled
             });
             showToast(i18n.t('account_mgmt.update_success'), { variant: 'success' });
         } else {
@@ -334,7 +398,8 @@ async function saveAccount() {
                 accountCode: accountCode,
                 accountName: accountName,
                 templateCode: templateCode,
-                initialBalance: initialBalance
+                initialBalance: initialBalance,
+                isDisabled: isDisabled === 1 ? isDisabled : null
             });
             showToast(i18n.t('account_mgmt.add_success'), { variant: 'success' });
         }
@@ -374,15 +439,18 @@ async function saveAccount() {
             showToast(mapped.toastMessage, { variant: 'error' });
         }
         if (mapped.nameMessage) showValidationError(accountNameInput, mapped.nameMessage);
+        throw error;
     }
 }
 
 async function deleteAccount(accountCode, accountName) {
     const confirmMessage = i18n.t('account_mgmt.delete_confirm') || 
         'Are you sure you want to delete this account?';
-    const confirmed = confirm(
-        `${confirmMessage}\n\n${accountName} (${accountCode})`
-    );
+    const confirmed = await confirmDialog({
+        message: `${confirmMessage}\n\n${accountName} (${accountCode})`,
+        confirmLabel: i18n.t('common.delete'),
+        danger: true,
+    });
 
     if (!confirmed) return;
 
@@ -405,16 +473,11 @@ async function deleteAccount(accountCode, accountName) {
     }
 }
 
-function showError(elementId, message) {
-    const errorElement = document.getElementById(elementId);
-    if (errorElement) {
-        errorElement.textContent = message;
-    }
-}
-
+// Clear the inline messages of every checked input (the account name is
+// also cleared by its own input listener).
 function clearErrors() {
-    document.querySelectorAll('.error-message').forEach(el => {
-        el.textContent = '';
+    ['account-code', 'account-name', 'template-code', 'initial-balance'].forEach((id) => {
+        clearValidationError(document.getElementById(id));
     });
 }
 

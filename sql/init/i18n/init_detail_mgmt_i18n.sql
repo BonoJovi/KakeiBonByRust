@@ -65,4 +65,6 @@ VALUES
 (2451, 'detail_mgmt.rounding_auto_correct_title', 'en', 'Tax-included amount auto-adjusted', 'detail_mgmt', 'Auto-correct notice title (Fable-5 #8)', datetime('now')),
 (2452, 'detail_mgmt.rounding_auto_correct_title', 'ja', '税込金額を自動調整しました', 'detail_mgmt', '自動調整通知のタイトル (Fable-5 #8)', datetime('now')),
 (2453, 'detail_mgmt.rounding_auto_correct_message', 'en', 'The typed amount {userInput} cannot be represented exactly under the current rounding setting — adjusted to {calculated} (diff: {diff}).', 'detail_mgmt', 'Auto-correct notice body (Fable-5 #8)', datetime('now')),
-(2454, 'detail_mgmt.rounding_auto_correct_message', 'ja', '入力された税込金額 {userInput} は現在の丸め設定では整数表現できないため、{calculated} に自動調整しました（差: {diff}）。', 'detail_mgmt', '自動調整通知の本文 (Fable-5 #8)', datetime('now'));
+(2454, 'detail_mgmt.rounding_auto_correct_message', 'ja', '入力された税込金額 {userInput} は現在の丸め設定では整数表現できないため、{calculated} に自動調整しました（差: {diff}）。', 'detail_mgmt', '自動調整通知の本文 (Fable-5 #8)', datetime('now')),
+(2567, 'detail_mgmt.back_to_list', 'en', '← Back to transaction list', 'detail_mgmt', 'Detail screen button that returns to the transaction list', datetime('now')),
+(2568, 'detail_mgmt.back_to_list', 'ja', '← 入出金一覧に戻る', 'detail_mgmt', '入出金一覧に戻る明細画面のボタン', datetime('now'));

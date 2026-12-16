@@ -7,10 +7,11 @@
         <link rel="stylesheet" href="css/menu.css" />
         <link rel="stylesheet" href="css/indicators.css" />
         <link rel="stylesheet" href="css/transaction-management.css" />
+        <link rel="stylesheet" href="css/confirm-dialog.css" />
         <script type="importmap">
         {
             "imports": {
-                "@tauri-apps/api/core": "https://esm.sh/@tauri-apps/api@2/core"
+                "@tauri-apps/api/core": "./vendor/tauri-api-core.js"
             }
         }
         </script>
@@ -155,7 +156,7 @@
                                     <span data-i18n="transaction_mgmt.to_account">To</span>
                                 </div>
                                 <div class="transaction-amount" data-i18n="transaction_mgmt.total_amount">Amount</div>
-                                <div class="transaction-memo" data-i18n="transaction_mgmt.memo">Memo</div>
+                                <div class="transaction-memo" data-i18n="transaction_mgmt.summary_label">Description</div>
                             </div>
                             <div class="transaction-actions-header" data-i18n="common.actions">Actions</div>
                         </div>
@@ -207,7 +208,7 @@
                                 <select id="shop" style="flex: 1; min-width: 0;">
                                     <option value="" data-i18n="common.unspecified">Unspecified</option>
                                 </select>
-                                <button type="button" class="btn btn-secondary" id="manage-shops-btn" style="white-space: nowrap; flex-shrink: 0;" data-i18n="transaction_modal.manage_shops">Manage Shops</button>
+                                <button type="button" class="btn btn-secondary btn-nav" id="manage-shops-btn" style="white-space: nowrap; flex-shrink: 0;" data-i18n="transaction_modal.manage_shops">Manage Shops</button>
                             </div>
                         </div>
 
@@ -266,8 +267,16 @@
                         </div>
 
                         <div class="form-group">
-                            <button type="button" class="btn btn-secondary" id="manage-details-btn" data-i18n="transaction_mgmt.manage_details">Manage Details</button>
+                            <button type="button" class="btn btn-secondary btn-nav" id="manage-details-btn" data-i18n="transaction_mgmt.manage_details">Manage Details</button>
                             <span id="detail-count-info">0 <span data-i18n="transaction_mgmt.detail_items">items</span></span>
+                        </div>
+
+                        <!-- Cancellation of the whole expense (edit mode only).
+                             The note says the transaction is in a cancelled
+                             pair; the button registers a cancellation. -->
+                        <div class="form-group cancellation-section" id="cancellation-section" style="display: none;">
+                            <p id="cancellation-status" class="cancellation-status" style="display: none;"></p>
+                            <button type="button" class="btn btn-secondary" id="register-cancellation-btn" style="display: none;" data-i18n="transaction_mgmt.cancel_register_btn">Register Cancellation</button>
                         </div>
 
                         <div class="modal-actions">
@@ -276,6 +285,44 @@
                         </div>
                     </form>
                 </div>
+            </div>
+        </div>
+
+        <!-- "Save before Manage details?" confirmation (scan2-T6). Placed
+             after the transaction modal so it shows on top of it. -->
+        <div id="save-before-details-modal" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 data-i18n="transaction_mgmt.manage_details">Manage Details</h2>
+                    <button class="close-btn" id="close-save-before-details">&times;</button>
+                </div>
+                <p data-i18n="transaction_mgmt.save_before_details_confirm">The header changes will be saved before moving to Manage Details. Continue?</p>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="cancel-save-before-details" data-i18n="common.cancel">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="confirm-save-before-details" data-i18n="common.save">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Register the cancellation of the expense being edited. Placed
+             after the transaction modal so it shows on top of it. -->
+        <div id="cancellation-modal" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 data-i18n="transaction_mgmt.cancel_dialog_title">Cancel This Transaction</h2>
+                    <button class="close-btn" id="close-cancellation-modal">&times;</button>
+                </div>
+                <form id="cancellation-form">
+                    <p data-i18n="transaction_mgmt.cancel_dialog_desc">This cancels the whole expense and registers a refund of the same amount into the account it was paid from.</p>
+                    <div class="form-group">
+                        <label for="cancellation-refund-date" data-i18n="transaction_mgmt.cancel_refund_date">Refund Date:</label>
+                        <input type="datetime-local" id="cancellation-refund-date" required />
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-secondary" id="cancel-cancellation-btn" data-i18n="transaction_mgmt.cancel_dialog_close">Close</button>
+                        <button type="submit" class="btn btn-primary" id="confirm-cancellation-btn" data-i18n="transaction_mgmt.cancel_confirm_btn">Register</button>
+                    </div>
+                </form>
             </div>
         </div>
 
