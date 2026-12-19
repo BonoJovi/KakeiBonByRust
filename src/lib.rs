@@ -27,9 +27,11 @@ mod services {
 }
 
 #[cfg(test)]
+#[path = "unit_tests/test_helpers.rs"]
 mod test_helpers;
 
 #[cfg(test)]
+#[path = "unit_tests/validation_tests.rs"]
 mod validation_tests;
 
 #[cfg(test)]

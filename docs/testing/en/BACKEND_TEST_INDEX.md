@@ -49,16 +49,16 @@ Reusable test suite for password validation.
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_empty_passwords` | Reject completely empty and whitespace-only passwords | src/validation_tests.rs | 12 |
-| `test_whitespace_only_passwords` | Reject passwords with only spaces, tabs, newlines | src/validation_tests.rs | 22 |
-| `test_short_passwords` | Reject passwords shorter than 16 characters | src/validation_tests.rs | 46 |
-| `test_password_length_boundaries` | Boundary value test: 15 (reject), 16 (accept), 17 (accept) | src/validation_tests.rs | 63 |
-| `test_valid_password_variations` | Accept valid passwords with special chars, Unicode, spaces | src/validation_tests.rs | 85 |
-| `test_password_confirmation_logic` | Test password confirmation match/mismatch/case sensitivity | src/validation_tests.rs | 115 |
-| `test_full_validation` | Full validation combining password and confirmation | src/validation_tests.rs | 136 |
-| `test_validation_error_priority` | Test error priority when multiple errors exist | src/validation_tests.rs | 164 |
-| `test_passwords_with_spaces` | Handle passwords with leading/trailing/internal spaces | src/validation_tests.rs | 180 |
-| `test_boundary_cases` | Test very long passwords and special strings | src/validation_tests.rs | 195 |
+| `test_empty_passwords` | Reject completely empty and whitespace-only passwords | src/unit_tests/validation_tests.rs | 11 |
+| `test_whitespace_only_passwords` | Reject passwords with only spaces, tabs, newlines | src/unit_tests/validation_tests.rs | 21 |
+| `test_short_passwords` | Reject passwords shorter than 16 characters | src/unit_tests/validation_tests.rs | 45 |
+| `test_password_length_boundaries` | Boundary value test: 15 (reject), 16 (accept), 17 (accept) | src/unit_tests/validation_tests.rs | 62 |
+| `test_valid_password_variations` | Accept valid passwords with special chars, Unicode, spaces | src/unit_tests/validation_tests.rs | 84 |
+| `test_password_confirmation_logic` | Test password confirmation match/mismatch/case sensitivity | src/unit_tests/validation_tests.rs | 114 |
+| `test_full_validation` | Full validation combining password and confirmation | src/unit_tests/validation_tests.rs | 135 |
+| `test_validation_error_priority` | Test error priority when multiple errors exist | src/unit_tests/validation_tests.rs | 163 |
+| `test_passwords_with_spaces` | Handle passwords with leading/trailing/internal spaces | src/unit_tests/validation_tests.rs | 179 |
+| `test_boundary_cases` | Test very long passwords and special strings | src/unit_tests/validation_tests.rs | 194 |
 
 **Total**: 10 tests
 
@@ -100,31 +100,31 @@ Password validation logic tests.
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_all_password_validations` | Run all password validation tests | src/validation.rs | 163 |
-| `test_empty_password` | Reject empty password | src/validation.rs | 173 |
-| `test_whitespace_only_password` | Reject whitespace-only password | src/validation.rs | 182 |
-| `test_password_too_short` | Reject password that's too short (5 chars) | src/validation.rs | 191 |
-| `test_single_character_password` | Reject single character password | src/validation.rs | 200 |
-| `test_password_exactly_15_characters` | Reject exactly 15 character password | src/validation.rs | 209 |
-| `test_password_exactly_16_characters` | Accept exactly 16 character password | src/validation.rs | 220 |
-| `test_password_more_than_16_characters` | Accept 16+ character password | src/validation.rs | 227 |
-| `test_password_with_spaces` | Accept password with spaces | src/validation.rs | 234 |
-| `test_password_with_special_characters` | Accept password with special characters | src/validation.rs | 241 |
-| `test_password_with_unicode` | Accept password with Unicode characters (16 BMP JA chars) | src/validation.rs | 248 |
-| `test_multibyte_password_below_min_length_rejected` | Reject 15-char JA password despite byte count >= 16 (Fable-5 #9 regression guard) | src/validation.rs | 261 |
-| `test_multibyte_password_at_min_length_accepted` | Accept 16-char JA password at Unicode-scalar boundary | src/validation.rs | 274 |
-| `test_very_long_password` | Accept very long password (128 chars) | src/validation.rs | 281 |
-| `test_password_confirmation_matching` | Test password confirmation match | src/validation.rs | 287 |
-| `test_password_confirmation_not_matching` | Test password confirmation mismatch | src/validation.rs | 296 |
-| `test_password_confirmation_case_sensitive` | Test case sensitivity in confirmation | src/validation.rs | 307 |
-| `test_full_validation_with_valid_passwords` | Full validation (valid) | src/validation.rs | 314 |
-| `test_full_validation_with_empty_password` | Full validation (empty password) | src/validation.rs | 320 |
-| `test_full_validation_with_short_password` | Full validation (short password) | src/validation.rs | 327 |
-| `test_full_validation_with_non_matching_passwords` | Full validation (mismatch) | src/validation.rs | 338 |
-| `test_full_validation_error_priority` | Test error priority | src/validation.rs | 347 |
-| `test_password_with_leading_trailing_spaces` | Password with leading/trailing spaces | src/validation.rs | 356 |
-| `test_numeric_password` | Numeric-only password | src/validation.rs | 365 |
-| `test_password_boundary_cases` | Boundary cases (15, 16, 17 chars) | src/validation.rs | 371 |
+| `test_all_password_validations` | Run all password validation tests | src/unit_tests/validation.rs | 12 |
+| `test_empty_password` | Reject empty password | src/unit_tests/validation.rs | 22 |
+| `test_whitespace_only_password` | Reject whitespace-only password | src/unit_tests/validation.rs | 31 |
+| `test_password_too_short` | Reject password that's too short (5 chars) | src/unit_tests/validation.rs | 40 |
+| `test_single_character_password` | Reject single character password | src/unit_tests/validation.rs | 49 |
+| `test_password_exactly_15_characters` | Reject exactly 15 character password | src/unit_tests/validation.rs | 58 |
+| `test_password_exactly_16_characters` | Accept exactly 16 character password | src/unit_tests/validation.rs | 69 |
+| `test_password_more_than_16_characters` | Accept 16+ character password | src/unit_tests/validation.rs | 76 |
+| `test_password_with_spaces` | Accept password with spaces | src/unit_tests/validation.rs | 83 |
+| `test_password_with_special_characters` | Accept password with special characters | src/unit_tests/validation.rs | 90 |
+| `test_password_with_unicode` | Accept password with Unicode characters (16 BMP JA chars) | src/unit_tests/validation.rs | 97 |
+| `test_multibyte_password_below_min_length_rejected` | Reject 15-char JA password despite byte count >= 16 (Fable-5 #9 regression guard) | src/unit_tests/validation.rs | 110 |
+| `test_multibyte_password_at_min_length_accepted` | Accept 16-char JA password at Unicode-scalar boundary | src/unit_tests/validation.rs | 123 |
+| `test_very_long_password` | Accept very long password (128 chars) | src/unit_tests/validation.rs | 130 |
+| `test_password_confirmation_matching` | Test password confirmation match | src/unit_tests/validation.rs | 136 |
+| `test_password_confirmation_not_matching` | Test password confirmation mismatch | src/unit_tests/validation.rs | 145 |
+| `test_password_confirmation_case_sensitive` | Test case sensitivity in confirmation | src/unit_tests/validation.rs | 156 |
+| `test_full_validation_with_valid_passwords` | Full validation (valid) | src/unit_tests/validation.rs | 163 |
+| `test_full_validation_with_empty_password` | Full validation (empty password) | src/unit_tests/validation.rs | 169 |
+| `test_full_validation_with_short_password` | Full validation (short password) | src/unit_tests/validation.rs | 176 |
+| `test_full_validation_with_non_matching_passwords` | Full validation (mismatch) | src/unit_tests/validation.rs | 187 |
+| `test_full_validation_error_priority` | Test error priority | src/unit_tests/validation.rs | 196 |
+| `test_password_with_leading_trailing_spaces` | Password with leading/trailing spaces | src/unit_tests/validation.rs | 205 |
+| `test_numeric_password` | Numeric-only password | src/unit_tests/validation.rs | 214 |
+| `test_password_boundary_cases` | Boundary cases (15, 16, 17 chars) | src/unit_tests/validation.rs | 220 |
 
 **Total**: 25 tests
 
@@ -302,22 +302,22 @@ Authentication service tests (user registration, login).
 
 | Test Function | Description | File | Line |
 |---------------|-------------|------|------|
-| `test_register_admin_user` | Test admin user registration | src/services/auth.rs | 335 |
-| `test_authenticate_user_success` | Test successful authentication | src/services/auth.rs | 353 |
-| `test_authenticate_user_wrong_password` | Test authentication failure with wrong password | src/services/auth.rs | 373 |
-| `test_authenticate_user_nonexistent` | Test authentication failure with non-existent user | src/services/auth.rs | 389 |
-| `test_has_users_empty` | Check user existence on empty DB | src/services/auth.rs | 401 |
-| `test_has_users_with_user` | Check user existence with users | src/services/auth.rs | 411 |
-| `test_password_is_hashed` | Verify password is hashed | src/services/auth.rs | 423 |
-| `test_admin_role_assigned` | Verify admin role assignment | src/services/auth.rs | 444 |
-| `test_multiple_authentication_attempts` | Test multiple authentication attempts | src/services/auth.rs | 461 |
-| `test_special_characters_in_credentials` | Test special characters in credentials | src/services/auth.rs | 476 |
-| `test_unicode_credentials` | Test Unicode in credentials | src/services/auth.rs | 491 |
-| `test_role_constants_values` | Verify role constant values | src/services/auth.rs | 600 |
-| `test_role_constants_uniqueness` | Verify role constant uniqueness | src/services/auth.rs | 608 |
-| `invalid_credentials_maps_to_auth_invalid_credentials_code` | `AuthError::InvalidCredentials` → `ApiError { code: "auth_invalid_credentials" }` (PR14, Fable-5 #21) | src/services/auth.rs | 623 |
-| `database_error_maps_to_database_code` | `AuthError::DatabaseError` → `ApiError { code: "database" }` (PR14, Fable-5 #21) | src/services/auth.rs | 631 |
-| `security_error_maps_to_validation_code_with_message` | `AuthError::SecurityError` → `ApiError { code: "validation" }` with message preserved (PR14, Fable-5 #21) | src/services/auth.rs | 639 |
+| `test_register_admin_user` | Test admin user registration | src/services/unit_tests/auth.rs | 19 |
+| `test_authenticate_user_success` | Test successful authentication | src/services/unit_tests/auth.rs | 37 |
+| `test_authenticate_user_wrong_password` | Test authentication failure with wrong password | src/services/unit_tests/auth.rs | 57 |
+| `test_authenticate_user_nonexistent` | Test authentication failure with non-existent user | src/services/unit_tests/auth.rs | 73 |
+| `test_has_users_empty` | Check user existence on empty DB | src/services/unit_tests/auth.rs | 85 |
+| `test_has_users_with_user` | Check user existence with users | src/services/unit_tests/auth.rs | 95 |
+| `test_password_is_hashed` | Verify password is hashed | src/services/unit_tests/auth.rs | 107 |
+| `test_admin_role_assigned` | Verify admin role assignment | src/services/unit_tests/auth.rs | 128 |
+| `test_multiple_authentication_attempts` | Test multiple authentication attempts | src/services/unit_tests/auth.rs | 145 |
+| `test_special_characters_in_credentials` | Test special characters in credentials | src/services/unit_tests/auth.rs | 160 |
+| `test_unicode_credentials` | Test Unicode in credentials | src/services/unit_tests/auth.rs | 175 |
+| `test_role_constants_values` | Verify role constant values | src/services/unit_tests/auth.rs | 284 |
+| `test_role_constants_uniqueness` | Verify role constant uniqueness | src/services/unit_tests/auth.rs | 292 |
+| `invalid_credentials_maps_to_auth_invalid_credentials_code` | `AuthError::InvalidCredentials` → `ApiError { code: "auth_invalid_credentials" }` (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 307 |
+| `database_error_maps_to_database_code` | `AuthError::DatabaseError` → `ApiError { code: "database" }` (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 315 |
+| `security_error_maps_to_validation_code_with_message` | `AuthError::SecurityError` → `ApiError { code: "validation" }` with message preserved (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 323 |
 | `latent_l25_register_rejects_blank_username` | Setup registration rejects an empty / whitespace-only username (latent-audit L25) | src/services/latent_audit/auth.rs | 41 |
 | `latent_l25_register_rejects_overlong_username` | Setup registration rejects an over-long username (latent-audit L25) | src/services/latent_audit/auth.rs | 62 |
 | `latent_l25_register_duplicate_name_maps_to_duplicate_code` | A duplicate username on registration maps to `duplicate_name`, not a raw UNIQUE error (latent-audit L25) | src/services/latent_audit/auth.rs | 82 |

@@ -168,7 +168,7 @@ export const ROLE_USER = 1;
 - Unit tests in each module
 - Integration tests in `tests/`
 - Use `#[cfg(test)]` for test-only code
-- Common test utilities in `src/test_helpers.rs`
+- Common test utilities in `src/unit_tests/test_helpers.rs`
 
 ### Frontend (JavaScript)
 - Jest for unit tests

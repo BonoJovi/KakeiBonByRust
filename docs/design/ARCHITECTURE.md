@@ -245,7 +245,7 @@ ENCRYPTED_FIELDS (暗号化メモ)
 ### 8.1 バックエンド (Rust)
 
 - **ユニットテスト**: 各モジュール内に `#[cfg(test)]`
-- **統合テスト**: `src/validation_tests.rs`
+- **統合テスト**: `src/unit_tests/validation_tests.rs`
 - **カバレッジ**: tarpaulin使用
 - **実績**: 201+ tests
 

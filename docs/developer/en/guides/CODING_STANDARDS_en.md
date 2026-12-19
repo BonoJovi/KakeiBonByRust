@@ -271,7 +271,7 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 
 ### Reuse Common Modules
 - Frontend: Boot the real page with `tests/frontend/pages/_page-harness.js`; checks shared by several screens go in a helper next to their tests (e.g. `pages/_user-self-edit-checks.js`)
-- Backend: Use `src/test_helpers.rs` and `src/validation_tests.rs`
+- Backend: Use `src/unit_tests/test_helpers.rs` and `src/unit_tests/validation_tests.rs`
 
 ### Test Count
 This document does not list test counts. See the test indexes for the counts.

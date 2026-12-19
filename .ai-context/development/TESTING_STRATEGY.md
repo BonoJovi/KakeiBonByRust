@@ -35,12 +35,12 @@ mod tests {
 ```
 
 #### Test Helpers
-- **Location**: `src/test_helpers.rs`
+- **Location**: `src/unit_tests/test_helpers.rs`
 - **Purpose**: Common setup, mock data, assertions
 - **Usage**: Imported by all test modules
 
 ```rust
-// src/test_helpers.rs
+// src/unit_tests/test_helpers.rs
 pub fn create_test_db() -> SqlitePool { /* ... */ }
 pub fn create_test_admin() -> UserInfo { /* ... */ }
 ```
@@ -81,7 +81,7 @@ async fn test_user_creation_flow() {
 #### 3. Validation Tests
 **Scope**: Input validation rules
 
-- **Location**: `src/validation_tests.rs`
+- **Location**: `src/unit_tests/validation_tests.rs`
 - **Common Suites**: Reusable test functions
 - **Coverage**: All validation rules (username, password, etc.)
 
