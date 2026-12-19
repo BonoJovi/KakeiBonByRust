@@ -49,16 +49,16 @@
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_empty_passwords` | 完全に空のパスワードと空白のみのパスワードを拒否 | src/validation_tests.rs | 12 |
-| `test_whitespace_only_passwords` | スペース、タブ、改行のみのパスワードを拒否 | src/validation_tests.rs | 22 |
-| `test_short_passwords` | 16文字未満のパスワードを拒否 | src/validation_tests.rs | 46 |
-| `test_password_length_boundaries` | 15文字（拒否）、16文字（受け入れ）、17文字（受け入れ）の境界値テスト | src/validation_tests.rs | 63 |
-| `test_valid_password_variations` | 特殊文字、Unicode、スペースを含む有効なパスワードを受け入れ | src/validation_tests.rs | 85 |
-| `test_password_confirmation_logic` | パスワード確認の一致・不一致・大文字小文字区別のテスト | src/validation_tests.rs | 115 |
-| `test_full_validation` | パスワードと確認を組み合わせた完全なバリデーション | src/validation_tests.rs | 136 |
-| `test_validation_error_priority` | 複数のエラーがある場合の優先順位テスト | src/validation_tests.rs | 164 |
-| `test_passwords_with_spaces` | 先頭・末尾・中間にスペースがあるパスワードの処理 | src/validation_tests.rs | 180 |
-| `test_boundary_cases` | 非常に長いパスワード、特殊な文字列のテスト | src/validation_tests.rs | 195 |
+| `test_empty_passwords` | 完全に空のパスワードと空白のみのパスワードを拒否 | src/unit_tests/validation_tests.rs | 11 |
+| `test_whitespace_only_passwords` | スペース、タブ、改行のみのパスワードを拒否 | src/unit_tests/validation_tests.rs | 21 |
+| `test_short_passwords` | 16文字未満のパスワードを拒否 | src/unit_tests/validation_tests.rs | 45 |
+| `test_password_length_boundaries` | 15文字（拒否）、16文字（受け入れ）、17文字（受け入れ）の境界値テスト | src/unit_tests/validation_tests.rs | 62 |
+| `test_valid_password_variations` | 特殊文字、Unicode、スペースを含む有効なパスワードを受け入れ | src/unit_tests/validation_tests.rs | 84 |
+| `test_password_confirmation_logic` | パスワード確認の一致・不一致・大文字小文字区別のテスト | src/unit_tests/validation_tests.rs | 114 |
+| `test_full_validation` | パスワードと確認を組み合わせた完全なバリデーション | src/unit_tests/validation_tests.rs | 135 |
+| `test_validation_error_priority` | 複数のエラーがある場合の優先順位テスト | src/unit_tests/validation_tests.rs | 163 |
+| `test_passwords_with_spaces` | 先頭・末尾・中間にスペースがあるパスワードの処理 | src/unit_tests/validation_tests.rs | 179 |
+| `test_boundary_cases` | 非常に長いパスワード、特殊な文字列のテスト | src/unit_tests/validation_tests.rs | 194 |
 
 **合計**: 10件
 
@@ -100,31 +100,31 @@
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_all_password_validations` | すべてのパスワードバリデーションテストを実行 | src/validation.rs | 163 |
-| `test_empty_password` | 空パスワードの拒否 | src/validation.rs | 173 |
-| `test_whitespace_only_password` | 空白のみのパスワードの拒否 | src/validation.rs | 182 |
-| `test_password_too_short` | 短すぎるパスワード（5文字）の拒否 | src/validation.rs | 191 |
-| `test_single_character_password` | 1文字パスワードの拒否 | src/validation.rs | 200 |
-| `test_password_exactly_15_characters` | ちょうど15文字のパスワードの拒否 | src/validation.rs | 209 |
-| `test_password_exactly_16_characters` | ちょうど16文字のパスワードの受け入れ | src/validation.rs | 220 |
-| `test_password_more_than_16_characters` | 16文字以上のパスワードの受け入れ | src/validation.rs | 227 |
-| `test_password_with_spaces` | スペースを含むパスワードの受け入れ | src/validation.rs | 234 |
-| `test_password_with_special_characters` | 特殊文字を含むパスワードの受け入れ | src/validation.rs | 241 |
-| `test_password_with_unicode` | Unicode文字を含むパスワードの受け入れ (16 BMP 日本語文字) | src/validation.rs | 248 |
-| `test_multibyte_password_below_min_length_rejected` | バイト数16以上でも文字数15の日本語パスワードは拒否 (Fable-5 #9 リグレッション) | src/validation.rs | 261 |
-| `test_multibyte_password_at_min_length_accepted` | 16文字日本語パスワードは Unicode scalar 境界で受け入れ | src/validation.rs | 274 |
-| `test_very_long_password` | 非常に長いパスワード（128文字）の受け入れ | src/validation.rs | 281 |
-| `test_password_confirmation_matching` | パスワード確認の一致テスト | src/validation.rs | 287 |
-| `test_password_confirmation_not_matching` | パスワード確認の不一致テスト | src/validation.rs | 296 |
-| `test_password_confirmation_case_sensitive` | パスワード確認の大文字小文字区別 | src/validation.rs | 307 |
-| `test_full_validation_with_valid_passwords` | 完全バリデーション（有効） | src/validation.rs | 314 |
-| `test_full_validation_with_empty_password` | 完全バリデーション（空パスワード） | src/validation.rs | 320 |
-| `test_full_validation_with_short_password` | 完全バリデーション（短いパスワード） | src/validation.rs | 327 |
-| `test_full_validation_with_non_matching_passwords` | 完全バリデーション（不一致） | src/validation.rs | 338 |
-| `test_full_validation_error_priority` | エラー優先順位テスト | src/validation.rs | 347 |
-| `test_password_with_leading_trailing_spaces` | 前後にスペースがあるパスワード | src/validation.rs | 356 |
-| `test_numeric_password` | 数字のみのパスワード | src/validation.rs | 365 |
-| `test_password_boundary_cases` | 境界値ケース（15, 16, 17文字） | src/validation.rs | 371 |
+| `test_all_password_validations` | すべてのパスワードバリデーションテストを実行 | src/unit_tests/validation.rs | 12 |
+| `test_empty_password` | 空パスワードの拒否 | src/unit_tests/validation.rs | 22 |
+| `test_whitespace_only_password` | 空白のみのパスワードの拒否 | src/unit_tests/validation.rs | 31 |
+| `test_password_too_short` | 短すぎるパスワード（5文字）の拒否 | src/unit_tests/validation.rs | 40 |
+| `test_single_character_password` | 1文字パスワードの拒否 | src/unit_tests/validation.rs | 49 |
+| `test_password_exactly_15_characters` | ちょうど15文字のパスワードの拒否 | src/unit_tests/validation.rs | 58 |
+| `test_password_exactly_16_characters` | ちょうど16文字のパスワードの受け入れ | src/unit_tests/validation.rs | 69 |
+| `test_password_more_than_16_characters` | 16文字以上のパスワードの受け入れ | src/unit_tests/validation.rs | 76 |
+| `test_password_with_spaces` | スペースを含むパスワードの受け入れ | src/unit_tests/validation.rs | 83 |
+| `test_password_with_special_characters` | 特殊文字を含むパスワードの受け入れ | src/unit_tests/validation.rs | 90 |
+| `test_password_with_unicode` | Unicode文字を含むパスワードの受け入れ (16 BMP 日本語文字) | src/unit_tests/validation.rs | 97 |
+| `test_multibyte_password_below_min_length_rejected` | バイト数16以上でも文字数15の日本語パスワードは拒否 (Fable-5 #9 リグレッション) | src/unit_tests/validation.rs | 110 |
+| `test_multibyte_password_at_min_length_accepted` | 16文字日本語パスワードは Unicode scalar 境界で受け入れ | src/unit_tests/validation.rs | 123 |
+| `test_very_long_password` | 非常に長いパスワード（128文字）の受け入れ | src/unit_tests/validation.rs | 130 |
+| `test_password_confirmation_matching` | パスワード確認の一致テスト | src/unit_tests/validation.rs | 136 |
+| `test_password_confirmation_not_matching` | パスワード確認の不一致テスト | src/unit_tests/validation.rs | 145 |
+| `test_password_confirmation_case_sensitive` | パスワード確認の大文字小文字区別 | src/unit_tests/validation.rs | 156 |
+| `test_full_validation_with_valid_passwords` | 完全バリデーション（有効） | src/unit_tests/validation.rs | 163 |
+| `test_full_validation_with_empty_password` | 完全バリデーション（空パスワード） | src/unit_tests/validation.rs | 169 |
+| `test_full_validation_with_short_password` | 完全バリデーション（短いパスワード） | src/unit_tests/validation.rs | 176 |
+| `test_full_validation_with_non_matching_passwords` | 完全バリデーション（不一致） | src/unit_tests/validation.rs | 187 |
+| `test_full_validation_error_priority` | エラー優先順位テスト | src/unit_tests/validation.rs | 196 |
+| `test_password_with_leading_trailing_spaces` | 前後にスペースがあるパスワード | src/unit_tests/validation.rs | 205 |
+| `test_numeric_password` | 数字のみのパスワード | src/unit_tests/validation.rs | 214 |
+| `test_password_boundary_cases` | 境界値ケース（15, 16, 17文字） | src/unit_tests/validation.rs | 220 |
 
 **合計**: 25件
 
@@ -302,22 +302,22 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 | テスト関数 | 説明 | ファイル | 行 |
 |-----------|------|---------|-----|
-| `test_register_admin_user` | 管理者ユーザー登録テスト | src/services/auth.rs | 335 |
-| `test_authenticate_user_success` | 認証成功テスト | src/services/auth.rs | 353 |
-| `test_authenticate_user_wrong_password` | 間違ったパスワードでの認証失敗 | src/services/auth.rs | 373 |
-| `test_authenticate_user_nonexistent` | 存在しないユーザーでの認証失敗 | src/services/auth.rs | 389 |
-| `test_has_users_empty` | 空DBでのユーザー存在確認 | src/services/auth.rs | 401 |
-| `test_has_users_with_user` | ユーザー存在時の確認 | src/services/auth.rs | 411 |
-| `test_password_is_hashed` | パスワードがハッシュ化されていることを確認 | src/services/auth.rs | 423 |
-| `test_admin_role_assigned` | 管理者ロールの割り当て確認 | src/services/auth.rs | 444 |
-| `test_multiple_authentication_attempts` | 複数回の認証試行 | src/services/auth.rs | 461 |
-| `test_special_characters_in_credentials` | 認証情報の特殊文字テスト | src/services/auth.rs | 476 |
-| `test_unicode_credentials` | 認証情報のUnicodeテスト | src/services/auth.rs | 491 |
-| `test_role_constants_values` | ロール定数の値確認 | src/services/auth.rs | 600 |
-| `test_role_constants_uniqueness` | ロール定数の一意性確認 | src/services/auth.rs | 608 |
-| `invalid_credentials_maps_to_auth_invalid_credentials_code` | `AuthError::InvalidCredentials` → `ApiError { code: "auth_invalid_credentials" }` (PR14, Fable-5 #21) | src/services/auth.rs | 623 |
-| `database_error_maps_to_database_code` | `AuthError::DatabaseError` → `ApiError { code: "database" }` (PR14, Fable-5 #21) | src/services/auth.rs | 631 |
-| `security_error_maps_to_validation_code_with_message` | `AuthError::SecurityError` → `ApiError { code: "validation" }` で message 保持 (PR14, Fable-5 #21) | src/services/auth.rs | 639 |
+| `test_register_admin_user` | 管理者ユーザー登録テスト | src/services/unit_tests/auth.rs | 19 |
+| `test_authenticate_user_success` | 認証成功テスト | src/services/unit_tests/auth.rs | 37 |
+| `test_authenticate_user_wrong_password` | 間違ったパスワードでの認証失敗 | src/services/unit_tests/auth.rs | 57 |
+| `test_authenticate_user_nonexistent` | 存在しないユーザーでの認証失敗 | src/services/unit_tests/auth.rs | 73 |
+| `test_has_users_empty` | 空DBでのユーザー存在確認 | src/services/unit_tests/auth.rs | 85 |
+| `test_has_users_with_user` | ユーザー存在時の確認 | src/services/unit_tests/auth.rs | 95 |
+| `test_password_is_hashed` | パスワードがハッシュ化されていることを確認 | src/services/unit_tests/auth.rs | 107 |
+| `test_admin_role_assigned` | 管理者ロールの割り当て確認 | src/services/unit_tests/auth.rs | 128 |
+| `test_multiple_authentication_attempts` | 複数回の認証試行 | src/services/unit_tests/auth.rs | 145 |
+| `test_special_characters_in_credentials` | 認証情報の特殊文字テスト | src/services/unit_tests/auth.rs | 160 |
+| `test_unicode_credentials` | 認証情報のUnicodeテスト | src/services/unit_tests/auth.rs | 175 |
+| `test_role_constants_values` | ロール定数の値確認 | src/services/unit_tests/auth.rs | 284 |
+| `test_role_constants_uniqueness` | ロール定数の一意性確認 | src/services/unit_tests/auth.rs | 292 |
+| `invalid_credentials_maps_to_auth_invalid_credentials_code` | `AuthError::InvalidCredentials` → `ApiError { code: "auth_invalid_credentials" }` (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 307 |
+| `database_error_maps_to_database_code` | `AuthError::DatabaseError` → `ApiError { code: "database" }` (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 315 |
+| `security_error_maps_to_validation_code_with_message` | `AuthError::SecurityError` → `ApiError { code: "validation" }` で message 保持 (PR14, Fable-5 #21) | src/services/unit_tests/auth.rs | 323 |
 | `latent_l25_register_rejects_blank_username` | 初回登録で空・空白のみのユーザー名を拒否 (潜在監査 L25) | src/services/latent_audit/auth.rs | 41 |
 | `latent_l25_register_rejects_overlong_username` | 初回登録で長すぎるユーザー名を拒否 (潜在監査 L25) | src/services/latent_audit/auth.rs | 62 |
 | `latent_l25_register_duplicate_name_maps_to_duplicate_code` | 初回登録のユーザー名重複は生の UNIQUE エラーではなく `duplicate_name` (潜在監査 L25) | src/services/latent_audit/auth.rs | 82 |

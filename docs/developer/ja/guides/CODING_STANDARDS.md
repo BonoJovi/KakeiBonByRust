@@ -271,7 +271,7 @@ sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
 
 ### 共通モジュールの再利用
 - フロントエンド: `tests/frontend/pages/_page-harness.js` で実際の画面を起動する。複数画面で共通の確認は、使うテストの隣の補助ファイルにまとめる (例: `pages/_user-self-edit-checks.js`)
-- バックエンド: `src/test_helpers.rs`と`src/validation_tests.rs`を使用
+- バックエンド: `src/unit_tests/test_helpers.rs`と`src/unit_tests/validation_tests.rs`を使用
 
 ### テストカウント
 件数はこの文書には書かない。件数はテスト一覧で確認する。

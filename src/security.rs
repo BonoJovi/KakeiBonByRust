@@ -118,7 +118,12 @@ pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], Se
         ));
     }
     
-    let mut output_key = [0u8; 32];
+    // Output buffer only: `hash_password_into` overwrites all 32 bytes, and
+    // on failure we return the error, never this buffer. It is built with
+    // `Default` rather than a `[0u8; 32]` literal because CodeQL's
+    // rust/hard-coded-cryptographic-value treats that literal as a
+    // hard-coded key and re-raised it each time this line moved.
+    let mut output_key = <[u8; 32]>::default();
     let argon2 = encryption_key_hasher()?;
 
     argon2

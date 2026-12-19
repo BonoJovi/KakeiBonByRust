@@ -136,8 +136,8 @@ KakeiBonByRust/
 | Encryption | `src/services/encryption.rs` | Encryption service layer |
 | Session | `src/services/session.rs` | Session management |
 | i18n | `src/services/i18n.rs` | Backend i18n support |
-| **Test Helpers** | `src/test_helpers.rs` | **Common test utilities and database setup** |
-| **Validation Tests** | `src/validation_tests.rs` | **Reusable password validation test suites** |
+| **Test Helpers** | `src/unit_tests/test_helpers.rs` | **Common test utilities and database setup** |
+| **Validation Tests** | `src/unit_tests/validation_tests.rs` | **Reusable password validation test suites** |
 
 ### Frontend (JavaScript)
 
@@ -379,8 +379,8 @@ Frontend tests boot the real page module, not a copy of its rules:
 Checks shared by several screens live in a helper next to the tests that use it (for example `pages/_user-self-edit-checks.js`).
 
 ### Backend (Rust): common module pattern
-1. **Common test helpers** in `src/test_helpers.rs`
-2. **Common validation test suites** in `src/validation_tests.rs`
+1. **Common test helpers** in `src/unit_tests/test_helpers.rs`
+2. **Common validation test suites** in `src/unit_tests/validation_tests.rs`
 3. **Module-specific tests** use common helpers and test suites
 
 **Example (JavaScript)**:
