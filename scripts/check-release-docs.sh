@@ -80,7 +80,7 @@ for f in CHANGELOG_en.md CHANGELOG_ja.md; do
     # First entry heading: ## [vX.Y.Z] - YYYY-MM-DD
     heading=$(grep -m1 -E '^## \[v?[0-9]+\.[0-9]+\.[0-9]+\]' "$f")
     entry_version=$(echo "$heading" | sed -nE 's/^## \[v?([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p')
-    entry_date=$(echo "$heading" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -1)
+    entry_date=$(echo "$heading" | sed -nE 's/^## \[v?[0-9]+\.[0-9]+\.[0-9]+\] - ([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]*$/\1/p')
 
     if [ "$entry_version" != "$VERSION" ]; then
         fail "$f newest entry is 'v$entry_version', expected 'v$VERSION'. Add a '## [v$VERSION] - YYYY-MM-DD' section at the top."
@@ -116,7 +116,7 @@ for f in README.md README_en.md README_ja.md; do
         && ok "$f version badge: $badge" \
         || fail "$f version badge is '${badge:-missing}', expected '$VERSION' (img.shields.io/badge/Version-$VERSION)"
 
-    tag_link=$(grep -m1 -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+' "$f" | sed 's/releases\/tag\/v//')
+    tag_link=$(grep -m1 -oE 'releases/tag/v[^)"[:space:]]+' "$f" | sed 's/releases\/tag\/v//')
     [ "$tag_link" = "$VERSION" ] \
         && ok "$f release link: v$tag_link" \
         || fail "$f release link is 'v${tag_link:-missing}', expected 'releases/tag/v$VERSION'"
@@ -140,8 +140,8 @@ else
         || fail "$QR '**Version**:' is 'v${qr_version:-missing}', expected 'v$VERSION'"
 
     qr_date=$(grep -m1 -E '^\*\*Last Updated\*\*:' "$QR" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -1)
-    if [ -z "$qr_date" ]; then
-        fail "$QR has no '**Last Updated**: YYYY-MM-DD' line"
+    if [ -z "$qr_date" ] || [ -z "$(to_days "$qr_date")" ]; then
+        fail "$QR has no valid date on the '**Last Updated**: YYYY-MM-DD' line"
     elif [ -n "$RELEASE_DATE" ] && [[ "$qr_date" < "$RELEASE_DATE" ]]; then
         fail "$QR Last Updated ($qr_date) is older than the release date ($RELEASE_DATE)"
     else
