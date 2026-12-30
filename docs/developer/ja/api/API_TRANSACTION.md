@@ -1,510 +1,294 @@
 # 入出金管理API リファレンス
 
-**最終更新**: 2025-12-05 02:00 JST
+**最終更新**: 2026-12-31 JST
 
 ## 概要
 
-本ドキュメントは、入出金管理画面（transaction-management.html、transaction-detail-management.html）で使用されるAPIの仕様を定義します。
+入出金管理画面と明細画面（transaction-management.html、transaction-detail-management.html）が使うコマンドです。1件の入出金は、ヘッダー1件と明細0件以上でできています。扱えるのは自分のデータだけです。
+
+引数の渡し方とエラーの形は[共通API](./API_COMMON.md)を見てください。
 
 ---
 
-## 目次
-
-1. [トランザクション基本操作API](#トランザクション基本操作api)
-2. [トランザクションヘッダ管理API](#トランザクションヘッダ管理api)
-3. [トランザクション明細管理API](#トランザクション明細管理api)
-4. [データ構造](#データ構造)
-
----
-
-## トランザクション基本操作API
-
-### add_transaction
-
-シンプルな入出金を追加します（簡易版）。
-
-**パラメータ:**
-- `transaction_date` (String): 入出金日時（"YYYY-MM-DD HH:MM:SS"）
-- `category1_code` (String): 大分類コード
-- `category2_code` (String): 中分類コード
-- `category3_code` (String): 小分類コード
-- `amount` (i64): 金額
-- `description` (Option<String>): 説明
-- `memo` (Option<String>): メモ
-
-**戻り値:**
-- `i64`: 作成されたtransaction_id
-
-**使用例:**
-```javascript
-const transactionId = await invoke('add_transaction', {
-    transactionDate: '2025-12-05 10:30:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    amount: 1500,
-    description: '食料品',
-    memo: 'スーパーで購入'
-});
-```
-
-**注意:**
-- セッションユーザーIDを自動取得
-- 簡易入力用（明細なし）
-
----
-
-### get_transaction
-
-トランザクション情報を取得します。
-
-**パラメータ:**
-- `transaction_id` (i64): トランザクションID
-
-**戻り値:**
-- `Transaction`: トランザクション情報
-
-**使用例:**
-```javascript
-const transaction = await invoke('get_transaction', {
-    transactionId: 123
-});
-```
-
----
+## 一覧・削除API
 
 ### get_transactions
 
-条件指定でトランザクション一覧を取得します（ページネーション対応）。
+条件に合う入出金を新しい順に返します。
 
 **パラメータ:**
-- `start_date` (Option<String>): 開始日（"YYYY-MM-DD"）
-- `end_date` (Option<String>): 終了日（"YYYY-MM-DD"）
-- `category1_code` (Option<String>): 大分類フィルタ
-- `category2_code` (Option<String>): 中分類フィルタ
-- `category3_code` (Option<String>): 小分類フィルタ
-- `min_amount` (Option<i64>): 最小金額
-- `max_amount` (Option<i64>): 最大金額
-- `keyword` (Option<String>): キーワード検索
-- `page` (i64): ページ番号（1から開始）
-- `per_page` (i64): 1ページあたりの件数
+- `start_date` (`Option<String>`): 開始日
+- `end_date` (`Option<String>`): 終了日。`YYYY-MM-DD` ならその日の終わりまで含む
+- `category1_code` (`Option<String>`): 大分類コード（`EXPENSE` / `INCOME` / `TRANSFER`）
+- `category2_code` (`Option<String>`): 中分類コード。この費目の明細を持つものに絞る
+- `category3_code` (`Option<String>`): 小分類コード。この費目の明細を持つものに絞る
+- `min_amount` (`Option<i64>`): 合計金額の下限
+- `max_amount` (`Option<i64>`): 合計金額の上限
+- `keyword` (`Option<String>`): ヘッダーと明細のメモに含まれる文字
+- `include_scheduled` (`Option<bool>`): `true` なら予定も含める。省略時は `false`
+- `page` (i64): ページ番号（1から）
+- `per_page` (i64): 1ページの件数（1〜500に丸める）
 
-**戻り値:**
-- `Vec<Transaction>`: トランザクション配列
-
-**使用例:**
-```javascript
-const transactions = await invoke('get_transactions', {
-    startDate: '2025-12-01',
-    endDate: '2025-12-31',
-    category1Code: 'EXPENSE',
-    category2Code: null,
-    category3Code: null,
-    minAmount: null,
-    maxAmount: null,
-    keyword: null,
-    page: 1,
-    perPage: 50
-});
-```
-
-**ページネーション:**
-- `page`: 1から開始
-- `per_page`: 1～100の範囲推奨
-
----
-
-### update_transaction
-
-トランザクションを更新します。
-
-**パラメータ:**
-- `transaction_id` (i64): トランザクションID
-- `transaction_date` (String): 入出金日時
-- `category1_code` (String): 大分類コード
-- `category2_code` (String): 中分類コード
-- `category3_code` (String): 小分類コード
-- `amount` (i64): 金額
-- `description` (Option<String>): 説明
-- `memo` (Option<String>): メモ
-
-**戻り値:** なし
-
-**使用例:**
-```javascript
-await invoke('update_transaction', {
-    transactionId: 123,
-    transactionDate: '2025-12-05 11:00:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    amount: 2000,
-    description: '食料品（更新）',
-    memo: null
-});
-```
-
----
+**戻り値:** `TransactionListResponse`
 
 ### delete_transaction
 
-トランザクションを削除します。
+入出金を明細ごと削除します。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
+- `transaction_id` (i64): 入出金のID
 
 **戻り値:** なし
 
-**使用例:**
-```javascript
-if (confirm('削除してもよろしいですか？')) {
-    await invoke('delete_transaction', { transactionId: 123 });
-}
-```
+**動作:**
+- 物理削除です。
+- キャンセル済みの支出を消すと、対の返金も消えます。返金だけを消すと、キャンセルが取り消されて支出が元に戻ります。
 
-**注意:**
-- 論理削除（is_disabled = 1）
-- 関連する明細も削除される
+**エラー:**
+- `not_found`: 入出金がない
+
+### cancel_transaction
+
+支出を全額キャンセルします。同じ金額の返金（収入）を作り、支出と対にします。
+
+**パラメータ:**
+- `transaction_id` (i64): キャンセルする支出のID
+- `refund_date` (String): 返金の日時（`YYYY-MM-DD HH:MM:SS`）
+
+**戻り値:** `i64`：作った返金のID
+
+**動作:**
+- 対になった2件は、すべての集計から外れます。口座残高には両方とも含まれ、差し引き0になります。
+- 一部だけの返金はできません。
+
+**エラー:**
+- `cancellation_not_allowed`: 確定済みの支出ではない、またはすでに対になっている
+- `cancellation_date_before_expense`: 返金日が支出日より前
 
 ---
 
-## トランザクションヘッダ管理API
+## ヘッダー管理API
 
 ### save_transaction_header
 
-新しいトランザクションヘッダを保存します（明細管理用）。
+入出金のヘッダーを登録します。
 
 **パラメータ:**
-- `shop_id` (Option<i64>): 店舗ID
-- `category1_code` (String): 大分類コード
-- `from_account_code` (String): 出金元口座コード
-- `to_account_code` (String): 入金先口座コード
-- `transaction_date` (String): 入出金日時
-- `total_amount` (i64): 合計金額
-- `tax_rounding_type` (i64): 税額丸め区分（0=切り捨て、1=切り上げ、2=四捨五入）
-- `tax_included_type` (i64): 税込区分（0=税抜、1=税込）
-- `memo` (Option<String>): メモ
+- `shop_id` (`Option<i64>`): 店舗ID
+- `category1_code` (String): 大分類コード（`EXPENSE` / `INCOME` / `TRANSFER`）
+- `from_account_code` (String): 出金元の口座コード。使わない側は `NONE`
+- `to_account_code` (String): 入金先の口座コード。使わない側は `NONE`
+- `transaction_date` (String): 日時（`YYYY-MM-DD HH:MM:SS`）
+- `total_amount` (i64): 合計金額（0〜999,999,999）
+- `tax_rounding_type` (i64): 税の端数処理: 0=切り捨て、1=四捨五入、2=切り上げ
+- `tax_included_type` (i64): 0=税込、1=税抜
+- `memo` (`Option<String>`): メモ（1000文字以内）
+- `is_scheduled` (`Option<i64>`): 1なら予定、0なら確定。省略時は 0
 
-**戻り値:**
-- `i64`: 作成されたtransaction_id
+**戻り値:** `i64`：登録した入出金のID
 
-**使用例:**
-```javascript
-const transactionId = await invoke('save_transaction_header', {
-    shopId: 1,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 10:00:00',
-    totalAmount: 5000,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: 'スーパーで買い物'
-});
-```
-
-**注意:**
-- 明細は別途`add_transaction_detail`で追加
-- メモが暗号化される
-
----
+**エラー:**
+- `account_required`: 費目に必要な口座が `NONE`（支出は出金元、収入は入金先、振替は両方が必要）
+- `transfer_same_account`: 振替の出金元と入金先が同じ
+- `validation`: 日時、金額、区分、店舗のどれかが正しくない
 
 ### get_transaction_header
 
-トランザクションヘッダとメモを取得します。
+編集用にヘッダー1件を返します。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
+- `transaction_id` (i64): 入出金のID
 
-**戻り値:**
-- `JSON`: ヘッダ情報とメモ
+**戻り値:** `Value`：`TransactionHeader` の項目に `memo`（メモの本文）、`cancel_role`、`cancel_partner_date` を加えたオブジェクト
 
-**レスポンス構造:**
-```javascript
-{
-    transaction_id: 123,
-    user_id: 2,
-    shop_id: 1,
-    transaction_date: "2025-12-05 10:00:00",
-    category1_code: "EXPENSE",
-    from_account_code: "CASH",
-    to_account_code: "NONE",
-    total_amount: 5000,
-    tax_rounding_type: 0,
-    tax_included_type: 1,
-    memo_id: 5,
-    is_disabled: 0,
-    entry_dt: "2025-12-05 10:00:00",
-    update_dt: null,
-    memo: "スーパーで買い物"
-}
-```
-
-**使用例:**
-```javascript
-const header = await invoke('get_transaction_header', {
-    transactionId: 123
-});
-console.log(header.memo);
-```
-
----
+**エラー:**
+- `not_found`: 入出金がない
 
 ### get_transaction_header_with_info
 
-トランザクションヘッダに関連情報（店舗名等）を含めて取得します。
+店舗名と口座名を付けてヘッダー1件を返します。明細画面が使います。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
+- `transaction_id` (i64): 入出金のID
 
-**戻り値:**
-- `TransactionHeaderWithInfo`: 拡張ヘッダ情報
+**戻り値:** `TransactionHeaderWithInfo`
 
-**TransactionHeaderWithInfo構造:**
-```javascript
-{
-    transaction_id: 123,
-    user_id: 2,
-    shop_id: 1,
-    shop_name: "イオン新宿店",  // 追加情報
-    transaction_date: "2025-12-05 10:00:00",
-    category1_code: "EXPENSE",
-    from_account_code: "CASH",
-    from_account_name: "現金",  // 追加情報
-    to_account_code: "NONE",
-    to_account_name: "-",  // 追加情報
-    total_amount: 5000,
-    tax_rounding_type: 0,
-    tax_included_type: 1,
-    memo: "スーパーで買い物",
-    is_disabled: 0
-}
-```
-
-**使用例:**
-```javascript
-const header = await invoke('get_transaction_header_with_info', {
-    transactionId: 123
-});
-console.log(`店舗: ${header.shop_name}`);
-```
-
-**用途:**
-- 画面表示用（店舗名・口座名を含む）
-
----
+**エラー:**
+- `not_found`: 入出金がない
 
 ### select_transaction_headers
 
-複数のトランザクションヘッダを一括取得します。
+複数のヘッダーをまとめて返します。今の画面からは使っていません。
 
 **パラメータ:**
-- `transaction_ids` (Vec<i64>): トランザクションIDの配列
+- `transaction_ids` (`Vec<i64>`): IDの配列。見つからないIDは飛ばす
 
-**戻り値:**
-- `Vec<TransactionHeader>`: ヘッダ配列
-
-**使用例:**
-```javascript
-const headers = await invoke('select_transaction_headers', {
-    transactionIds: [1, 2, 3, 5]
-});
-```
-
-**注意:**
-- 存在しないIDはスキップ（エラーにならない）
-- 将来の一括操作用
-
----
+**戻り値:** `Vec<TransactionHeader>`
 
 ### update_transaction_header
 
-トランザクションヘッダを更新します。
+ヘッダーの内容を変えます。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
-- 他は`save_transaction_header`と同じ
+- `transaction_id` (i64): 入出金のID
+- `shop_id` (`Option<i64>`): 店舗ID
+- `category1_code` (String): 大分類コード（`EXPENSE` / `INCOME` / `TRANSFER`）
+- `from_account_code` (String): 出金元の口座コード。使わない側は `NONE`
+- `to_account_code` (String): 入金先の口座コード。使わない側は `NONE`
+- `transaction_date` (String): 日時（`YYYY-MM-DD HH:MM:SS`）
+- `total_amount` (i64): 合計金額（0〜999,999,999）
+- `tax_rounding_type` (i64): 税の端数処理: 0=切り捨て、1=四捨五入、2=切り上げ
+- `tax_included_type` (i64): 0=税込、1=税抜
+- `memo` (`Option<String>`): メモ（1000文字以内）
+- `is_scheduled` (`Option<i64>`): 1なら予定、0なら確定。省略時は変えない
 
 **戻り値:** なし
 
-**使用例:**
-```javascript
-await invoke('update_transaction_header', {
-    transactionId: 123,
-    shopId: 2,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 11:00:00',
-    totalAmount: 6000,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: '更新後のメモ'
-});
-```
+**エラー:**
+- `account_required`: 費目に必要な口座が `NONE`（支出は出金元、収入は入金先、振替は両方が必要）
+- `transfer_same_account`: 振替の出金元と入金先が同じ
+- `category1_has_details`: 明細があるのに大分類を変えようとした
+- `cancellation_locked`: キャンセルの対になっているものの金額、大分類、口座、予定の区分、日付の前後を変えようとした
+- `not_found`: 入出金がない
+
+### confirm_scheduled_transaction
+
+予定を確定にします。
+
+**パラメータ:**
+- `transaction_id` (i64): 入出金のID
+
+**戻り値:** なし
+
+**エラー:**
+- `account_required`: 費目に必要な口座が `NONE`
+- `not_found`: 予定の入出金がない
 
 ---
 
-## トランザクション明細管理API
+## 明細管理API
 
 ### get_transaction_details
 
-トランザクションの明細一覧を取得します。
+明細の一覧を、費目名・商品名・メモを付けて返します。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
+- `transaction_id` (i64): 入出金のID
 
-**戻り値:**
-- `Vec<TransactionDetailWithInfo>`: 明細配列（カテゴリ名等を含む）
-
-**TransactionDetailWithInfo構造:**
-```javascript
-{
-    detail_id: 1,
-    transaction_id: 123,
-    line_number: 1,
-    category1_code: "EXPENSE",
-    category1_name: "支出",
-    category2_code: "C2_E_1",
-    category2_name: "食費",
-    category3_code: "C3_1",
-    category3_name: "食料品",
-    item_name: "野菜",
-    quantity: 1,
-    amount: 500,
-    tax_rate: 10,
-    tax_amount: 50,
-    amount_including_tax: 550,
-    product_id: null,
-    manufacturer_id: null,
-    memo: null
-}
-```
-
-**使用例:**
-```javascript
-const details = await invoke('get_transaction_details', {
-    transactionId: 123
-});
-details.forEach(detail => {
-    console.log(`${detail.item_name}: ${detail.amount_including_tax}円`);
-});
-```
-
----
+**戻り値:** `Vec<TransactionDetailWithInfo>`
 
 ### add_transaction_detail
 
-トランザクション明細を追加します。
+明細を追加します。
 
 **パラメータ:**
-- `transaction_id` (i64): トランザクションID
-- `category1_code` (String): 大分類コード
-- `category2_code` (String): 中分類コード
-- `category3_code` (String): 小分類コード
-- `item_name` (String): 商品名
-- `amount` (i64): 金額（税抜）
-- `tax_rate` (i32): 税率（%）
+- `transaction_id` (i64): 入出金のID
+- `category1_code` (String): 大分類コード。ヘッダーと同じでなければならない
+- `category2_code` (`Option<String>`): 中分類コード
+- `category3_code` (`Option<String>`): 小分類コード
+- `item_name` (String): 品名（200文字以内、必須）
+- `amount` (i64): 税抜の金額（0〜999,999,999）
+- `tax_rate` (i32): 税率（0〜100 %）
 - `tax_amount` (i64): 税額
-- `amount_including_tax` (Option<i64>): 税込金額
-- `memo` (Option<String>): メモ
-- `quantity` (Option<i64>): 数量
-- `product_id` (Option<i64>): 商品ID
-- `manufacturer_id` (Option<i64>): メーカーID
+- `amount_including_tax` (`Option<i64>`): 税込の金額
+- `product_id` (`Option<i64>`): 商品ID
+- `memo` (`Option<String>`): メモ（1000文字以内）
 
-**戻り値:**
-- `i64`: 作成されたdetail_id
+**戻り値:** `i64`：追加した明細のID
 
-**使用例:**
-```javascript
-const detailId = await invoke('add_transaction_detail', {
-    transactionId: 123,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: '野菜',
-    amount: 500,
-    taxRate: 10,
-    taxAmount: 50,
-    amountIncludingTax: 550,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
-**自動処理:**
-- `line_number`の自動採番
-
----
+**エラー:**
+- `validation`: 品名、金額、税率、商品、大分類のどれかが正しくない
+- `not_found`: 入出金がない
 
 ### update_transaction_detail
 
-トランザクション明細を更新します。
+明細の内容を変えます。
 
 **パラメータ:**
-- `detail_id` (i64): 明細ID
-- 他は`add_transaction_detail`と同じ（transaction_idを除く）
+- `detail_id` (i64): 明細のID
+- `category1_code` (String): 大分類コード。ヘッダーと同じでなければならない
+- `category2_code` (`Option<String>`): 中分類コード
+- `category3_code` (`Option<String>`): 小分類コード
+- `item_name` (String): 品名（200文字以内、必須）
+- `amount` (i64): 税抜の金額（0〜999,999,999）
+- `tax_rate` (i32): 税率（0〜100 %）
+- `tax_amount` (i64): 税額
+- `amount_including_tax` (`Option<i64>`): 税込の金額
+- `product_id` (`Option<i64>`): 商品ID
+- `memo` (`Option<String>`): メモ（1000文字以内）
 
 **戻り値:** なし
 
-**使用例:**
-```javascript
-await invoke('update_transaction_detail', {
-    detailId: 1,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: '野菜（更新）',
-    amount: 600,
-    taxRate: 10,
-    taxAmount: 60,
-    amountIncludingTax: 660,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
----
+**エラー:**
+- `validation`: 入力が正しくない
+- `not_found`: 明細がない
 
 ### delete_transaction_detail
 
-トランザクション明細を削除します。
+明細を削除します。
 
 **パラメータ:**
-- `detail_id` (i64): 明細ID
+- `detail_id` (i64): 明細のID
 
 **戻り値:** なし
 
-**使用例:**
-```javascript
-await invoke('delete_transaction_detail', { detailId: 1 });
-```
+**エラー:**
+- `not_found`: 明細がない
+
+---
+
+## 合計の再計算API
+
+### compute_recommended_transaction_total
+
+明細から計算した、ヘッダーの合計金額を返します。保存はしません。
+
+**パラメータ:**
+- `transaction_id` (i64): 入出金のID
+
+**戻り値:** `Option<i64>`：明細がなければ `null`
+
+### update_transaction_header_total
+
+ヘッダーの合計金額だけを変えます。
+
+**パラメータ:**
+- `transaction_id` (i64): 入出金のID
+- `total_amount` (i64): 新しい合計金額（0〜999,999,999）
+
+**戻り値:** なし
+
+**エラー:**
+- `cancellation_locked`: キャンセルの対になっている
+- `not_found`: 入出金がない
+
+### recalculate_all_transaction_totals
+
+自分の入出金すべての合計を明細から計算し直します。ダッシュボードが使います。
+
+**パラメータ:** なし
+
+**戻り値:** `RecalculationSummary`
+
+**動作:**
+- 先にデータベースファイルの写しを取ります。途中で失敗したら何も変えません。
+- 税の設定を直せば今の合計に合うときは、合計を残して税の設定を直します。
+
+### restore_totals_from_backup
+
+直前の再計算を取り消します。
+
+**パラメータ:**
+- `backup_path` (String): `recalculate_all_transaction_totals` が返した `backup_path`
+
+**戻り値:** `RestoreSummary`
+
+**動作:**
+- 再計算で変わったヘッダーの合計と税の設定だけを戻します。その後に編集したものはそのままです。
 
 ---
 
 ## データ構造
-
-### Transaction（簡易版）
-
-```rust
-pub struct Transaction {
-    pub transaction_id: i64,
-    pub user_id: i64,
-    pub transaction_date: String,
-    pub category1_code: String,
-    pub category2_code: String,
-    pub category3_code: String,
-    pub amount: i64,
-    pub description: Option<String>,
-    pub memo: Option<String>,
-}
-```
-
----
 
 ### TransactionHeader
 
@@ -518,195 +302,150 @@ pub struct TransactionHeader {
     pub from_account_code: String,
     pub to_account_code: String,
     pub total_amount: i64,
-    pub tax_rounding_type: i64,  // 0=切捨, 1=切上, 2=四捨五入
-    pub tax_included_type: i64,  // 0=税抜, 1=税込
+    pub tax_rounding_type: i64,
+    pub tax_included_type: i64,
     pub memo_id: Option<i64>,
     pub is_disabled: i64,
+    pub is_scheduled: i64,
     pub entry_dt: String,
     pub update_dt: Option<String>,
 }
 ```
 
----
-
-### TransactionDetail
+### TransactionHeaderWithInfo
 
 ```rust
-pub struct TransactionDetail {
+pub struct TransactionHeaderWithInfo {
+    pub transaction_id: i64,
+    pub user_id: i64,
+    pub shop_id: Option<i64>,
+    pub shop_name: Option<String>,
+    pub transaction_date: String,
+    pub category1_code: String,
+    pub from_account_code: String,
+    pub to_account_code: String,
+    pub from_account_name: Option<String>,
+    pub to_account_name: Option<String>,
+    pub total_amount: i64,
+    pub tax_rounding_type: i64,
+    pub tax_included_type: i64,
+    pub memo_id: Option<i64>,
+    pub memo_text: Option<String>,
+    pub is_disabled: i64,
+    pub is_scheduled: i64,
+    pub entry_dt: String,
+    pub update_dt: Option<String>,
+    pub cancel_role: Option<String>,
+    pub cancel_partner_date: Option<String>,
+}
+```
+
+### TransactionDetailWithInfo
+
+```rust
+pub struct TransactionDetailWithInfo {
     pub detail_id: i64,
     pub transaction_id: i64,
-    pub line_number: i64,
+    pub user_id: i64,
     pub category1_code: String,
-    pub category2_code: String,
-    pub category3_code: String,
+    pub category2_code: Option<String>,
+    pub category3_code: Option<String>,
+    pub category1_name: Option<String>,
+    pub category2_name: Option<String>,
+    pub category3_name: Option<String>,
     pub item_name: String,
-    pub quantity: i64,
-    pub amount: i64,           // 税抜
-    pub tax_rate: i32,         // %
+    pub amount: i64,
     pub tax_amount: i64,
-    pub amount_including_tax: Option<i64>,  // 税込
+    pub tax_rate: i32,
+    pub amount_including_tax: Option<i64>,
     pub product_id: Option<i64>,
-    pub manufacturer_id: Option<i64>,
-    pub memo: Option<String>,
+    pub product_name: Option<String>,
+    pub manufacturer_name: Option<String>,
+    pub memo_id: Option<i64>,
+    pub memo_text: Option<String>,
+    pub entry_dt: String,
+    pub update_dt: Option<String>,
+}
+```
+
+### Transaction
+
+```rust
+pub struct Transaction {
+    pub transaction_id: i64,
+    pub user_id: i64,
+    pub transaction_date: String,
+    pub category1_code: String,
+    pub from_account_code: String,
+    pub to_account_code: String,
+    pub total_amount: i64,
+    pub tax_rounding_type: i64,
+    pub memo_id: Option<i64>,
+    pub is_scheduled: i64,
+    pub category1_name: Option<String>,
+    pub from_account_name: Option<String>,
+    pub to_account_name: Option<String>,
+    pub memo_text: Option<String>,
+    pub cancel_role: Option<String>,
+    pub first_item_name: Option<String>,
+    pub detail_count: i64,
+}
+```
+
+### TransactionListResponse
+
+```rust
+pub struct TransactionListResponse {
+    pub transactions: Vec<Transaction>,
+    pub total_count: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
+}
+```
+
+### RecalculationSummary
+
+```rust
+pub struct RecalculationSummary {
+    pub total_headers: i64,
+    pub settings_corrected: i64,
+    pub total_overwritten: i64,
+    pub skipped: i64,
+    pub backup_path: String,
+    pub changes: Vec<RecalculationChangeEntry>,
+}
+```
+
+### RecalculationChangeEntry
+
+```rust
+pub struct RecalculationChangeEntry {
+    pub transaction_date: String,
+    pub detail_amounts: Vec<i64>,
+    pub total_amount_before: i64,
+    pub total_amount_after: i64,
+    pub tax_rounding_type_before: i64,
+    pub tax_rounding_type_after: i64,
+    pub tax_included_type_before: i64,
+    pub tax_included_type_after: i64,
+    pub change_type: String,
+}
+```
+
+### RestoreSummary
+
+```rust
+pub struct RestoreSummary {
+    pub restored: i64,
 }
 ```
 
 ---
 
-## エラーハンドリング
+## 実装ファイル
 
-### 共通エラーパターン
-
-| エラーメッセージ | 原因 | 対処方法 |
-|----------------|------|---------|
-| `"User not authenticated"` | セッション未認証 | ログインが必要 |
-| `"Failed to get transaction: ..."` | 取得エラー | データベース確認 |
-| `"Failed to delete transaction: ..."` | 削除エラー | データベース確認 |
-
-### フロントエンドでのエラーハンドリング例
-
-```javascript
-// トランザクション追加
-async function addTransaction(data) {
-    try {
-        const transactionId = await invoke('add_transaction', data);
-        alert(`トランザクションを追加しました（ID: ${transactionId}）`);
-        return transactionId;
-    } catch (error) {
-        alert(`エラー: ${error}`);
-        return null;
-    }
-}
-
-// 明細付きトランザクション保存
-async function saveTransactionWithDetails(header, details) {
-    try {
-        // ヘッダ保存
-        const transactionId = await invoke('save_transaction_header', header);
-        
-        // 明細を順次追加
-        for (const detail of details) {
-            await invoke('add_transaction_detail', {
-                transactionId,
-                ...detail
-            });
-        }
-        
-        alert('保存しました');
-        return transactionId;
-    } catch (error) {
-        alert(`保存エラー: ${error}`);
-        return null;
-    }
-}
-```
-
----
-
-## 使用シナリオ
-
-### シナリオ1: 簡易入力（明細なし）
-
-```javascript
-// 食費1,500円を記録
-await invoke('add_transaction', {
-    transactionDate: '2025-12-05 10:30:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',  // 食費
-    category3Code: 'C3_1',    // 食料品
-    amount: 1500,
-    description: '昼食',
-    memo: null
-});
-```
-
-### シナリオ2: 明細付き入力
-
-```javascript
-// 1. ヘッダ作成
-const transactionId = await invoke('save_transaction_header', {
-    shopId: 1,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 14:00:00',
-    totalAmount: 3250,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: 'スーパーで買い物'
-});
-
-// 2. 明細追加（野菜）
-await invoke('add_transaction_detail', {
-    transactionId,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: '野菜',
-    amount: 1500,
-    taxRate: 8,
-    taxAmount: 120,
-    amountIncludingTax: 1620,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-
-// 3. 明細追加（肉）
-await invoke('add_transaction_detail', {
-    transactionId,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: '肉',
-    amount: 1500,
-    taxRate: 8,
-    taxAmount: 120,
-    amountIncludingTax: 1620,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
----
-
-## テストカバレッジ
-
-**TransactionService:**
-- ✅ トランザクション追加テスト
-- ✅ トランザクション取得テスト
-- ✅ トランザクション更新テスト
-- ✅ トランザクション削除テスト
-- ✅ ヘッダ・明細の統合テスト
-- ✅ メモの暗号化・復号化テスト
-- ✅ ページネーションテスト
-
----
-
-## 関連ドキュメント
-
-### 実装ファイル
-
-- トランザクションサービス: `src/services/transaction.rs`
-- SQL定義: `src/sql_queries.rs`
-- Tauri Commands: `src/lib.rs`
-
-### その他のAPIリファレンス
-
-- [共通API](./API_COMMON.md) - セッション管理
-- [費目管理API](./API_CATEGORY.md) - カテゴリ情報
-- [口座管理API](./API_ACCOUNT.md) - 口座情報
-- [店舗管理API](./API_MASTER_DATA.md) - 店舗情報
-
----
-
-**変更履歴:**
-- 2024-11-10: 初版作成
-- 2025-12-05: 実装コードに基づいて全面改訂
-  - get_transaction_header_with_infoを追加
-  - パラメータ名をcamelCaseに統一
-  - 新しいテンプレートに統一
-  - 使用シナリオを追加
+- `src/commands/transaction.rs`
+- `src/commands/transaction_detail.rs`
+- `src/services/transaction.rs`
+- `src/types/transaction.rs`
