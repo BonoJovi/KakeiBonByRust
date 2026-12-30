@@ -202,6 +202,14 @@ document.addEventListener('DOMContentLoaded', async function() {
         checkSetupNeeded();
     }
     
+    setupFileMenu(isIndexPage);
+
+    setupAdminMenu();
+});
+
+// The File menu's dropdown and the click that closes every dropdown. Its
+// items get handlers here only on the index page; other pages set their own.
+function setupFileMenu(isIndexPage) {
     const fileMenu = document.getElementById('file-menu');
     const fileDropdown = document.getElementById('file-dropdown');
     
@@ -288,8 +296,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     } else {
         console.error('Elements not found!');
     }
-    
-    // Setup admin menu
+}
+
+function setupAdminMenu() {
     const adminMenu = document.getElementById('admin-menu');
     const adminDropdown = document.getElementById('admin-dropdown');
     
@@ -322,65 +331,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             e.stopPropagation();
         });
         
-        // Master Data submenu items
-        const masterDataSubmenu = adminDropdown.querySelector('.has-submenu:first-child .submenu');
-        if (masterDataSubmenu) {
-            const submenuItems = masterDataSubmenu.querySelectorAll('.dropdown-item');
-            
-            // User Management
-            if (submenuItems[0]) {
-                submenuItems[0].addEventListener('click', function(e) {
-                    console.log('User Management item clicked');
-                    window.location.href = HTML_FILES.USER_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Category Management
-            if (submenuItems[1]) {
-                submenuItems[1].addEventListener('click', function(e) {
-                    console.log('Category Management item clicked');
-                    window.location.href = HTML_FILES.CATEGORY_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Account Management
-            if (submenuItems[2]) {
-                submenuItems[2].addEventListener('click', function(e) {
-                    console.log('Account Management item clicked');
-                    window.location.href = HTML_FILES.ACCOUNT_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Shop Management
-            if (submenuItems[3]) {
-                submenuItems[3].addEventListener('click', function(e) {
-                    console.log('Shop Management item clicked');
-                    window.location.href = HTML_FILES.SHOP_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Manufacturer Management
-            if (submenuItems[4]) {
-                submenuItems[4].addEventListener('click', function(e) {
-                    console.log('Manufacturer Management item clicked');
-                    window.location.href = HTML_FILES.MANUFACTURER_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Product Management
-            if (submenuItems[5]) {
-                submenuItems[5].addEventListener('click', function(e) {
-                    console.log('Product Management item clicked');
-                    window.location.href = HTML_FILES.PRODUCT_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-        }
+        setupMasterDataSubmenu(adminDropdown);
         
         // Transaction Management (direct item between two has-submenu items)
         const transactionMgmtItem = adminDropdown.querySelector('.dropdown-item:not(.has-submenu)[data-i18n="menu.transaction_management"]');
@@ -402,65 +353,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             });
         }
 
-        // Reports submenu items
-        const reportsSubmenu = adminDropdown.querySelector('.has-submenu:last-child .submenu');
-        if (reportsSubmenu) {
-            const reportItems = reportsSubmenu.querySelectorAll('.dropdown-item');
-
-            // Dashboard
-            if (reportItems[0]) {
-                reportItems[0].addEventListener('click', function(e) {
-                    console.log('Dashboard item clicked');
-                    window.location.href = HTML_FILES.DASHBOARD;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Daily Aggregation
-            if (reportItems[1]) {
-                reportItems[1].addEventListener('click', function(e) {
-                    console.log('Daily Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_DAILY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Weekly Aggregation
-            if (reportItems[2]) {
-                reportItems[2].addEventListener('click', function(e) {
-                    console.log('Weekly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_WEEKLY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Monthly Aggregation
-            if (reportItems[3]) {
-                reportItems[3].addEventListener('click', function(e) {
-                    console.log('Monthly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Yearly Aggregation
-            if (reportItems[4]) {
-                reportItems[4].addEventListener('click', function(e) {
-                    console.log('Yearly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_YEARLY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Period Aggregation
-            if (reportItems[5]) {
-                reportItems[5].addEventListener('click', function(e) {
-                    console.log('Period Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_PERIOD;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-        }
+        setupReportsSubmenu(adminDropdown);
     }
     
     // Setup login form
@@ -482,7 +375,131 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
     
     applyFontSize();
-});
+}
+
+// Master Data submenu items
+function setupMasterDataSubmenu(adminDropdown) {
+    const masterDataSubmenu = adminDropdown.querySelector('.has-submenu:first-child .submenu');
+    if (masterDataSubmenu) {
+        const submenuItems = masterDataSubmenu.querySelectorAll('.dropdown-item');
+        
+        // User Management
+        if (submenuItems[0]) {
+            submenuItems[0].addEventListener('click', function(e) {
+                console.log('User Management item clicked');
+                window.location.href = HTML_FILES.USER_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+        
+        // Category Management
+        if (submenuItems[1]) {
+            submenuItems[1].addEventListener('click', function(e) {
+                console.log('Category Management item clicked');
+                window.location.href = HTML_FILES.CATEGORY_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+        
+        // Account Management
+        if (submenuItems[2]) {
+            submenuItems[2].addEventListener('click', function(e) {
+                console.log('Account Management item clicked');
+                window.location.href = HTML_FILES.ACCOUNT_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+        
+        // Shop Management
+        if (submenuItems[3]) {
+            submenuItems[3].addEventListener('click', function(e) {
+                console.log('Shop Management item clicked');
+                window.location.href = HTML_FILES.SHOP_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+        
+        // Manufacturer Management
+        if (submenuItems[4]) {
+            submenuItems[4].addEventListener('click', function(e) {
+                console.log('Manufacturer Management item clicked');
+                window.location.href = HTML_FILES.MANUFACTURER_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+        
+        // Product Management
+        if (submenuItems[5]) {
+            submenuItems[5].addEventListener('click', function(e) {
+                console.log('Product Management item clicked');
+                window.location.href = HTML_FILES.PRODUCT_MANAGEMENT;
+                adminDropdown.classList.remove('show');
+            });
+        }
+    }
+}
+
+// Reports submenu items
+function setupReportsSubmenu(adminDropdown) {
+    const reportsSubmenu = adminDropdown.querySelector('.has-submenu:last-child .submenu');
+    if (reportsSubmenu) {
+        const reportItems = reportsSubmenu.querySelectorAll('.dropdown-item');
+
+        // Dashboard
+        if (reportItems[0]) {
+            reportItems[0].addEventListener('click', function(e) {
+                console.log('Dashboard item clicked');
+                window.location.href = HTML_FILES.DASHBOARD;
+                adminDropdown.classList.remove('show');
+            });
+        }
+
+        // Daily Aggregation
+        if (reportItems[1]) {
+            reportItems[1].addEventListener('click', function(e) {
+                console.log('Daily Aggregation item clicked');
+                window.location.href = HTML_FILES.AGGREGATION_DAILY;
+                adminDropdown.classList.remove('show');
+            });
+        }
+
+        // Weekly Aggregation
+        if (reportItems[2]) {
+            reportItems[2].addEventListener('click', function(e) {
+                console.log('Weekly Aggregation item clicked');
+                window.location.href = HTML_FILES.AGGREGATION_WEEKLY;
+                adminDropdown.classList.remove('show');
+            });
+        }
+
+        // Monthly Aggregation
+        if (reportItems[3]) {
+            reportItems[3].addEventListener('click', function(e) {
+                console.log('Monthly Aggregation item clicked');
+                window.location.href = HTML_FILES.AGGREGATION;
+                adminDropdown.classList.remove('show');
+            });
+        }
+
+        // Yearly Aggregation
+        if (reportItems[4]) {
+            reportItems[4].addEventListener('click', function(e) {
+                console.log('Yearly Aggregation item clicked');
+                window.location.href = HTML_FILES.AGGREGATION_YEARLY;
+                adminDropdown.classList.remove('show');
+            });
+        }
+
+        // Period Aggregation
+        if (reportItems[5]) {
+            reportItems[5].addEventListener('click', function(e) {
+                console.log('Period Aggregation item clicked');
+                window.location.href = HTML_FILES.AGGREGATION_PERIOD;
+                adminDropdown.classList.remove('show');
+            });
+        }
+    }
+}
 
 async function checkSetupNeeded() {
     const adminSetup = document.getElementById('admin-setup');
