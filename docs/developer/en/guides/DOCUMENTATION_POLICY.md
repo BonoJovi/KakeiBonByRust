@@ -2,12 +2,12 @@
 
 ## Overview / 概要
 
-This document defines the documentation creation and maintenance policy for the KakeiBot project.
+This document defines the documentation creation and maintenance policy for the KakeiBon project.
 
 本ドキュメントは、KakeiBonプロジェクトにおけるドキュメント作成・管理のポリシーを定義します。
 
 **作成日 / Created**: 2025-11-05 23:39 JST  
-**最終更新 / Last Updated**: 2025-11-05 23:39 JST
+**最終更新 / Last Updated**: 2026-12-31 JST
 
 ---
 
@@ -91,6 +91,24 @@ docs/
   ├── security/                     # Security alert notes / セキュリティアラート
   └── etc/                          # Other notes / その他
 ```
+
+---
+
+## Keeping Documents in Sync / コードとの同期
+
+**Policy / 方針**:
+- Documents that describe the current code (API, database, architecture, guides, user manuals) are kept in sync with every code change
+- 今のコードを説明する資料（API、DB、アーキテクチャ、ガイド、マニュアル）は、コードの変更のたびに合わせる
+- Records of past work keep a "Historical record / 履歴資料" banner at the top and are not updated
+- 過去の作業の記録は、冒頭に「履歴資料 / Historical record」の注記を置き、更新しない
+- Do not copy values that change (versions, test counts, highest ids) into documents; point to where they live, or add a check
+- 変わり続ける値（バージョン、テスト件数、IDの最大値）は書き写さない。置き場所を示すか、確認の規則を足す
+
+**How / 仕組み**:
+- The `docs-sync` skill (`.claude/skills/docs-sync/SKILL.md`) is the procedure for updating and creating documents
+- 資料の更新と作成の手順は `docs-sync` スキル（`.claude/skills/docs-sync/SKILL.md`）
+- Its checker compares the documents with the code using the rules in `docs/docs-sync.json`. It runs at the end of each Claude Code turn (`.claude/checks.conf`) and on every pull request (`.github/workflows/docs-check.yml`)
+- 確認スクリプトは `docs/docs-sync.json` の規則で資料とコードを比べる。Claude Code のターンの終わり（`.claude/checks.conf`）と、プルリクエストのたび（`.github/workflows/docs-check.yml`）に実行される
 
 ---
 

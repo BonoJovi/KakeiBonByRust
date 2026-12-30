@@ -22,7 +22,7 @@ The overall design is in the [architecture design](../design/ARCHITECTURE_en.md)
 
 ## Development environment
 
-The steps are in the [development setup](../../ja/setup/DEVELOPMENT_SETUP.md) (Japanese). In short:
+The steps are in the [development setup](../setup/DEVELOPMENT_SETUP.md). In short:
 
 - Install Rust with `rustup`. The required version is `rust-version` in `Cargo.toml`
 - Use a Node.js version that matches `engines` in `package.json`

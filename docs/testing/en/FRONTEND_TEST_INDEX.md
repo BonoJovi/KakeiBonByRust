@@ -1,9 +1,10 @@
 # Frontend Test Index
 
-This document provides a complete index of all frontend tests implemented in JavaScript.
+A per-file summary of the frontend tests in JavaScript.
 
-**Last Updated**: 2026-12-16 JST  
-**Total Tests**: 829 (jest suites; 124 test files, per `npm test`)
+**Last Updated**: 2026-12-31 JST
+
+The counts in parentheses were taken when each entry was written and can lag behind; `npm test` prints the current totals. The `docs-sync` check makes sure every file named here still exists.
 
 ---
 

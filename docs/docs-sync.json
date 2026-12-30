@@ -155,6 +155,43 @@
           "item": "pub (?:async )?fn (?P<name>\\w+)"
         }
       ]
+    },
+    {
+      "name": "jest-files",
+      "docs": "docs/testing/*/FRONTEND_TEST_INDEX.md",
+      "row": "^(?:- \\*\\*|### )(?P<name>[\\w./-]+\\.(?:test\\.)?js)\\b",
+      "source": {
+        "files": "tests/frontend/**/*.js",
+        "strip_prefix": "tests/frontend/"
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "left": "docs/developer/ja/",
+      "right": "docs/developer/en/",
+      "names": {
+        "docs/developer/ja/design/DATABASE_DESIGN.md": "docs/developer/en/design/DATABASE_DESIGN_en.md",
+        "docs/developer/ja/design/ARCHITECTURE.md": "docs/developer/en/design/ARCHITECTURE_en.md",
+        "docs/developer/ja/guides/CODING_STANDARDS.md": "docs/developer/en/guides/CODING_STANDARDS_en.md"
+      },
+      "ignore": {
+        "docs/developer/en/guides/DOCUMENTATION_POLICY.md": "written in both languages in one file"
+      }
+    },
+    {
+      "left": "docs/user/ja/",
+      "right": "docs/user/en/",
+      "names": {
+        "docs/user/ja/USER_MANUAL.md": "docs/user/en/USER_MANUAL_en.md"
+      }
+    },
+    {
+      "left": "docs/testing/ja/",
+      "right": "docs/testing/en/",
+      "loose": {
+        "docs/testing/ja/FRONTEND_TEST_INDEX.md": "the English index is a per-file summary; the Japanese one lists the test cases"
+      }
     }
   ]
 }

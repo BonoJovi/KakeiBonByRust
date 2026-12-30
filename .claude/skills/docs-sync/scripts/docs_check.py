@@ -276,7 +276,7 @@ class Checker:
             left, right = rule["left"], rule["right"]
             for doc in self.repo.match(left + "**/*.md"):
                 other = names.get(doc, right + doc[len(left):])
-                if doc in ignore:
+                if doc in ignore or doc in self.history or other in self.history:
                     continue
                 if other not in self.repo.file_set:
                     self.report("pairs", doc, f"no counterpart: {other}")
@@ -288,6 +288,8 @@ class Checker:
                                                   f"({len(here)} / {len(there)} headings)")
             for doc in self.repo.match(right + "**/*.md"):
                 other = back.get(doc, left + doc[len(right):])
+                if doc in self.history or other in self.history:
+                    continue
                 if doc not in ignore and other not in self.repo.file_set:
                     self.report("pairs", doc, f"no counterpart: {other}")
 
@@ -328,6 +330,13 @@ class Checker:
             label = f"entries/{rule['name']}"
             where_defined = {}
             for source in as_list(rule["source"]):
+                if "item" not in source:
+                    # The names are the file paths themselves, minus a prefix.
+                    prefix = source.get("strip_prefix", "")
+                    for path in self.repo.match(source["files"]):
+                        name = path[len(prefix):] if path.startswith(prefix) else path
+                        where_defined.setdefault(name, set()).add(path)
+                    continue
                 item = re.compile(source["item"], re.M)
                 for path in self.repo.match(source["files"]):
                     for match in item.finditer(self.repo.text(path)):
