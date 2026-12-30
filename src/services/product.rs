@@ -1,10 +1,10 @@
-use serde::{Deserialize, Serialize};
-use sqlx::{SqlitePool, FromRow};
+use sqlx::SqlitePool;
 use crate::api_error::ApiError;
 use crate::services::like_escape::escape_like_pattern;
 use crate::services::master_data::{self, MasterCrudSpec};
 use crate::sql_queries;
 use crate::validation;
+pub use crate::types::product::{Product, AddProductRequest, UpdateProductRequest, SuggestCategory};
 
 /// Full description of the Product master's SQL surface + labels.
 /// Fable-5 review #26.
@@ -15,38 +15,6 @@ const SPEC: MasterCrudSpec = MasterCrudSpec {
     check_duplicate_for_update_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_UPDATE,
     delete_sql: sql_queries::PRODUCT_DELETE,
 };
-
-#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
-#[sqlx(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct Product {
-    pub product_id: i64,
-    pub user_id: i64,
-    pub product_name: String,
-    pub manufacturer_id: Option<i64>,
-    pub manufacturer_name: Option<String>,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-    pub entry_dt: String,
-    pub update_dt: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct AddProductRequest {
-    pub product_name: String,
-    pub manufacturer_id: Option<i64>,
-    pub memo: Option<String>,
-    pub is_disabled: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateProductRequest {
-    pub product_name: String,
-    pub manufacturer_id: Option<i64>,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-}
 
 /// Get all products for a user
 pub async fn get_products(pool: &SqlitePool, user_id: i64, include_disabled: bool) -> Result<Vec<Product>, ApiError> {
@@ -73,14 +41,6 @@ pub async fn search_products_by_name(
     query: &str,
 ) -> Result<Vec<Product>, ApiError> {
     suggest_products(pool, user_id, query, &SuggestCategory::default()).await
-}
-
-/// Category of the detail being entered, used to rank product suggestions.
-#[derive(Debug, Default, Clone)]
-pub struct SuggestCategory {
-    pub category1_code: Option<String>,
-    pub category2_code: Option<String>,
-    pub category3_code: Option<String>,
 }
 
 /// Product suggestions for the detail item-name field.

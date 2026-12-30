@@ -2,12 +2,7 @@ use sqlx::sqlite::SqlitePool;
 use std::collections::HashMap;
 use crate::consts::LANG_DEFAULT;
 use crate::sql_queries;
-
-#[derive(Debug)]
-pub enum I18nError {
-    DatabaseError(sqlx::Error),
-    ResourceNotFound(String),
-}
+pub use crate::types::i18n::I18nError;
 
 impl std::fmt::Display for I18nError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

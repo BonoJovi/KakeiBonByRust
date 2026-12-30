@@ -3,26 +3,7 @@ use sqlx::Row;
 use crate::crypto::Crypto;
 use crate::security::{derive_encryption_key, SecurityError};
 use crate::sql_queries;
-
-#[derive(Debug, Clone)]
-pub struct EncryptedField {
-    pub field_id: i64,
-    pub table_name: String,
-    pub column_name: String,
-    pub description: Option<String>,
-    pub is_active: bool,
-}
-
-#[derive(Debug)]
-pub enum EncryptionError {
-    DatabaseError(sqlx::Error),
-    SecurityError(SecurityError),
-    DecryptionFailed(String),
-    EncryptionFailed(String),
-    NoEncryptedFields,
-    InvalidIdentifier(String),
-    IneligibleField(String),
-}
+pub use crate::types::encryption::{EncryptedField, EncryptionError};
 
 impl std::fmt::Display for EncryptionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

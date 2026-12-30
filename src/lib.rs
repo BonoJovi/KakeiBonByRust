@@ -6,6 +6,7 @@ mod crypto;
 mod settings;
 mod sql_queries;
 mod api_error;
+mod types;
 mod services {
     pub mod auth;
     pub mod user_management;
