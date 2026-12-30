@@ -5,9 +5,9 @@
 > **A Modern Household Budget App with Focus on Readability and Usability**
 
 [![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-test-results)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1623%20passing-brightgreen.svg)](#test-test-results)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [[J][P] Japanese Version](README_ja.md) | [[Globe] Bilingual README](README.md)
@@ -224,7 +224,7 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 To build from source instead, see below.
 
 ### Prerequisites
-- Rust 1.70+ (Install via [rustup](https://rustup.rs/))
+- Rust 1.96+ (Install via [rustup](https://rustup.rs/))
 - Node.js 20+ (for Tauri CLI and the frontend tests)
 - SQLite3 native library
   - **Windows**: Download and install from [sqlite.org](https://www.sqlite.org/download.html)

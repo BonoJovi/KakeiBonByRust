@@ -285,5 +285,75 @@
       ],
       "ignore": {}
     }
+  ],
+  "values": [
+    {
+      "name": "tauri-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^tauri = \\{ version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/Tauri-v([0-9.]+)-"
+        },
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "Tauri v([0-9.]+)"
+        }
+      ]
+    },
+    {
+      "name": "rust-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^rust-version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/Rust-([0-9.]+)\\+-"
+        },
+        {
+          "files": "README*.md",
+          "regex": "^- Rust ([0-9.]+)\\+"
+        },
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "Rust ([0-9.]+)\\+"
+        }
+      ]
+    },
+    {
+      "name": "sqlx-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^sqlx = \\{ version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "sqlx ([0-9.]+)"
+        }
+      ]
+    },
+    {
+      "name": "test-count",
+      "source": {
+        "file": "README.md",
+        "regex": "All (\\d+) tests"
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/tests-(\\d+)%20passing"
+        },
+        {
+          "files": "README*.md",
+          "regex": "(\\d+) tests passing"
+        }
+      ]
+    }
   ]
 }

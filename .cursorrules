@@ -4,13 +4,13 @@
 - **Name**: KakeiBon (家計簿)
 - **Type**: Desktop household budget management app
 - **Tech Stack**: Rust + Tauri v2 + Vanilla JavaScript/HTML/CSS
-- **Database**: SQLite with AES-256-GCM encryption
+- **Database**: SQLite (the file is not encrypted; AES-256-GCM is available for registered fields)
 - **Security**: Argon2id password hashing
+- **Rules**: `CLAUDE.md` is the source of truth; this file summarises it
 
-## Test Coverage
-- Backend (Rust): 121 tests passing
-- Frontend (JavaScript): 308 tests passing
-- Total: 429 tests - maintain 100% success rate
+## Tests
+- Run `./scripts/run-all-tests.sh` (Rust and Jest, as CI does); all must pass
+- Counts change with every PR and are not kept here
 
 ## General Principles
 1. **DRY**: Use common modules for shared logic
@@ -39,9 +39,7 @@
 
 ### Validation Rules
 - **Password**: Minimum 16 characters (enforced in frontend and backend)
-- **Unicode**: 
-  - JavaScript: `.length` (UTF-16 code units)
-  - Rust: `.len()` (UTF-8 bytes)
+- **Length limits** count characters (code points) on both sides: JavaScript `[...value].length`, Rust `value.chars().count()`
   - For tests: Use ASCII for boundary tests, Unicode for character support tests
 
 ## Database
@@ -65,9 +63,8 @@
 - **Format**: Conventional commits (feat/fix/docs/refactor/test/chore)
 - **Example**: `feat(transaction): add edit functionality`
 
-### Git Operations
-- **AI Scope**: Up to `git commit` only
-- **Manual**: `git push` must be done by developer (hardware key required)
+### Branches
+- All code changes on `dev`; `main` is for releases only
 
 ### Documentation Timestamps
 - **User-facing docs**: Japan Standard Time (JST, UTC+9)
@@ -75,8 +72,9 @@
 - **Example**: `Last Updated: 2024-11-09 09:37 JST`
 
 ### Bilingual Documentation
-- All user-facing docs must have Japanese and English versions
-- File naming: `FILENAME.md` (English), `FILENAME_ja.md` (Japanese)
+- All user-facing docs must have Japanese and English versions, with the same headings
+- Layout: `docs/<area>/ja/` and `docs/<area>/en/`; see `docs/developer/en/guides/DOCUMENTATION_POLICY.md`
+- Check: `python3 .claude/skills/docs-sync/scripts/docs_check.py check`
 
 ## Important Constants
 
@@ -84,7 +82,6 @@
 ```rust
 pub const ROLE_ADMIN: i64 = 0;
 pub const ROLE_USER: i64 = 1;
-pub const DB_FILENAME: &str = "KakeiBonDB.sqlite3";
 ```
 
 ### JavaScript (`res/js/consts.js`)
@@ -141,33 +138,29 @@ export const ROLE_USER = 1;
 
 ## Project Structure
 
+Full map: `.ai-context/architecture/PROJECT_STRUCTURE.md` (checked to name every source file).
+
 ### Backend (`src/`)
-- `main.rs`: Entry point
-- `lib.rs`: Tauri commands export
-- `db.rs`: Database connection management
-- `validation.rs`: Input validation
-- `security.rs`: Password hashing
-- `crypto.rs`: AES-256-GCM encryption
-- `sql_queries.rs`: All SQL query constants
-- `services/`: Business logic modules
+- `lib.rs`: Startup and command registration
+- `commands/`: Tauri commands by responsibility
+- `services/`: Business logic (large services split into `services/<name>/`)
+- `types/`: Enums and data structs
+- `consts.rs`, `api_error.rs`, `sql_queries.rs`: Constants, error codes, all SQL
+- `db.rs`: Database setup and migrations
 
 ### Frontend (`res/`)
-- `*.html`: Screen templates
-- `js/`: JavaScript modules (ES6)
+- `*.html`: Screens
+- `js/`: ES modules
 - `css/`: Stylesheets
-- `tests/`: Jest test suites
 
-### Documentation (`docs/`)
-- `ja/`: Japanese documentation
-- `en/`: English documentation
-- Structure mirrors between languages
+### Tests
+- `src/**/unit_tests/`: Rust tests
+- `tests/frontend/`: Jest tests
 
 ## Testing Strategy
 
 ### Backend (Rust)
-- Unit tests in each module
-- Integration tests in `tests/`
-- Use `#[cfg(test)]` for test-only code
+- Tests in `unit_tests/<module>.rs` beside the module, attached with `#[cfg(test)] #[path = ...] mod tests;`
 - Common test utilities in `src/unit_tests/test_helpers.rs`
 
 ### Frontend (JavaScript)
@@ -181,20 +174,6 @@ For detailed information, refer to:
 - `.ai-context/architecture/PROJECT_STRUCTURE.md`: Comprehensive structure
 - `.ai-context/development/CONVENTIONS_OVERVIEW.md`: Conventions overview
 - `.github/copilot-instructions.md`: GitHub Copilot specific instructions
-
-## Current Work (2024-11-09)
-
-### In Progress
-- Transaction edit functionality implementation
-- Using specification: `work/入出金編集機能仕様.txt`
-
-### Recent Completed
-- Modal refactoring (common Modal class)
-- Transaction management (list, filter, add, delete)
-- Category management (full CRUD)
-- User management (full CRUD)
-- Internationalization (Japanese/English)
-- Font size customization
 
 ---
 

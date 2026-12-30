@@ -6,9 +6,9 @@
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
 [![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-test-results--テスト結果)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1623%20passing-brightgreen.svg)](#test-test-results--テスト結果)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/bonojovi)
 
@@ -438,7 +438,7 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 To build from source, see below. / ソースからビルドする場合は、以下を参照してください。
 
 ### Prerequisites / 前提条件
-- Rust 1.70+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
+- Rust 1.96+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
 - Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行
