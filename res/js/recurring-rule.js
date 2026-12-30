@@ -342,125 +342,16 @@ function setupFormSubmit() {
             document.querySelector('input[name="monthly-mode"]:checked')?.value || 'DAY';
         const periodInterval = parseInt(document.getElementById('period-interval').value, 10);
 
-        let monthDayRuleType = null;
-        let dayOfMonth = null;
-        let weekOfMonth = null;
-        let dayOfWeek = null;
-        if (cycleKind === 'MONTH') {
-            if (monthlyMode === 'DAY') {
-                // Latent-audit M14 — a day the month does not have (29–31)
-                // falls on the month's last day instead of being skipped.
-                monthDayRuleType = 'DAY_OR_END';
-                dayOfMonth = parseInt(document.getElementById('day-of-month').value, 10);
-            } else if (monthlyMode === 'END') {
-                monthDayRuleType = 'END';
-            } else if (monthlyMode === 'NTH_WEEKDAY') {
-                monthDayRuleType = 'NTH_WEEKDAY';
-                weekOfMonth = parseInt(document.getElementById('week-of-month').value, 10);
-                dayOfWeek = parseInt(document.getElementById('day-of-week').value, 10);
-            }
-        }
+        const { monthDayRuleType, dayOfMonth, weekOfMonth, dayOfWeek } =
+            readMonthlyCycle(cycleKind, monthlyMode);
 
-        // Fable-5 review #10 — money fields on this form used to be
-        // read with `parseInt(el.value) || 0` (or `intOrNull`), which
-        // silently truncated decimals and locale-comma inputs. The
-        // money / rate fields are now parsed with the strict
-        // helper up front; a rejection surfaces a field-level error
-        // and aborts before we build the request.
-        const amountExcludingTaxInput = document.getElementById('amount-excluding-tax');
-        const taxAmountInput = document.getElementById('tax-amount');
-        const taxRateInput = document.getElementById('tax-rate');
-        const amountIncludingTaxInput = document.getElementById('amount-including-tax');
-        clearValidationError(amountExcludingTaxInput);
-        clearValidationError(taxAmountInput);
-        clearValidationError(taxRateInput);
-        clearValidationError(amountIncludingTaxInput);
+        const amounts = readAmountFields();
+        if (!amounts) return;
 
-        const amountExcludingTax = parseAmountStrict(amountExcludingTaxInput.value);
-        const taxAmount = parseAmountStrict(taxAmountInput.value);
-        const taxRate = parseAmountStrict(taxRateInput.value);
-        // amount_including_tax stays optional (null when empty) — the
-        // strict helper returns 0 for empty, so keep the explicit
-        // empty check that `intOrNull` used to provide.
-        const amountIncludingTaxRaw = amountIncludingTaxInput.value.trim();
-        const amountIncludingTax = amountIncludingTaxRaw === ''
-            ? null
-            : parseAmountStrict(amountIncludingTaxRaw);
-
-        if (amountExcludingTax === null) {
-            showValidationError(amountExcludingTaxInput, i18n.t('common.error_amount_not_integer'));
-            return;
-        }
-        if (taxAmount === null) {
-            showValidationError(taxAmountInput, i18n.t('common.error_amount_not_integer'));
-            return;
-        }
-        if (taxRate === null) {
-            showValidationError(taxRateInput, i18n.t('common.error_amount_not_integer'));
-            return;
-        }
-        // `amountIncludingTax === null` from a non-empty raw input
-        // means strict rejection; from an empty raw input it just
-        // means "user didn't fill it in" (legal — server accepts null).
-        if (amountIncludingTax === null && amountIncludingTaxRaw !== '') {
-            showValidationError(amountIncludingTaxInput, i18n.t('common.error_amount_not_integer'));
-            return;
-        }
-
-        // The account the category needs must be chosen (EXPENSE: From,
-        // INCOME: To, TRANSFER: both), as on the transaction screen; the
-        // Rust side refuses it too (account_required).
-        const missingAccounts = missingRequiredAccounts(
-            document.getElementById('category1').value,
-            document.getElementById('from-account').value,
-            document.getElementById('to-account').value,
-        );
-        if (missingAccounts.from) {
-            showResult('error', i18n.t('transaction_mgmt.from_account_required'));
-            return;
-        }
-        if (missingAccounts.to) {
-            showResult('error', i18n.t('transaction_mgmt.to_account_required'));
-            return;
-        }
-
-        // Latent-audit M16 — a TRANSFER from an account to itself is
-        // rejected by the transaction screen and by the Rust side; catch it
-        // here with the same message before any occurrence is generated.
-        if (document.getElementById('category1').value === 'TRANSFER'
-            && document.getElementById('from-account').value
-                === document.getElementById('to-account').value) {
-            showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
-            return;
-        }
-
-        // The Rust side rejects a missing date, start > end and a daily
-        // anchor after the end date with English-only messages; check them
-        // here so the user sees a localized one (latent-scan2 R8).
-        const startDate = document.getElementById('start-date').value;
-        const endDate = document.getElementById('end-date').value;
-        const anchorDate = document.getElementById('anchor-date').value;
-        if (!startDate || !endDate) {
-            showResult('error', i18n.t('recurring_rule.err_dates_required'));
-            return;
-        }
-        if (startDate > endDate) {
-            showResult('error', i18n.t('recurring_rule.err_start_after_end'));
-            return;
-        }
-        if (cycleKind === 'DAY' && anchorDate && anchorDate > endDate) {
-            showResult('error', i18n.t('recurring_rule.err_anchor_after_end'));
-            return;
-        }
-
-        // Latent-audit M15 / M18 — the period must stay within the years
-        // with holiday data; the Rust side enforces the same bounds.
-        const limits = await loadPeriodLimits();
-        applyPeriodLimits(limits);
-        if (startDate < limits.min || endDate > limits.max) {
-            showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
-            return;
-        }
+        const period = await validateAccountsAndPeriod(cycleKind);
+        if (!period) return;
+        const { startDate, endDate, anchorDate } = period;
+        const { amountExcludingTax, taxAmount, taxRate, amountIncludingTax } = amounts;
 
         const request = {
             rule_name: stringOrNull(document.getElementById('rule-name').value),
@@ -498,58 +389,8 @@ function setupFormSubmit() {
             },
         };
 
-        // Client-side guards (server validates anyway; this is just UX)
-        if (!request.category1_code) {
-            showResult('error', i18n.t('recurring_rule.err_category1_required') || 'Category 1 is required.');
-            return;
-        }
-        if (!request.detail.item_name.trim()) {
-            showResult('error', i18n.t('recurring_rule.err_item_name_required') || 'Item name is required.');
-            return;
-        }
-        if (cycleKind === 'MONTH' && monthlyMode === 'DAY' &&
-            (!request.day_of_month || request.day_of_month < 1 || request.day_of_month > 31)) {
-            showResult('error', i18n.t('recurring_rule.err_day_of_month_invalid') || 'Day of month must be 1–31.');
-            return;
-        }
-        if (cycleKind === 'MONTH' && monthlyMode === 'NTH_WEEKDAY' &&
-            (!request.week_of_month || !request.day_of_week)) {
-            showResult('error', i18n.t('recurring_rule.err_nth_weekday_invalid') || 'Week and weekday must be selected.');
-            return;
-        }
-
-        // Bounded-field max-length checks (mirror Rust defense in
-        // src/services/recurring.rs::create_rule_with_instances).
-        const ruleNameInput = document.getElementById('rule-name');
-        const headerMemoInput = document.getElementById('header-memo');
-        const itemNameInput = document.getElementById('item-name');
-        const detailMemoInput = document.getElementById('detail-memo');
-        clearValidationError(ruleNameInput);
-        clearValidationError(headerMemoInput);
-        clearValidationError(itemNameInput);
-        clearValidationError(detailMemoInput);
-
-        const ruleName = request.rule_name || '';
-        const headerMemo = request.header_memo || '';
-        const itemName = request.detail.item_name;
-        const detailMemo = request.detail.detail_memo || '';
-
-        if ([...ruleName].length > MAX_RULE_NAME_LEN) {
-            showMaxLengthError(ruleNameInput, i18n.t('recurring_rule.rule_name'), MAX_RULE_NAME_LEN);
-            return;
-        }
-        if ([...itemName].length > MAX_ITEM_NAME_LEN) {
-            showMaxLengthError(itemNameInput, i18n.t('recurring_rule.item_name'), MAX_ITEM_NAME_LEN);
-            return;
-        }
-        if ([...headerMemo].length > MAX_MEMO_LEN) {
-            showMaxLengthError(headerMemoInput, i18n.t('recurring_rule.header_memo'), MAX_MEMO_LEN);
-            return;
-        }
-        if ([...detailMemo].length > MAX_MEMO_LEN) {
-            showMaxLengthError(detailMemoInput, i18n.t('recurring_rule.detail_memo'), MAX_MEMO_LEN);
-            return;
-        }
+        if (!validateRuleRequest(request, cycleKind, monthlyMode)) return;
+        if (!validateRuleLengths(request)) return;
 
         try {
             const result = await invoke('create_recurring_rule', { request });
@@ -560,67 +401,273 @@ function setupFormSubmit() {
             showResult('success', msg);
             await loadRules();
         } catch (err) {
-            console.error('create_recurring_rule failed:', err);
-
-            // Map bounded-field validation errors back to the inline
-            // message on the offending input. The Rust side emits a
-            // structured `ApiError { code: 'validation', message: '...' }`
-            // (PR2a); the `code === 'validation'` gate scopes the
-            // message-substring lookup so a generic database error can
-            // never accidentally match one of the field needles below.
-            const isValidation = err
-                && typeof err === 'object'
-                && err.code === API_ERROR_CODES.VALIDATION;
-            if (isValidation) {
-                const message = String(err.message || '');
-                const map = [
-                    ['Rule name must be', ruleNameInput, 'recurring_rule.rule_name', MAX_RULE_NAME_LEN, ruleName],
-                    ['Item name must be', itemNameInput, 'recurring_rule.item_name', MAX_ITEM_NAME_LEN, itemName],
-                    ['Header memo must be', headerMemoInput, 'recurring_rule.header_memo', MAX_MEMO_LEN, headerMemo],
-                    ['Detail memo must be', detailMemoInput, 'recurring_rule.detail_memo', MAX_MEMO_LEN, detailMemo],
-                ];
-                for (const [needle, input, fieldKey, max, value] of map) {
-                    if (input && message.startsWith(needle)) {
-                        showValidationError(input, i18n.t('validation.max_length', {
-                            field: i18n.t(fieldKey),
-                            max,
-                            actual: [...value].length,
-                        }));
-                        return;
-                    }
-                }
-            }
-
-            if (err && typeof err === 'object'
-                && err.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
-                showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
-                return;
-            }
-
-            if (err && typeof err === 'object'
-                && err.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
-                showResult('error', i18n.t('transaction_mgmt.account_required'));
-                return;
-            }
-
-            if (err && typeof err === 'object'
-                && err.code === API_ERROR_CODES.RECURRING_PERIOD_OUT_OF_RANGE) {
-                const limits = await loadPeriodLimits();
-                applyPeriodLimits(limits);
-                showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
-                return;
-            }
-
-            if (err && typeof err === 'object'
-                && err.code === API_ERROR_CODES.RECURRING_HOLIDAY_SHIFT_TOO_LONG) {
-                showResult('error', i18n.t('recurring_rule.holiday_shift_too_long'));
-                return;
-            }
-
-            const prefix = i18n.t('recurring_rule.create_failed') || 'Failed to create rule:';
-            showResult('error', `${prefix} ${formatApiError(err)}`);
+            await handleCreateRuleError(err, request);
         }
     }));
+}
+
+// The monthly day rule the form describes; all null unless cycleKind is MONTH.
+function readMonthlyCycle(cycleKind, monthlyMode) {
+    let monthDayRuleType = null;
+    let dayOfMonth = null;
+    let weekOfMonth = null;
+    let dayOfWeek = null;
+    if (cycleKind === 'MONTH') {
+        if (monthlyMode === 'DAY') {
+            // Latent-audit M14 — a day the month does not have (29–31)
+            // falls on the month's last day instead of being skipped.
+            monthDayRuleType = 'DAY_OR_END';
+            dayOfMonth = parseInt(document.getElementById('day-of-month').value, 10);
+        } else if (monthlyMode === 'END') {
+            monthDayRuleType = 'END';
+        } else if (monthlyMode === 'NTH_WEEKDAY') {
+            monthDayRuleType = 'NTH_WEEKDAY';
+            weekOfMonth = parseInt(document.getElementById('week-of-month').value, 10);
+            dayOfWeek = parseInt(document.getElementById('day-of-week').value, 10);
+        }
+    }
+    return { monthDayRuleType, dayOfMonth, weekOfMonth, dayOfWeek };
+}
+
+// The detail's money fields, or null after marking the first invalid one.
+function readAmountFields() {
+    // Fable-5 review #10 — money fields on this form used to be
+    // read with `parseInt(el.value) || 0` (or `intOrNull`), which
+    // silently truncated decimals and locale-comma inputs. The
+    // money / rate fields are now parsed with the strict
+    // helper up front; a rejection surfaces a field-level error
+    // and aborts before we build the request.
+    const amountExcludingTaxInput = document.getElementById('amount-excluding-tax');
+    const taxAmountInput = document.getElementById('tax-amount');
+    const taxRateInput = document.getElementById('tax-rate');
+    const amountIncludingTaxInput = document.getElementById('amount-including-tax');
+    clearValidationError(amountExcludingTaxInput);
+    clearValidationError(taxAmountInput);
+    clearValidationError(taxRateInput);
+    clearValidationError(amountIncludingTaxInput);
+
+    const amountExcludingTax = parseAmountStrict(amountExcludingTaxInput.value);
+    const taxAmount = parseAmountStrict(taxAmountInput.value);
+    const taxRate = parseAmountStrict(taxRateInput.value);
+    // amount_including_tax stays optional (null when empty) — the
+    // strict helper returns 0 for empty, so keep the explicit
+    // empty check that `intOrNull` used to provide.
+    const amountIncludingTaxRaw = amountIncludingTaxInput.value.trim();
+    const amountIncludingTax = amountIncludingTaxRaw === ''
+        ? null
+        : parseAmountStrict(amountIncludingTaxRaw);
+
+    if (amountExcludingTax === null) {
+        showValidationError(amountExcludingTaxInput, i18n.t('common.error_amount_not_integer'));
+        return null;
+    }
+    if (taxAmount === null) {
+        showValidationError(taxAmountInput, i18n.t('common.error_amount_not_integer'));
+        return null;
+    }
+    if (taxRate === null) {
+        showValidationError(taxRateInput, i18n.t('common.error_amount_not_integer'));
+        return null;
+    }
+    // `amountIncludingTax === null` from a non-empty raw input
+    // means strict rejection; from an empty raw input it just
+    // means "user didn't fill it in" (legal — server accepts null).
+    if (amountIncludingTax === null && amountIncludingTaxRaw !== '') {
+        showValidationError(amountIncludingTaxInput, i18n.t('common.error_amount_not_integer'));
+        return null;
+    }
+    return { amountExcludingTax, taxAmount, taxRate, amountIncludingTax };
+}
+
+// The accounts and the period, checked as the Rust side checks them. Returns
+// the dates, or null after showing why the form cannot be sent.
+async function validateAccountsAndPeriod(cycleKind) {
+    // The account the category needs must be chosen (EXPENSE: From,
+    // INCOME: To, TRANSFER: both), as on the transaction screen; the
+    // Rust side refuses it too (account_required).
+    const missingAccounts = missingRequiredAccounts(
+        document.getElementById('category1').value,
+        document.getElementById('from-account').value,
+        document.getElementById('to-account').value,
+    );
+    if (missingAccounts.from) {
+        showResult('error', i18n.t('transaction_mgmt.from_account_required'));
+        return null;
+    }
+    if (missingAccounts.to) {
+        showResult('error', i18n.t('transaction_mgmt.to_account_required'));
+        return null;
+    }
+
+    // Latent-audit M16 — a TRANSFER from an account to itself is
+    // rejected by the transaction screen and by the Rust side; catch it
+    // here with the same message before any occurrence is generated.
+    if (document.getElementById('category1').value === 'TRANSFER'
+        && document.getElementById('from-account').value
+            === document.getElementById('to-account').value) {
+        showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
+        return null;
+    }
+
+    // The Rust side rejects a missing date, start > end and a daily
+    // anchor after the end date with English-only messages; check them
+    // here so the user sees a localized one (latent-scan2 R8).
+    const startDate = document.getElementById('start-date').value;
+    const endDate = document.getElementById('end-date').value;
+    const anchorDate = document.getElementById('anchor-date').value;
+    if (!startDate || !endDate) {
+        showResult('error', i18n.t('recurring_rule.err_dates_required'));
+        return null;
+    }
+    if (startDate > endDate) {
+        showResult('error', i18n.t('recurring_rule.err_start_after_end'));
+        return null;
+    }
+    if (cycleKind === 'DAY' && anchorDate && anchorDate > endDate) {
+        showResult('error', i18n.t('recurring_rule.err_anchor_after_end'));
+        return null;
+    }
+
+    // Latent-audit M15 / M18 — the period must stay within the years
+    // with holiday data; the Rust side enforces the same bounds.
+    const limits = await loadPeriodLimits();
+    applyPeriodLimits(limits);
+    if (startDate < limits.min || endDate > limits.max) {
+        showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
+        return null;
+    }
+    return { startDate, endDate, anchorDate };
+}
+
+function validateRuleRequest(request, cycleKind, monthlyMode) {
+    // Client-side guards (server validates anyway; this is just UX)
+    if (!request.category1_code) {
+        showResult('error', i18n.t('recurring_rule.err_category1_required') || 'Category 1 is required.');
+        return false;
+    }
+    if (!request.detail.item_name.trim()) {
+        showResult('error', i18n.t('recurring_rule.err_item_name_required') || 'Item name is required.');
+        return false;
+    }
+    if (cycleKind === 'MONTH' && monthlyMode === 'DAY' &&
+        (!request.day_of_month || request.day_of_month < 1 || request.day_of_month > 31)) {
+        showResult('error', i18n.t('recurring_rule.err_day_of_month_invalid') || 'Day of month must be 1–31.');
+        return false;
+    }
+    if (cycleKind === 'MONTH' && monthlyMode === 'NTH_WEEKDAY' &&
+        (!request.week_of_month || !request.day_of_week)) {
+        showResult('error', i18n.t('recurring_rule.err_nth_weekday_invalid') || 'Week and weekday must be selected.');
+        return false;
+    }
+    return true;
+}
+
+function validateRuleLengths(request) {
+    // Bounded-field max-length checks (mirror Rust defense in
+    // src/services/recurring.rs::create_rule_with_instances).
+    const ruleNameInput = document.getElementById('rule-name');
+    const headerMemoInput = document.getElementById('header-memo');
+    const itemNameInput = document.getElementById('item-name');
+    const detailMemoInput = document.getElementById('detail-memo');
+    clearValidationError(ruleNameInput);
+    clearValidationError(headerMemoInput);
+    clearValidationError(itemNameInput);
+    clearValidationError(detailMemoInput);
+
+    const ruleName = request.rule_name || '';
+    const headerMemo = request.header_memo || '';
+    const itemName = request.detail.item_name;
+    const detailMemo = request.detail.detail_memo || '';
+
+    if ([...ruleName].length > MAX_RULE_NAME_LEN) {
+        showMaxLengthError(ruleNameInput, i18n.t('recurring_rule.rule_name'), MAX_RULE_NAME_LEN);
+        return false;
+    }
+    if ([...itemName].length > MAX_ITEM_NAME_LEN) {
+        showMaxLengthError(itemNameInput, i18n.t('recurring_rule.item_name'), MAX_ITEM_NAME_LEN);
+        return false;
+    }
+    if ([...headerMemo].length > MAX_MEMO_LEN) {
+        showMaxLengthError(headerMemoInput, i18n.t('recurring_rule.header_memo'), MAX_MEMO_LEN);
+        return false;
+    }
+    if ([...detailMemo].length > MAX_MEMO_LEN) {
+        showMaxLengthError(detailMemoInput, i18n.t('recurring_rule.detail_memo'), MAX_MEMO_LEN);
+        return false;
+    }
+    return true;
+}
+
+// Show why create_recurring_rule failed, on the field when it names one.
+async function handleCreateRuleError(err, request) {
+    const ruleNameInput = document.getElementById('rule-name');
+    const headerMemoInput = document.getElementById('header-memo');
+    const itemNameInput = document.getElementById('item-name');
+    const detailMemoInput = document.getElementById('detail-memo');
+    const ruleName = request.rule_name || '';
+    const headerMemo = request.header_memo || '';
+    const itemName = request.detail.item_name;
+    const detailMemo = request.detail.detail_memo || '';
+
+    console.error('create_recurring_rule failed:', err);
+
+    // Map bounded-field validation errors back to the inline
+    // message on the offending input. The Rust side emits a
+    // structured `ApiError { code: 'validation', message: '...' }`
+    // (PR2a); the `code === 'validation'` gate scopes the
+    // message-substring lookup so a generic database error can
+    // never accidentally match one of the field needles below.
+    const isValidation = err
+        && typeof err === 'object'
+        && err.code === API_ERROR_CODES.VALIDATION;
+    if (isValidation) {
+        const message = String(err.message || '');
+        const map = [
+            ['Rule name must be', ruleNameInput, 'recurring_rule.rule_name', MAX_RULE_NAME_LEN, ruleName],
+            ['Item name must be', itemNameInput, 'recurring_rule.item_name', MAX_ITEM_NAME_LEN, itemName],
+            ['Header memo must be', headerMemoInput, 'recurring_rule.header_memo', MAX_MEMO_LEN, headerMemo],
+            ['Detail memo must be', detailMemoInput, 'recurring_rule.detail_memo', MAX_MEMO_LEN, detailMemo],
+        ];
+        for (const [needle, input, fieldKey, max, value] of map) {
+            if (input && message.startsWith(needle)) {
+                showValidationError(input, i18n.t('validation.max_length', {
+                    field: i18n.t(fieldKey),
+                    max,
+                    actual: [...value].length,
+                }));
+                return;
+            }
+        }
+    }
+
+    if (err && typeof err === 'object'
+        && err.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
+        showResult('error', i18n.t('transaction_mgmt.transfer_same_account'));
+        return;
+    }
+
+    if (err && typeof err === 'object'
+        && err.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+        showResult('error', i18n.t('transaction_mgmt.account_required'));
+        return;
+    }
+
+    if (err && typeof err === 'object'
+        && err.code === API_ERROR_CODES.RECURRING_PERIOD_OUT_OF_RANGE) {
+        const limits = await loadPeriodLimits();
+        applyPeriodLimits(limits);
+        showResult('error', periodOutOfRangeMessage(limits.min, limits.max));
+        return;
+    }
+
+    if (err && typeof err === 'object'
+        && err.code === API_ERROR_CODES.RECURRING_HOLIDAY_SHIFT_TOO_LONG) {
+        showResult('error', i18n.t('recurring_rule.holiday_shift_too_long'));
+        return;
+    }
+
+    const prefix = i18n.t('recurring_rule.create_failed') || 'Failed to create rule:';
+    showResult('error', `${prefix} ${formatApiError(err)}`);
 }
 
 // First and last date (YYYY-MM-DD) a recurring rule may cover, as the
