@@ -75,4 +75,3 @@ git push origin dev
   release commit's lock file lags the source-of-truth in
   Cargo.toml, and the next `cargo build` shows a stray diff
 - Pushing tag before main → tag points to wrong commit
-- Forgetting `zundou-website-vps` version update
