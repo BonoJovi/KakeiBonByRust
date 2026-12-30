@@ -270,7 +270,7 @@ async function loadCategoriesForFilter() {
         const selectedCategory2 = category2Select.value;
         const selectedCategory3 = category3Select.value;
 
-        category1Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+        category1Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.all')) + '</option>';
         filterCategoryTree.forEach((category1) => {
             const option = document.createElement('option');
             option.value = category1.category1.category1_code;
@@ -299,8 +299,8 @@ function renderFilterCategory2Options() {
     const category2Select = document.getElementById('filter-category2');
     const category3Select = document.getElementById('filter-category3');
 
-    category2Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
-    category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+    category2Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.all')) + '</option>';
+    category3Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.all')) + '</option>';
 
     const category1Data = filterCategoryTree.find(c => c.category1.category1_code === selectedCategory1);
     (category1Data?.children ?? []).forEach(category2 => {
@@ -317,7 +317,7 @@ function renderFilterCategory3Options() {
     const selectedCategory2 = document.getElementById('filter-category2').value;
     const category3Select = document.getElementById('filter-category3');
 
-    category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+    category3Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.all')) + '</option>';
 
     const category1Data = filterCategoryTree.find(c => c.category1.category1_code === selectedCategory1);
     const category2Data = category1Data?.children?.find(c => c.category2.category2_code === selectedCategory2);
