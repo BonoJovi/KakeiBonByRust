@@ -119,31 +119,6 @@ export function initializeTransactionModal(reloadTransactions) {
     // Category1 change handler - control account field visibility
     category1Select.addEventListener('change', handleCategory1Change);
 
-    // Real-time recalculation of TOTAL_AMOUNT when the tax rounding mode or
-    // tax-included flag is changed on an existing transaction. Lets the user
-    // see what the header total would be under the new setting before they
-    // hit Save (after which the same applyHeaderRecalculationPrompt fires
-    // in case the cached value disagreed with the newly-saved one). For new
-    // transactions there are no details to base the calculation on yet, so
-    // the listener is a no-op until editingTransactionId is set.
-    const handleTaxSettingChange = async () => {
-        if (!editingTransactionId) return;
-        // A cancelled expense keeps its total (the refund is the whole
-        // amount); only the tax settings themselves change.
-        if (loadedTransaction?.cancel_role) return;
-        try {
-            const details = await invoke('get_transaction_details', {
-                transactionId: editingTransactionId
-            });
-            if (!details || details.length === 0) return;
-            const rounding = parseInt(document.getElementById('tax-rounding').value, 10);
-            const included = parseInt(document.getElementById('tax-included-type').value, 10);
-            const recommended = calculateRecommendedTotal(details, rounding, included);
-            document.getElementById('total-amount').value = recommended;
-        } catch (error) {
-            console.error('Failed to recompute total preview:', error);
-        }
-    };
     document.getElementById('tax-rounding').addEventListener('change', handleTaxSettingChange);
     document.getElementById('tax-included-type').addEventListener('change', handleTaxSettingChange);
 
@@ -180,6 +155,32 @@ export function initializeTransactionModal(reloadTransactions) {
 
     initializeSaveBeforeDetailsModal(reloadTransactions);
     initializeCancellationModal(reloadTransactions);
+}
+
+// Real-time recalculation of TOTAL_AMOUNT when the tax rounding mode or
+// tax-included flag is changed on an existing transaction. Lets the user
+// see what the header total would be under the new setting before they
+// hit Save (after which the same applyHeaderRecalculationPrompt fires
+// in case the cached value disagreed with the newly-saved one). For new
+// transactions there are no details to base the calculation on yet, so
+// the listener is a no-op until editingTransactionId is set.
+async function handleTaxSettingChange() {
+    if (!editingTransactionId) return;
+    // A cancelled expense keeps its total (the refund is the whole
+    // amount); only the tax settings themselves change.
+    if (loadedTransaction?.cancel_role) return;
+    try {
+        const details = await invoke('get_transaction_details', {
+            transactionId: editingTransactionId
+        });
+        if (!details || details.length === 0) return;
+        const rounding = parseInt(document.getElementById('tax-rounding').value, 10);
+        const included = parseInt(document.getElementById('tax-included-type').value, 10);
+        const recommended = calculateRecommendedTotal(details, rounding, included);
+        document.getElementById('total-amount').value = recommended;
+    } catch (error) {
+        console.error('Failed to recompute total preview:', error);
+    }
 }
 
 function openDetailScreen(transactionId) {
