@@ -17,16 +17,10 @@
  * `validation-display.js`. This module does not call `i18n.t`.
  */
 
-const CONTAINER_ID = 'kb-toast-container';
-const STYLE_ID = 'kb-toast-style';
-const TOAST_CLASS = 'kb-toast';
-const VARIANTS = new Set(['info', 'success', 'warning', 'error']);
-const DEFAULT_DURATION_MS = 3000;
-const ENTER_TRANSITION_MS = 200;
-const EXIT_TRANSITION_MS = 200;
+import { TOAST_CONTAINER_ID, TOAST_STYLE_ID, TOAST_CLASS, TOAST_VARIANTS, TOAST_DEFAULT_DURATION_MS, TOAST_ENTER_TRANSITION_MS, TOAST_EXIT_TRANSITION_MS } from './consts.js';
 
 const STYLE_CSS = `
-#${CONTAINER_ID} {
+#${TOAST_CONTAINER_ID} {
     position: fixed;
     bottom: 16px;
     right: 16px;
@@ -53,7 +47,7 @@ const STYLE_CSS = `
     line-height: 1.4;
     opacity: 0;
     transform: translateX(20px);
-    transition: opacity ${ENTER_TRANSITION_MS}ms ease-out, transform ${ENTER_TRANSITION_MS}ms ease-out;
+    transition: opacity ${TOAST_ENTER_TRANSITION_MS}ms ease-out, transform ${TOAST_ENTER_TRANSITION_MS}ms ease-out;
 }
 .${TOAST_CLASS}.show {
     opacity: 1;
@@ -62,7 +56,7 @@ const STYLE_CSS = `
 .${TOAST_CLASS}.hide {
     opacity: 0;
     transform: translateX(20px);
-    transition: opacity ${EXIT_TRANSITION_MS}ms ease-in, transform ${EXIT_TRANSITION_MS}ms ease-in;
+    transition: opacity ${TOAST_EXIT_TRANSITION_MS}ms ease-in, transform ${TOAST_EXIT_TRANSITION_MS}ms ease-in;
 }
 .${TOAST_CLASS}-info { background: #3498db; }
 .${TOAST_CLASS}-success { background: #27ae60; }
@@ -90,16 +84,16 @@ const STYLE_CSS = `
 
 function ensureMounted() {
     if (typeof document === 'undefined') return null;
-    if (!document.getElementById(STYLE_ID)) {
+    if (!document.getElementById(TOAST_STYLE_ID)) {
         const style = document.createElement('style');
-        style.id = STYLE_ID;
+        style.id = TOAST_STYLE_ID;
         style.textContent = STYLE_CSS;
         document.head.appendChild(style);
     }
-    let container = document.getElementById(CONTAINER_ID);
+    let container = document.getElementById(TOAST_CONTAINER_ID);
     if (!container) {
         container = document.createElement('div');
-        container.id = CONTAINER_ID;
+        container.id = TOAST_CONTAINER_ID;
         container.setAttribute('aria-live', 'polite');
         document.body.appendChild(container);
     }
@@ -119,8 +113,8 @@ export function showToast(message, options = {}) {
     const container = ensureMounted();
     if (!container) return () => {};
 
-    const variant = VARIANTS.has(options.variant) ? options.variant : 'info';
-    const duration = Number.isFinite(options.duration) ? options.duration : DEFAULT_DURATION_MS;
+    const variant = TOAST_VARIANTS.has(options.variant) ? options.variant : 'info';
+    const duration = Number.isFinite(options.duration) ? options.duration : TOAST_DEFAULT_DURATION_MS;
 
     const toast = document.createElement('div');
     toast.className = `${TOAST_CLASS} ${TOAST_CLASS}-${variant}`;
@@ -163,7 +157,7 @@ export function showToast(message, options = {}) {
         // Fallback removal in case `transitionend` never fires (e.g. jsdom).
         removeTimer = setTimeout(() => {
             if (toast.parentNode) toast.parentNode.removeChild(toast);
-        }, EXIT_TRANSITION_MS + 50);
+        }, TOAST_EXIT_TRANSITION_MS + 50);
         toast.addEventListener('transitionend', () => {
             if (removeTimer) clearTimeout(removeTimer);
             if (toast.parentNode) toast.parentNode.removeChild(toast);
@@ -185,11 +179,11 @@ export function showToast(message, options = {}) {
  */
 export function clearAllToasts() {
     if (typeof document === 'undefined') return;
-    const container = document.getElementById(CONTAINER_ID);
+    const container = document.getElementById(TOAST_CONTAINER_ID);
     if (container && container.parentNode) {
         container.parentNode.removeChild(container);
     }
-    const style = document.getElementById(STYLE_ID);
+    const style = document.getElementById(TOAST_STYLE_ID);
     if (style && style.parentNode) {
         style.parentNode.removeChild(style);
     }

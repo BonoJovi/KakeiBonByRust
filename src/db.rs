@@ -3,14 +3,8 @@ use sqlx::Acquire; // for `PoolConnection::begin`
 use sqlx::Executor;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
+use crate::consts::{DB_DIR_NAME, DB_FILE_NAME, NONE_ACCOUNT_CODE};
 use crate::sql_queries;
-
-// Schema is embedded at compile time. Reading via std::fs::read_to_string with a
-// CWD-relative path silently works under `cargo tauri dev` (CWD = project root)
-// but crashes the installed .msi/.exe at startup, because the installed app's
-// CWD is the install directory and `res/sql/dbaccess.sql` is not there.
-const INIT_SQL: &str = include_str!("../res/sql/dbaccess.sql");
 
 /// Turn an i18n seed statement of dbaccess.sql (`INSERT OR IGNORE INTO
 /// I18N_RESOURCES ...`) into an upsert that brings an existing row's wording
@@ -111,7 +105,7 @@ impl Database {
     /// so a wording fixed in dbaccess.sql also reaches an existing database.
     pub async fn initialize(&self) -> Result<(), sqlx::Error> {
         // Remove comment lines first
-        let cleaned_sql: Vec<&str> = INIT_SQL
+        let cleaned_sql: Vec<&str> = sql_queries::INIT_SQL
             .lines()
             .filter(|line| !line.trim().starts_with("--") && !line.trim().is_empty())
             .collect();
@@ -877,12 +871,11 @@ fn accounts_for_category1_change(
     from_account: String,
     to_account: String,
 ) -> Option<(String, String)> {
-    const NONE: &str = "NONE";
     match (old_category1, new_category1) {
-        ("INCOME", "EXPENSE") => Some((to_account, NONE.to_string())),
-        ("EXPENSE", "INCOME") => Some((NONE.to_string(), from_account)),
-        ("TRANSFER", "EXPENSE") => Some((from_account, NONE.to_string())),
-        ("TRANSFER", "INCOME") => Some((NONE.to_string(), to_account)),
+        ("INCOME", "EXPENSE") => Some((to_account, NONE_ACCOUNT_CODE.to_string())),
+        ("EXPENSE", "INCOME") => Some((NONE_ACCOUNT_CODE.to_string(), from_account)),
+        ("TRANSFER", "EXPENSE") => Some((from_account, NONE_ACCOUNT_CODE.to_string())),
+        ("TRANSFER", "INCOME") => Some((NONE_ACCOUNT_CODE.to_string(), to_account)),
         (_, "TRANSFER") => None,
         _ => Some((from_account, to_account)),
     }

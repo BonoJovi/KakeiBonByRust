@@ -425,7 +425,7 @@ async fn should_keep_the_other_row_when_only_the_resource_id_is_taken() {
 fn seeded_i18n_rows() -> Vec<(i64, String, String)> {
     let mut rows = Vec::new();
     let mut in_i18n = false;
-    for line in INIT_SQL.lines() {
+    for line in sql_queries::INIT_SQL.lines() {
         let line = line.trim();
         if line.starts_with("INSERT OR IGNORE INTO I18N_RESOURCES") {
             in_i18n = true;

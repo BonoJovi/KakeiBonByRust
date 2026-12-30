@@ -12,11 +12,7 @@
  */
 
 import i18n from './i18n.js';
-
-const ERROR_CLASS = 'validation-error';
-const ERROR_STYLE = 'color:#c0392b;font-size:12px;margin-top:4px;line-height:1.3;';
-const COUNTER_CLASS = 'char-counter';
-const COUNTER_STYLE = 'color:#888;font-size:11px;margin-top:2px;text-align:right;line-height:1.3;';
+import { VALIDATION_ERROR_CLASS, VALIDATION_ERROR_STYLE, CHAR_COUNTER_CLASS, CHAR_COUNTER_STYLE } from './consts.js';
 
 /**
  * Show or update the inline error message for `inputEl`.
@@ -29,8 +25,8 @@ export function showValidationError(inputEl, message) {
     let errorEl = findErrorElement(inputEl);
     if (!errorEl) {
         errorEl = document.createElement('div');
-        errorEl.className = ERROR_CLASS;
-        errorEl.style.cssText = ERROR_STYLE;
+        errorEl.className = VALIDATION_ERROR_CLASS;
+        errorEl.style.cssText = VALIDATION_ERROR_STYLE;
         // Insert right after the input so the message tracks the field
         // even when fields are inside grid/flex form rows.
         inputEl.insertAdjacentElement('afterend', errorEl);
@@ -110,8 +106,8 @@ export function attachCharCounter(inputEl, max) {
     let counterEl = findCounterElement(inputEl);
     if (!counterEl) {
         counterEl = document.createElement('div');
-        counterEl.className = COUNTER_CLASS;
-        counterEl.style.cssText = COUNTER_STYLE;
+        counterEl.className = CHAR_COUNTER_CLASS;
+        counterEl.style.cssText = CHAR_COUNTER_STYLE;
         inputEl.insertAdjacentElement('afterend', counterEl);
     }
 
@@ -154,11 +150,11 @@ export function attachCharCounter(inputEl, max) {
 }
 
 function findErrorElement(inputEl) {
-    return findSiblingByClass(inputEl, ERROR_CLASS);
+    return findSiblingByClass(inputEl, VALIDATION_ERROR_CLASS);
 }
 
 function findCounterElement(inputEl) {
-    return findSiblingByClass(inputEl, COUNTER_CLASS);
+    return findSiblingByClass(inputEl, CHAR_COUNTER_CLASS);
 }
 
 function findSiblingByClass(inputEl, className) {

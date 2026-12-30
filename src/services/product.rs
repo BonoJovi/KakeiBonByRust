@@ -1,20 +1,11 @@
 use sqlx::SqlitePool;
 use crate::api_error::ApiError;
 use crate::services::like_escape::escape_like_pattern;
-use crate::services::master_data::{self, MasterCrudSpec};
+use crate::consts::PRODUCT_CRUD_SPEC;
+use crate::services::master_data;
 use crate::sql_queries;
 use crate::validation;
 pub use crate::types::product::{Product, AddProductRequest, UpdateProductRequest, SuggestCategory};
-
-/// Full description of the Product master's SQL surface + labels.
-/// Fable-5 review #26.
-const SPEC: MasterCrudSpec = MasterCrudSpec {
-    entity_label: "Product",
-    name_label: "Product name",
-    check_duplicate_for_add_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_ADD,
-    check_duplicate_for_update_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_UPDATE,
-    delete_sql: sql_queries::PRODUCT_DELETE,
-};
 
 /// Get all products for a user
 pub async fn get_products(pool: &SqlitePool, user_id: i64, include_disabled: bool) -> Result<Vec<Product>, ApiError> {
@@ -95,7 +86,7 @@ pub async fn add_product(
     user_id: i64,
     request: AddProductRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.product_name)
+    validation::validate_master_name(PRODUCT_CRUD_SPEC.name_label, &request.product_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
@@ -110,7 +101,7 @@ pub async fn add_product(
     // Fable-5 review #13.
     verify_manufacturer_ownership(pool, user_id, request.manufacturer_id).await?;
 
-    master_data::check_duplicate_for_add(&SPEC, pool, user_id, &request.product_name).await?;
+    master_data::check_duplicate_for_add(&PRODUCT_CRUD_SPEC, pool, user_id, &request.product_name).await?;
 
     let display_order = master_data::fetch_next_display_order(
         pool,
@@ -146,7 +137,7 @@ pub async fn add_product(
             .bind(is_disabled)
             .execute(pool)
             .await
-            .map_err(|e| master_data::map_insert_error(&SPEC, e))?;
+            .map_err(|e| master_data::map_insert_error(&PRODUCT_CRUD_SPEC, e))?;
     }
 
     Ok("Product added successfully".to_string())
@@ -185,7 +176,7 @@ pub async fn update_product(
     product_id: i64,
     request: UpdateProductRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.product_name)
+    validation::validate_master_name(PRODUCT_CRUD_SPEC.name_label, &request.product_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
@@ -194,7 +185,7 @@ pub async fn update_product(
     verify_manufacturer_ownership(pool, user_id, request.manufacturer_id).await?;
 
     master_data::check_duplicate_for_update(
-        &SPEC,
+        &PRODUCT_CRUD_SPEC,
         pool,
         user_id,
         product_id,
@@ -216,7 +207,7 @@ pub async fn update_product(
         .execute(pool)
         .await?
         .rows_affected();
-    master_data::ensure_update_affected_one(&SPEC, affected)?;
+    master_data::ensure_update_affected_one(&PRODUCT_CRUD_SPEC, affected)?;
 
     Ok("Product updated successfully".to_string())
 }
@@ -242,8 +233,8 @@ pub async fn delete_product(
         .bind(product_id)
         .fetch_one(&mut *tx)
         .await?;
-    master_data::reject_if_in_use(SPEC.entity_label, in_use)?;
-    master_data::run_delete_expect_one_in_tx(&SPEC, &mut tx, user_id, product_id).await?;
+    master_data::reject_if_in_use(PRODUCT_CRUD_SPEC.entity_label, in_use)?;
+    master_data::run_delete_expect_one_in_tx(&PRODUCT_CRUD_SPEC, &mut tx, user_id, product_id).await?;
     tx.commit().await?;
     Ok("Product deleted successfully".to_string())
 }

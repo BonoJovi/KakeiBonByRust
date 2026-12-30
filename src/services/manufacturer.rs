@@ -1,19 +1,10 @@
 use sqlx::SqlitePool;
 use crate::api_error::ApiError;
-use crate::services::master_data::{self, MasterCrudSpec};
+use crate::consts::MANUFACTURER_CRUD_SPEC;
+use crate::services::master_data;
 use crate::sql_queries;
 use crate::validation;
 pub use crate::types::manufacturer::{Manufacturer, AddManufacturerRequest, UpdateManufacturerRequest};
-
-/// Full description of the Manufacturer master's SQL surface + labels.
-/// Fable-5 review #26.
-const SPEC: MasterCrudSpec = MasterCrudSpec {
-    entity_label: "Manufacturer",
-    name_label: "Manufacturer name",
-    check_duplicate_for_add_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_ADD,
-    check_duplicate_for_update_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_UPDATE,
-    delete_sql: sql_queries::MANUFACTURER_DELETE,
-};
 
 /// Get all manufacturers for a user
 pub async fn get_manufacturers(pool: &SqlitePool, user_id: i64, include_disabled: bool) -> Result<Vec<Manufacturer>, ApiError> {
@@ -49,12 +40,12 @@ pub async fn add_manufacturer(
     user_id: i64,
     request: AddManufacturerRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.manufacturer_name)
+    validation::validate_master_name(MANUFACTURER_CRUD_SPEC.name_label, &request.manufacturer_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
 
-    master_data::check_duplicate_for_add(&SPEC, pool, user_id, &request.manufacturer_name).await?;
+    master_data::check_duplicate_for_add(&MANUFACTURER_CRUD_SPEC, pool, user_id, &request.manufacturer_name).await?;
 
     let display_order = master_data::fetch_next_display_order(
         pool,
@@ -88,7 +79,7 @@ pub async fn add_manufacturer(
             .bind(is_disabled)
             .execute(pool)
             .await
-            .map_err(|e| master_data::map_insert_error(&SPEC, e))?;
+            .map_err(|e| master_data::map_insert_error(&MANUFACTURER_CRUD_SPEC, e))?;
     }
 
     Ok("Manufacturer added successfully".to_string())
@@ -101,14 +92,14 @@ pub async fn update_manufacturer(
     manufacturer_id: i64,
     request: UpdateManufacturerRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.manufacturer_name)
+    validation::validate_master_name(MANUFACTURER_CRUD_SPEC.name_label, &request.manufacturer_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
     master_data::validate_is_disabled(request.is_disabled)?;
 
     master_data::check_duplicate_for_update(
-        &SPEC,
+        &MANUFACTURER_CRUD_SPEC,
         pool,
         user_id,
         manufacturer_id,
@@ -129,7 +120,7 @@ pub async fn update_manufacturer(
         .execute(pool)
         .await?
         .rows_affected();
-    master_data::ensure_update_affected_one(&SPEC, affected)?;
+    master_data::ensure_update_affected_one(&MANUFACTURER_CRUD_SPEC, affected)?;
 
     Ok("Manufacturer updated successfully".to_string())
 }
@@ -154,8 +145,8 @@ pub async fn delete_manufacturer(
         .bind(manufacturer_id)
         .fetch_one(&mut *tx)
         .await?;
-    master_data::reject_if_in_use(SPEC.entity_label, in_use)?;
-    master_data::run_delete_expect_one_in_tx(&SPEC, &mut tx, user_id, manufacturer_id).await?;
+    master_data::reject_if_in_use(MANUFACTURER_CRUD_SPEC.entity_label, in_use)?;
+    master_data::run_delete_expect_one_in_tx(&MANUFACTURER_CRUD_SPEC, &mut tx, user_id, manufacturer_id).await?;
     tx.commit().await?;
     Ok("Manufacturer deleted successfully".to_string())
 }

@@ -8,7 +8,7 @@ use chrono::{Datelike, Days, NaiveDate, Weekday};
 use sqlx::SqlitePool;
 use std::collections::HashSet;
 
-use crate::sql_queries;
+use crate::{consts, sql_queries};
 pub use crate::types::holiday::HolidayShift;
 
 impl HolidayShift {
@@ -97,7 +97,7 @@ pub async fn fetch_holidays(
         .fetch_one(pool)
         .await?;
 
-    let widen = Days::new(14);
+    let widen = Days::new(consts::HOLIDAY_SHIFT_WINDOW_DAYS);
     let widened_start = start.checked_sub_days(widen).unwrap_or(start);
     let widened_end = end.checked_add_days(widen).unwrap_or(end);
     let ws = widened_start.format("%Y-%m-%d").to_string();

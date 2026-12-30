@@ -1,3 +1,6 @@
+use crate::sql_queries;
+use crate::types::master_data::MasterCrudSpec;
+
 // User role constants
 pub const ROLE_ADMIN: i64 = 0;
 pub const ROLE_USER: i64 = 1;
@@ -88,3 +91,121 @@ pub const MAX_MEMO_LEN: usize = 1000;         // MEMOS.MEMO_TEXT (used by transa
 // reaches 16 bytes and slips through the length gate while the frontend
 // (correctly) rejects it. See `validation::validate_password`.
 pub const MIN_PASSWORD_LENGTH: usize = 16;
+
+// ============================================================================
+// Entity and field labels
+// ============================================================================
+
+// English names put into backend error messages ("Account not found",
+// "Username cannot be empty"); the screens translate them by error code.
+pub const ACCOUNT_ENTITY_LABEL: &str = "Account";
+pub const ACCOUNT_CODE_LABEL: &str = "Account code";
+pub const ACCOUNT_NAME_LABEL: &str = "Account name";
+pub const CATEGORY_ENTITY_LABEL: &str = "Category";
+pub const RECURRING_RULE_ENTITY_LABEL: &str = "Recurring rule";
+pub const TRANSACTION_ENTITY_LABEL: &str = "Transaction";
+pub const USER_ENTITY_LABEL: &str = "User";
+/// Shared by `services::user_management` and `services::auth` so both
+/// user-creation paths report the same "Username cannot be empty" / length
+/// messages.
+pub const USERNAME_LABEL: &str = "Username";
+
+// ============================================================================
+// Master data (shops, manufacturers, products)
+// ============================================================================
+
+// Full description of each master's SQL surface + labels. Consumed by the
+// generic `services::master_data` helpers so the shared prelude (duplicate
+// check + not-found mapping) stays out of the service modules. Fable-5 review #26.
+pub const SHOP_CRUD_SPEC: MasterCrudSpec = MasterCrudSpec {
+    entity_label: "Shop",
+    name_label: "Shop name",
+    check_duplicate_for_add_sql: sql_queries::SHOP_CHECK_DUPLICATE_FOR_ADD,
+    check_duplicate_for_update_sql: sql_queries::SHOP_CHECK_DUPLICATE_FOR_UPDATE,
+    delete_sql: sql_queries::SHOP_DELETE,
+};
+pub const MANUFACTURER_CRUD_SPEC: MasterCrudSpec = MasterCrudSpec {
+    entity_label: "Manufacturer",
+    name_label: "Manufacturer name",
+    check_duplicate_for_add_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_ADD,
+    check_duplicate_for_update_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_UPDATE,
+    delete_sql: sql_queries::MANUFACTURER_DELETE,
+};
+pub const PRODUCT_CRUD_SPEC: MasterCrudSpec = MasterCrudSpec {
+    entity_label: "Product",
+    name_label: "Product name",
+    check_duplicate_for_add_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_ADD,
+    check_duplicate_for_update_sql: sql_queries::PRODUCT_CHECK_DUPLICATE_FOR_UPDATE,
+    delete_sql: sql_queries::PRODUCT_DELETE,
+};
+
+// ============================================================================
+// Transactions
+// ============================================================================
+
+/// Largest amount (yen) a transaction header, a detail or a recurring rule
+/// accepts; matches the forms' `max="999999999"`. The error messages spell
+/// it out as "999,999,999".
+pub const MAX_AMOUNT: i64 = 999_999_999;
+
+/// Upper bound for page size in paginated transaction listings.
+pub const MAX_PER_PAGE: i64 = 500;
+
+/// The (rounding, tax inclusion) pairs the recalculation tries, in order,
+/// when it looks for settings that reproduce a header's stored total
+/// (`services::transaction::find_matching_pattern`).
+pub const TAX_SETTING_CANDIDATES: [(i64, i64); 4] = [
+    (TAX_ROUND_DOWN, TAX_EXCLUDED),
+    (TAX_ROUND_HALF_UP, TAX_EXCLUDED),
+    (TAX_ROUND_UP, TAX_EXCLUDED),
+    (TAX_ROUND_DOWN, TAX_INCLUDED),
+];
+
+// ============================================================================
+// Aggregation
+// ============================================================================
+
+/// Years the aggregation screens and commands accept (inclusive); matches
+/// the year inputs' `min="1900" max="2100"`. Mirrored in res/js/consts.js.
+pub const MIN_YEAR: i32 = 1900;
+pub const MAX_YEAR: i32 = 2100;
+
+/// Group key of the Category2 / Category3 / Product group that holds headers
+/// without details (latent-audit M10).
+pub const NO_DETAILS_GROUP_KEY: &str = "__NO_DETAILS__";
+
+// ============================================================================
+// Recurring rules
+// ============================================================================
+
+/// How far outside the rule's period a calendar date is still generated so
+/// that a holiday shift can bring it inside (latent-scan2 R1). Matches the
+/// ±14-day window `holiday::fetch_holidays` loads.
+pub const HOLIDAY_SHIFT_WINDOW_DAYS: u64 = 14;
+
+// ============================================================================
+// Encryption
+// ============================================================================
+
+/// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
+/// 16 bytes is the sweet spot: comfortably above the 8-byte lower bound
+/// `derive_encryption_key` enforces (and comfortably above the 4-byte
+/// `user_id` width the pre-fix code used), while still small enough to
+/// go into the row without ceremony.
+pub const ENCRYPTION_SALT_LEN: usize = 16;
+
+/// Argon2 associated data for the field-encryption key (Devin security
+/// review, round 3). It keeps the key apart from the password hash in
+/// `USERS.PAW`: both use the same Argon2id parameters, and without this
+/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
+/// could use the stored hash bytes as the key. Changing it changes every
+/// key, so bump the version only together with a re-encryption step.
+pub const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
+
+// ============================================================================
+// Settings file
+// ============================================================================
+
+/// Most `<name>.corrupt[.N]` backups kept of an unreadable settings file
+/// (`SettingsManager::back_up_corrupt_file`).
+pub const MAX_CORRUPT_SETTINGS_BACKUPS: u32 = 100;

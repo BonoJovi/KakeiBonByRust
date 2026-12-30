@@ -10,8 +10,8 @@ import { getCurrentSessionUser, getSessionSourceScreen, clearSessionSourceScreen
 import { createMenuBar, handleLogout, handleQuit } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT } from './consts.js';
-import { saveMasterEntry, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT, API_ERROR_CODES } from './consts.js';
+import { saveMasterEntry, formatApiError } from './master-crud.js';
 import { escapeHtml } from './escape-html.js';
 
 console.log('=== SHOP-MANAGEMENT.JS LOADED ===');

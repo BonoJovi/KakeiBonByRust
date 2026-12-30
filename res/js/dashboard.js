@@ -10,6 +10,7 @@ import { createMenuBar } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
+import { CHART_COLORS, MIN_YEAR, MAX_YEAR } from './consts.js';
 
 console.log('dashboard.js loaded');
 
@@ -19,13 +20,6 @@ let charts = {
     categoryBar: null,
     monthlyTrend: null
 };
-
-// Color palette for charts
-const CHART_COLORS = [
-    '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0',
-    '#9966FF', '#FF9F40', '#E7E9ED', '#C9CBCF',
-    '#7CB342', '#F06292', '#4DD0E1', '#FFD54F'
-];
 
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('[DOMContentLoaded] DOM loaded');
@@ -146,14 +140,14 @@ function setupEventHandlers() {
 
     yearDownBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear > 1900) {
+        if (currentYear > MIN_YEAR) {
             yearInput.value = currentYear - 1;
         }
     });
 
     yearUpBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear < 2100) {
+        if (currentYear < MAX_YEAR) {
             yearInput.value = currentYear + 1;
         }
     });
@@ -182,7 +176,7 @@ async function loadDashboardData() {
     const trendMonths = parseInt(trendMonthsSelect.value);
 
     // Validate inputs
-    if (isNaN(year) || year < 1900 || year > 2100) {
+    if (isNaN(year) || year < MIN_YEAR || year > MAX_YEAR) {
         showMessage('error', i18n.t('dashboard.error_invalid_year') || 'Invalid year');
         return;
     }

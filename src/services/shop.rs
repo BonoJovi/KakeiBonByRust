@@ -1,20 +1,10 @@
 use sqlx::SqlitePool;
 use crate::api_error::ApiError;
-use crate::services::master_data::{self, MasterCrudSpec};
+use crate::consts::SHOP_CRUD_SPEC;
+use crate::services::master_data;
 use crate::sql_queries;
 use crate::validation;
 pub use crate::types::shop::{Shop, AddShopRequest, UpdateShopRequest};
-
-/// Full description of the Shop master's SQL surface + labels. Consumed by
-/// the generic `master_data` helpers so the shared prelude (duplicate check
-/// + not-found mapping) stays out of this module. Fable-5 review #26.
-const SPEC: MasterCrudSpec = MasterCrudSpec {
-    entity_label: "Shop",
-    name_label: "Shop name",
-    check_duplicate_for_add_sql: sql_queries::SHOP_CHECK_DUPLICATE_FOR_ADD,
-    check_duplicate_for_update_sql: sql_queries::SHOP_CHECK_DUPLICATE_FOR_UPDATE,
-    delete_sql: sql_queries::SHOP_DELETE,
-};
 
 /// Get all shops for a user; disabled shops only when `include_disabled`.
 pub async fn get_shops(
@@ -53,12 +43,12 @@ pub async fn add_shop(
     user_id: i64,
     request: AddShopRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.shop_name)
+    validation::validate_master_name(SHOP_CRUD_SPEC.name_label, &request.shop_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
 
-    master_data::check_duplicate_for_add(&SPEC, pool, user_id, &request.shop_name).await?;
+    master_data::check_duplicate_for_add(&SHOP_CRUD_SPEC, pool, user_id, &request.shop_name).await?;
 
     let display_order = master_data::fetch_next_display_order(
         pool,
@@ -91,7 +81,7 @@ pub async fn add_shop(
             .bind(is_disabled)
             .execute(pool)
             .await
-            .map_err(|e| master_data::map_insert_error(&SPEC, e))?;
+            .map_err(|e| master_data::map_insert_error(&SHOP_CRUD_SPEC, e))?;
     }
 
     Ok("Shop added successfully".to_string())
@@ -104,13 +94,13 @@ pub async fn update_shop(
     shop_id: i64,
     request: UpdateShopRequest,
 ) -> Result<String, ApiError> {
-    validation::validate_master_name(SPEC.name_label, &request.shop_name)
+    validation::validate_master_name(SHOP_CRUD_SPEC.name_label, &request.shop_name)
         .map_err(ApiError::validation)?;
     validation::validate_memo("Memo", request.memo.as_ref())
         .map_err(ApiError::validation)?;
     master_data::validate_is_disabled(request.is_disabled)?;
 
-    master_data::check_duplicate_for_update(&SPEC, pool, user_id, shop_id, &request.shop_name)
+    master_data::check_duplicate_for_update(&SHOP_CRUD_SPEC, pool, user_id, shop_id, &request.shop_name)
         .await?;
 
     // Pre-check `get_shop_by_id().ok_or(NotFound)?` was removed here
@@ -128,7 +118,7 @@ pub async fn update_shop(
         .execute(pool)
         .await?
         .rows_affected();
-    master_data::ensure_update_affected_one(&SPEC, affected)?;
+    master_data::ensure_update_affected_one(&SHOP_CRUD_SPEC, affected)?;
 
     Ok("Shop updated successfully".to_string())
 }
@@ -166,8 +156,8 @@ pub async fn delete_shop(
         .bind(shop_id)
         .fetch_one(&mut *tx)
         .await?;
-    master_data::reject_if_in_use(SPEC.entity_label, in_use)?;
-    master_data::run_delete_expect_one_in_tx(&SPEC, &mut tx, user_id, shop_id).await?;
+    master_data::reject_if_in_use(SHOP_CRUD_SPEC.entity_label, in_use)?;
+    master_data::run_delete_expect_one_in_tx(&SHOP_CRUD_SPEC, &mut tx, user_id, shop_id).await?;
     tx.commit().await?;
     Ok("Shop deleted successfully".to_string())
 }

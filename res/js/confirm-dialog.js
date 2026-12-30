@@ -15,18 +15,17 @@
 
 import i18n from './i18n.js';
 import { setupFocusTrap } from './modal-utils.js';
-
-const DIALOG_ID = 'confirm-dialog';
+import { CONFIRM_DIALOG_ID } from './consts.js';
 
 // Ends the question that is open now with the given answer; null when none is.
 let finish = null;
 
 function ensureDialog() {
-    let dialog = document.getElementById(DIALOG_ID);
+    let dialog = document.getElementById(CONFIRM_DIALOG_ID);
     if (dialog) return dialog;
 
     dialog = document.createElement('div');
-    dialog.id = DIALOG_ID;
+    dialog.id = CONFIRM_DIALOG_ID;
     dialog.className = 'modal hidden';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');

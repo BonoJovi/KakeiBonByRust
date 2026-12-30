@@ -5,7 +5,7 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN } from './consts.js';
+import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, AUTOCOMPLETE_DEBOUNCE_MS, API_ERROR_CODES } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
@@ -13,7 +13,7 @@ import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { formatApiError } from './master-crud.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
 import { setupFocusTrap } from './modal-utils.js';
@@ -39,13 +39,6 @@ const autocompleteState = {
     // only renders if its token still matches.
     requestToken: 0,
 };
-
-// Detail-form draft persisted across the round-trip to product-management.
-// When the user clicks "Open in product master" mid-edit, the in-flight form
-// state is serialized to sessionStorage so it can be restored when the user
-// comes back via the "Back to detail entry" button. The v1 suffix lets us
-// evolve the schema later without crashing on stale drafts in a session.
-const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
 
 export function buildDraftFromForm() {
     return {
@@ -666,8 +659,6 @@ async function loadDetails() {
 // ============================================================================
 // Product autocomplete (v2.6.0 master integration)
 // ============================================================================
-
-const AUTOCOMPLETE_DEBOUNCE_MS = 180;
 
 function installProductAutocomplete() {
     const input = document.getElementById('item-name');

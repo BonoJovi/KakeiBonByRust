@@ -2,13 +2,10 @@ use sqlx::{SqlitePool, Row};
 use serde::{Serialize, Deserialize};
 use crate::api_error::ApiError;
 use crate::{sql_queries, consts, validation};
+use crate::consts::TRANSACTION_ENTITY_LABEL;
 use crate::services::like_escape::escape_like_pattern;
 pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, TransactionDetail, SaveTransactionDetailRequest, TransactionDetailWithInfo, TransactionHeaderWithInfo, Transaction, TransactionListResponse, TransactionError, RecalcSummary, RecalcChangeEntry, RestoreSummary, DetailForRecalc};
 
-const ENTITY_LABEL: &str = "Transaction";
-
-/// Upper bound for page size in paginated transaction listings
-const MAX_PER_PAGE: i64 = 500;
 
 /// Transaction service for managing income/expense data
 pub struct TransactionService {
@@ -71,7 +68,7 @@ impl From<sqlx::Error> for TransactionError {
 impl From<TransactionError> for ApiError {
     fn from(err: TransactionError) -> Self {
         match err {
-            TransactionError::NotFound => ApiError::not_found(ENTITY_LABEL),
+            TransactionError::NotFound => ApiError::not_found(TRANSACTION_ENTITY_LABEL),
             TransactionError::ValidationError(msg) => ApiError::validation(msg),
             TransactionError::DatabaseError(msg) => ApiError::database(msg),
             TransactionError::TransferSameAccount => ApiError::transfer_same_account(),
@@ -331,13 +328,7 @@ fn find_matching_pattern(
         return Some(preferred);
     }
 
-    const PATTERNS: [(i64, i64); 4] = [
-        (consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED),
-        (consts::TAX_ROUND_HALF_UP, consts::TAX_EXCLUDED),
-        (consts::TAX_ROUND_UP, consts::TAX_EXCLUDED),
-        (consts::TAX_ROUND_DOWN, consts::TAX_INCLUDED),
-    ];
-    for (rounding, included) in PATTERNS {
+    for (rounding, included) in consts::TAX_SETTING_CANDIDATES {
         // Skip re-evaluating the preferred pair we already tried.
         if (rounding, included) == preferred {
             continue;
@@ -369,7 +360,7 @@ impl TransactionService {
         }
 
         // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > 999_999_999 {
+        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -545,7 +536,7 @@ impl TransactionService {
         // Clamp pagination input: per_page = 0 would divide by zero below and
         // negative values would produce a negative OFFSET.
         let page = page.max(1);
-        let per_page = per_page.clamp(1, MAX_PER_PAGE);
+        let per_page = per_page.clamp(1, consts::MAX_PER_PAGE);
 
         // Build WHERE clauses (with table alias 't.')
         let mut where_clauses = vec!["t.USER_ID = ?".to_string()];
@@ -1001,7 +992,7 @@ impl TransactionService {
         }
 
         // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > 999_999_999 {
+        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1255,7 +1246,7 @@ impl TransactionService {
         validate_item_name_length(&request.item_name)?;
 
         // Validate amount
-        if request.amount < 0 || request.amount > 999_999_999 {
+        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1365,7 +1356,7 @@ impl TransactionService {
         validate_item_name_length(&request.item_name)?;
 
         // Validate amount
-        if request.amount < 0 || request.amount > 999_999_999 {
+        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1948,7 +1939,7 @@ impl TransactionService {
         transaction_id: i64,
         new_total: i64,
     ) -> Result<(), TransactionError> {
-        if new_total < 0 || new_total > 999_999_999 {
+        if new_total < 0 || new_total > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));

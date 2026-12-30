@@ -2,9 +2,8 @@ use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
 use crate::api_error::ApiError;
 use crate::{sql_queries, consts};
+use crate::consts::CATEGORY_ENTITY_LABEL;
 pub use crate::types::category::{CategoryError, Category1, CategoryForEdit};
-
-const ENTITY_LABEL: &str = "Category";
 
 impl std::fmt::Display for CategoryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -41,8 +40,8 @@ impl From<sqlx::Error> for CategoryError {
 impl From<CategoryError> for ApiError {
     fn from(err: CategoryError) -> Self {
         match err {
-            CategoryError::NotFound => ApiError::not_found(ENTITY_LABEL),
-            CategoryError::DuplicateName(_) => ApiError::duplicate_name(ENTITY_LABEL),
+            CategoryError::NotFound => ApiError::not_found(CATEGORY_ENTITY_LABEL),
+            CategoryError::DuplicateName(_) => ApiError::duplicate_name(CATEGORY_ENTITY_LABEL),
             CategoryError::Validation(msg) => ApiError::validation(msg),
             CategoryError::DatabaseError(e) => ApiError::database(e.to_string()),
         }
@@ -346,14 +345,8 @@ pub(crate) async fn populate_default_categories_in_tx(
         return Ok(());
     }
     
-    // Seed SQL is embedded at compile time. Reading from a CWD-relative
-    // path silently works under `cargo tauri dev` (CWD = project root) but
-    // crashes installed .msi/.exe builds because the install directory is
-    // the CWD and `res/sql/default_categories_seed.sql` isn't shipped there.
-    const DEFAULT_CATEGORIES_SEED: &str = include_str!("../../res/sql/default_categories_seed.sql");
-
     // Replace :pUserID placeholder with actual user_id
-    let sql_content = DEFAULT_CATEGORIES_SEED.replace(":pUserID", &user_id.to_string());
+    let sql_content = sql_queries::DEFAULT_CATEGORIES_SEED.replace(":pUserID", &user_id.to_string());
     
     // First, create CATEGORY1 (fixed categories)
     let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();

@@ -7,6 +7,7 @@ import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar, setupFileMenuHandlers, setupLanguageMenu, setupLanguageMenuHandlers } from './menu.js';
 import * as AggCommon from './aggregation-common.js';
+import { NOT_APPLICABLE, MIN_YEAR, MAX_YEAR } from './consts.js';
 import { findMonthlyPeriodContaining } from './period.js';
 
 console.log('aggregation.js loaded');
@@ -114,14 +115,14 @@ function setupEventHandlers() {
 
     yearDownBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear > 1900) {
+        if (currentYear > MIN_YEAR) {
             yearInput.value = currentYear - 1;
         }
     });
 
     yearUpBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear < 2100) {
+        if (currentYear < MAX_YEAR) {
             yearInput.value = currentYear + 1;
         }
     });
@@ -163,7 +164,7 @@ async function executeAggregation() {
     const groupBy = groupBySelect.value;
 
     // Validate inputs
-    if (isNaN(year) || year < 1900 || year > 2100) {
+    if (isNaN(year) || year < MIN_YEAR || year > MAX_YEAR) {
         showMessage('error', i18n.t('aggregation.error_invalid_year') || 'Invalid year');
         return;
     }
@@ -283,8 +284,8 @@ function displayResults(results, groupBy) {
     footerTr.innerHTML = `
         <td>${i18n.t('aggregation.total') || 'Total'}</td>
         <td class="amount ${totalAmountClass}">${totalAmount >= 0 ? '+' : ''}${formatAmount(totalAmount)}</td>
-        <td class="amount">${additive ? totalCount.toLocaleString() : AggCommon.NOT_APPLICABLE}</td>
-        <td class="amount ${additive ? totalAvgClass : ''}">${additive ? `${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}` : AggCommon.NOT_APPLICABLE}</td>
+        <td class="amount">${additive ? totalCount.toLocaleString() : NOT_APPLICABLE}</td>
+        <td class="amount ${additive ? totalAvgClass : ''}">${additive ? `${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}` : NOT_APPLICABLE}</td>
     `;
     tfoot.appendChild(footerTr);
 }

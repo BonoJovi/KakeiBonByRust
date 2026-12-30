@@ -24,51 +24,7 @@
 import i18n from './i18n.js';
 import { showValidationError, showMaxLengthError, clearValidationError } from './validation-display.js';
 import { showToast } from './toast.js';
-
-/**
- * ApiError codes returned by the Rust master-CRUD services. Kept in
- * lock-step with `src/api_error.rs` (`CODE_*` constants) — if you
- * rename one on either side, rename it here too.
- */
-export const API_ERROR_CODES = Object.freeze({
-    DUPLICATE_NAME: 'duplicate_name',
-    DUPLICATE_CODE: 'duplicate_code',
-    NOT_FOUND: 'not_found',
-    MANUFACTURER_NOT_FOUND: 'manufacturer_not_found',
-    ADMIN_PROTECTED: 'admin_protected',
-    IN_USE: 'in_use',
-    VALIDATION: 'validation',
-    DATABASE: 'database',
-    // Fable-5 #1/#5 — password change rejected because the
-    // caller-supplied current password did not verify.
-    OLD_PASSWORD_INCORRECT: 'old_password_incorrect',
-    // Fable-5 #20 — TRANSFER save/update rejected because FROM and
-    // TO are the same account.
-    TRANSFER_SAME_ACCOUNT: 'transfer_same_account',
-    // A transaction or recurring rule left the account its category needs
-    // as the NONE account.
-    ACCOUNT_REQUIRED: 'account_required',
-    // Latent-audit M15 / M18 — recurring rule period outside the years
-    // with seeded holiday data.
-    RECURRING_PERIOD_OUT_OF_RANGE: 'recurring_period_out_of_range',
-    // A recurring rule's holiday shift would move an occurrence more than
-    // 14 days (CodeRabbit on #171).
-    RECURRING_HOLIDAY_SHIFT_TOO_LONG: 'recurring_holiday_shift_too_long',
-    // Latent-audit M2 — header update rejected because it changes the
-    // category1 of a transaction that has details.
-    CATEGORY1_HAS_DETAILS: 'category1_has_details',
-    // scan2-C5 — user delete rejected because it is the only general user.
-    LAST_GENERAL_USER: 'last_general_user',
-    // Latent-audit L23 — the administrator's password reset was refused
-    // because the user has encrypted data.
-    PASSWORD_RESET_ENCRYPTED_DATA: 'password_reset_encrypted_data',
-    // Transaction cancellation (a whole expense + its refund): the
-    // transaction cannot be cancelled, the refund date is before the
-    // expense, or an edit would change a cancelled pair.
-    CANCELLATION_NOT_ALLOWED: 'cancellation_not_allowed',
-    CANCELLATION_DATE_BEFORE_EXPENSE: 'cancellation_date_before_expense',
-    CANCELLATION_LOCKED: 'cancellation_locked',
-});
+import { API_ERROR_CODES } from './consts.js';
 
 /**
  * Extract a human-readable string from a Tauri command's rejected error.
