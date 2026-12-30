@@ -571,15 +571,6 @@ function transactionSummary(transaction) {
     return { text: cut + more, full: base + more };
 }
 
-function getCategoryLabel(category1Code) {
-    const labels = {
-        'EXPENSE': '支出 / Expense',
-        'INCOME': '収入 / Income',
-        'TRANSFER': '振替 / Transfer'
-    };
-    return labels[category1Code] || category1Code;
-}
-
 function formatAmount(amount) {
     return '¥' + amount.toLocaleString('ja-JP');
 }
