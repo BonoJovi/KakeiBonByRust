@@ -265,5 +265,25 @@
     ".claude/skills/**",
     "Cargo.lock",
     "**/package-lock.json"
+  ],
+  "index": [
+    {
+      "page": "docs/INDEX_ja.md",
+      "must_link": [
+        "docs/user/ja/*.md",
+        "docs/developer/ja/**/*.md",
+        "docs/testing/ja/*.md"
+      ],
+      "ignore": {}
+    },
+    {
+      "page": "docs/INDEX_en.md",
+      "must_link": [
+        "docs/user/en/*.md",
+        "docs/developer/en/**/*.md",
+        "docs/testing/en/*.md"
+      ],
+      "ignore": {}
+    }
   ]
 }
