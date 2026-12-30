@@ -30,12 +30,6 @@ description: How to build, launch and GUI-test the KakeiBon Tauri desktop app lo
   pages. Workaround: trigger the same shared handler from the index page, where logout does not
   navigate, and the log stays in the console.
 
-## Known pre-existing blockers to watch for
-- `res/js/account-management.js` may both import and re-declare `escapeHtml`
-  (`node --check res/js/account-management.js` reports "Identifier 'escapeHtml' has already been
-  declared"). The module then never loads: the account page renders untranslated English text and
-  has no menu bar, so any menu-related behaviour there is untestable until it is fixed.
-
 ## Menu behaviour gotchas
 - Page-specific scripts (`dashboard.js`, `*-management.js`) install their own dropdown handlers
   guarded by `dataset.initialized`, competing with `res/js/menu.js`. Which one wins depends on

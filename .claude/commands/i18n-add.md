@@ -1,3 +1,7 @@
+---
+description: Add or change user-facing text (i18n resources) without RESOURCE_ID conflicts. Use whenever a screen, message or error needs new wording in ja/en.
+---
+
 # Add i18n Resources
 
 Procedure for safely adding new i18n resources without ID conflicts.

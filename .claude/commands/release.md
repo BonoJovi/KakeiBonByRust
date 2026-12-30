@@ -1,3 +1,7 @@
+---
+description: Release checklist for KakeiBon. Use when bumping the version, preparing a release commit or creating a release tag.
+---
+
 # Release Workflow
 
 Release checklist for KakeiBon. Run this before creating a release tag.
@@ -34,10 +38,12 @@ grep -A1 '^name = "app"' Cargo.lock | grep version
 **コミット前に必ず実行すること。スキップ禁止。**
 
 ```bash
-./scripts/check-release.sh
+./scripts/check-release-docs.sh   # versions and dates agree across files and docs
+./scripts/check-release.sh        # release build and Rust tests
+(cd tests/frontend && npm test)   # frontend tests
 ```
 
-This verifies version consistency, build, and tests. **All checks must pass before proceeding.**
+**All three must pass before proceeding.** `check-release.sh` alone checks neither the versions nor the frontend.
 
 ### 4. Commit & Merge
 
