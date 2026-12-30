@@ -193,5 +193,77 @@
         "docs/testing/ja/FRONTEND_TEST_INDEX.md": "the English index is a per-file summary; the Japanese one lists the test cases"
       }
     }
+  ],
+  "map": [
+    {
+      "code": [
+        "src/commands/*.rs",
+        "src/api_error.rs",
+        "src/types/*.rs"
+      ],
+      "docs": "docs/developer/*/api/*.md"
+    },
+    {
+      "code": [
+        "res/sql/dbaccess.sql",
+        "src/db.rs"
+      ],
+      "docs": [
+        "docs/developer/*/design/DATABASE_DESIGN*.md",
+        "docs/developer/*/guides/DATABASE_MIGRATION.md"
+      ]
+    },
+    {
+      "code": [
+        "src/*.rs",
+        "src/**/*.rs",
+        "res/*.html",
+        "res/js/*.js"
+      ],
+      "docs": [
+        ".ai-context/architecture/PROJECT_STRUCTURE.md",
+        "docs/developer/*/design/ARCHITECTURE*.md"
+      ]
+    },
+    {
+      "code": [
+        "res/*.html",
+        "res/js/*.js",
+        "res/css/*.css"
+      ],
+      "docs": [
+        "docs/user/**/*.md"
+      ]
+    },
+    {
+      "code": [
+        "src/**/unit_tests/*.rs",
+        "src/**/latent_audit/*.rs"
+      ],
+      "docs": "docs/testing/*/BACKEND_TEST_INDEX.md"
+    },
+    {
+      "code": "tests/frontend/**/*.js",
+      "docs": "docs/testing/*/FRONTEND_TEST_INDEX.md"
+    },
+    {
+      "code": [
+        ".claude/checks.conf",
+        ".claude/hooks/*",
+        ".github/workflows/*.yml",
+        "scripts/*"
+      ],
+      "docs": [
+        "docs/developer/*/guides/DEVELOPER_GUIDE.md",
+        "docs/testing/*/TEST_OVERVIEW.md"
+      ]
+    }
+  ],
+  "map_ignore": [
+    "**/*.md",
+    "docs/docs-sync.json",
+    ".claude/skills/**",
+    "Cargo.lock",
+    "**/package-lock.json"
   ]
 }
