@@ -203,7 +203,7 @@ function setupEventListeners() {
     addTransactionBtn.addEventListener('click', openTransactionModal);
 
     // Initialize transaction modal with common Modal class
-    initializeTransactionModal();
+    initializeTransactionModal(loadTransactions);
 
     // Setup spinner buttons for amount range filters
     setupAmountSpinners();
@@ -726,7 +726,8 @@ let cancellationModal = null;
 // The header of the transaction being edited, as loaded (cancellation).
 let loadedTransaction = null;
 
-function initializeTransactionModal() {
+// reloadTransactions: called after a save or cancellation changes the list.
+function initializeTransactionModal(reloadTransactions) {
     const category1Select = document.getElementById('category1');
     
     // Initialize Modal instance
@@ -803,7 +804,7 @@ function initializeTransactionModal() {
             loadedModalFields = mode === 'edit' ? JSON.stringify(collectModalFields()) : null;
         },
         onSave: async (formData) => {
-            await handleTransactionSubmit(new Event('submit'));
+            await handleTransactionSubmit(new Event('submit'), reloadTransactions);
         },
         onClose: () => {
             editingTransactionId = null;
@@ -873,8 +874,8 @@ function initializeTransactionModal() {
         });
     }
 
-    initializeSaveBeforeDetailsModal();
-    initializeCancellationModal();
+    initializeSaveBeforeDetailsModal(reloadTransactions);
+    initializeCancellationModal(reloadTransactions);
 }
 
 function openDetailScreen(transactionId) {
@@ -886,7 +887,7 @@ function openDetailScreen(transactionId) {
 // WebKitGTK. Its Save button runs the normal header save; the Modal's own
 // guard and loading state keep it from being sent twice, and the
 // transaction modal behind it cannot be clicked meanwhile.
-function initializeSaveBeforeDetailsModal() {
+function initializeSaveBeforeDetailsModal(reloadTransactions) {
     if (!document.getElementById('save-before-details-modal')) return;
     saveBeforeDetailsModal = new Modal('save-before-details-modal', {
         closeButtonId: 'close-save-before-details',
@@ -897,7 +898,7 @@ function initializeSaveBeforeDetailsModal() {
         closeOnEscape: false,
         onSave: async (data) => {
             try {
-                await handleTransactionSubmit(new Event('submit'));
+                await handleTransactionSubmit(new Event('submit'), reloadTransactions);
             } catch {
                 // The save already showed why. This dialog closes and the
                 // edit modal stays open with the typed values.
@@ -980,7 +981,7 @@ function defaultRefundDateTimeLocal(expenseDate) {
     return expenseLocal > nowLocal ? expenseLocal : nowLocal;
 }
 
-function initializeCancellationModal() {
+function initializeCancellationModal(reloadTransactions) {
     if (!document.getElementById('cancellation-modal')) return;
     cancellationModal = new Modal('cancellation-modal', {
         formId: 'cancellation-form',
@@ -993,7 +994,7 @@ function initializeCancellationModal() {
                 defaultRefundDateTimeLocal(loadedTransaction?.transaction_date);
         },
         onSave: async (data) => {
-            await registerCancellation(data.transactionId);
+            await registerCancellation(data.transactionId, reloadTransactions);
         }
     });
     document.addEventListener('keydown', (e) => {
@@ -1017,7 +1018,7 @@ function initializeCancellationModal() {
     });
 }
 
-async function registerCancellation(transactionId) {
+async function registerCancellation(transactionId, reloadTransactions) {
     const refundInput = document.getElementById('cancellation-refund-date').value;
     // datetime-local (YYYY-MM-DDTHH:mm) → the stored form, as the save does.
     const refundDate = refundInput.replace('T', ' ') + ':00';
@@ -1037,7 +1038,7 @@ async function registerCancellation(transactionId) {
     }
     showToast(i18n.t('transaction_mgmt.cancel_success'), { variant: 'success' });
     transactionModal.close();
-    await loadTransactions();
+    await reloadTransactions();
 }
 
 async function openTransactionModal(transactionId = null) {
@@ -1304,7 +1305,7 @@ function handleCategory1Change(event) {
     }
 }
 
-async function handleTransactionSubmit(event) {
+async function handleTransactionSubmit(event, reloadTransactions) {
     event.preventDefault();
 
     const transactionDateInput = document.getElementById('transaction-date').value;
@@ -1444,7 +1445,7 @@ async function handleTransactionSubmit(event) {
         
         // Close modal and reload list
         transactionModal.close();
-        await loadTransactions();
+        await reloadTransactions();
         
     } catch (error) {
         console.error('Failed to save transaction:', error);
