@@ -82,8 +82,8 @@ describe('user management (admin) — regression (latent audit 2026-09)', () => 
     test('should show the created and updated times in local time when they are stored in UTC', () => {
         // Stored values are UTC; the tests run with TZ=Asia/Tokyo (UTC+9).
         const cells = (id) => {
-            const btn = document.querySelector(`#user-list .btn-edit[data-user-id="${id}"]`);
-            return [...btn.closest('tr').querySelectorAll('td')].map((td) => td.textContent.trim());
+            const button = document.querySelector(`#user-list .btn-edit[data-user-id="${id}"]`);
+            return [...button.closest('tr').querySelectorAll('td')].map((td) => td.textContent.trim());
         };
         const admin = cells(1);
         expect(admin[3]).toBe('2026-01-01 09:00:00');

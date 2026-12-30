@@ -8,7 +8,7 @@ import { singleFlight } from '../../res/js/single-flight.js';
 function deferred() {
     let resolve;
     let reject;
-    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    const promise = new Promise((response, rej) => { resolve = response; reject = rej; });
     return { promise, resolve, reject };
 }
 

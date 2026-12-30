@@ -140,7 +140,7 @@ export function showToast(message, options = {}) {
     // initial (hidden) state and animates into the visible one.
     const raf = (typeof requestAnimationFrame === 'function')
         ? requestAnimationFrame
-        : (cb) => setTimeout(cb, 16);
+        : (callback) => setTimeout(callback, 16);
     raf(() => toast.classList.add('show'));
 
     let exitTimer = null;

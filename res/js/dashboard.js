@@ -223,10 +223,10 @@ async function loadDashboardData() {
                     fetchMonthlyPeriodBounds(oldest.year, oldest.month),
                     fetchMonthlyPeriodBounds(newest.year, newest.month),
                 ]);
-                const fmt = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+                const formatShortDate = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
                 const rangeOpen = lang === 'ja' ? '（' : ' (';
                 const rangeClose = lang === 'ja' ? '）' : ')';
-                trendPeriod = `${oldestBase}${separator}${newestBase}${rangeOpen}${fmt(oldestBounds.start)}${separator}${fmt(newestBounds.end)}${rangeClose}`;
+                trendPeriod = `${oldestBase}${separator}${newestBase}${rangeOpen}${formatShortDate(oldestBounds.start)}${separator}${formatShortDate(newestBounds.end)}${rangeClose}`;
             } else {
                 trendPeriod = `${oldestBase}${separator}${newestBase}`;
             }
@@ -593,14 +593,14 @@ async function changeLanguage(lang) {
 // Holds the backup path returned by the most recent recalc, so the rollback
 // button knows which file to point `restore_totals_from_backup` at without
 // asking the user to remember it.
-let lastRecalcBackupPath = null;
+let lastRecalculationBackupPath = null;
 
 function setupMaintenanceHandlers() {
     const recalcBtn = document.getElementById('recalc-totals-btn');
     const rollbackBtn = document.getElementById('rollback-totals-btn');
     if (!recalcBtn || !rollbackBtn) return;
 
-    recalcBtn.addEventListener('click', handleRecalcAllTotals);
+    recalcBtn.addEventListener('click', handleRecalculateAllTotals);
     rollbackBtn.addEventListener('click', handleRollbackTotals);
 }
 
@@ -668,7 +668,7 @@ function renderChangelog(changes) {
     details.classList.remove('hidden');
 }
 
-async function handleRecalcAllTotals() {
+async function handleRecalculateAllTotals() {
     const confirmed = await confirmDialog({
         message: i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'),
         confirmLabel: i18n.t('maintenance.recalc_button'),
@@ -681,19 +681,19 @@ async function handleRecalcAllTotals() {
 
     try {
         const summary = await invoke('recalculate_all_transaction_totals');
-        lastRecalcBackupPath = summary.backup_path;
+        lastRecalculationBackupPath = summary.backup_path;
 
         // Reveal the rollback button so the user can undo this in one click
         // if anything looks wrong, without having to find the backup file
         // themselves on disk.
         document.getElementById('rollback-totals-btn').classList.remove('hidden');
 
-        const msg = i18n.t('maintenance.recalc_success')
+        const message = i18n.t('maintenance.recalc_success')
             .replace('{0}', summary.settings_corrected)
             .replace('{1}', summary.total_overwritten)
             .replace('{2}', summary.skipped)
             .replace('{3}', summary.total_headers);
-        showMaintenanceMessage('success', msg);
+        showMaintenanceMessage('success', message);
 
         renderChangelog(summary.changes);
 
@@ -711,7 +711,7 @@ async function handleRecalcAllTotals() {
 }
 
 async function handleRollbackTotals() {
-    if (!lastRecalcBackupPath) {
+    if (!lastRecalculationBackupPath) {
         showMaintenanceMessage('error', i18n.t('maintenance.rollback_no_backup'));
         return;
     }
@@ -727,14 +727,14 @@ async function handleRollbackTotals() {
 
     try {
         const summary = await invoke('restore_totals_from_backup', {
-            backupPath: lastRecalcBackupPath
+            backupPath: lastRecalculationBackupPath
         });
-        const msg = i18n.t('maintenance.rollback_success').replace('{0}', summary.restored);
-        showMaintenanceMessage('success', msg);
+        const message = i18n.t('maintenance.rollback_success').replace('{0}', summary.restored);
+        showMaintenanceMessage('success', message);
 
         // Hide the rollback button now that it has been used.
         rollbackBtn.classList.add('hidden');
-        lastRecalcBackupPath = null;
+        lastRecalculationBackupPath = null;
 
         await loadDashboardData();
     } catch (error) {

@@ -96,7 +96,7 @@ describe('detail item-name product suggestions', () => {
 
     test('should put the medium and minor categories before the item name when the detail window is shown', () => {
         const ids = [...document.querySelectorAll('#detail-form input, #detail-form select')]
-            .map((el) => el.id);
+            .map((element) => element.id);
         expect(ids.indexOf('category2-code')).toBeLessThan(ids.indexOf('category3-code'));
         expect(ids.indexOf('category3-code')).toBeLessThan(ids.indexOf('item-name'));
     });

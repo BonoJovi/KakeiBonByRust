@@ -603,15 +603,15 @@ async function loadDetails() {
         `).join('');
         
         // Add event listeners to dynamically created buttons
-        document.querySelectorAll('.edit-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.edit-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 editDetail(detailId);
             });
         });
         
-        document.querySelectorAll('.delete-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.delete-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 confirmDeleteDetail(detailId);
             });
@@ -773,7 +773,7 @@ async function handleDetailFormSubmit(event) {
     const category2Code = document.getElementById('category2-code').value;
     const category3Code = document.getElementById('category3-code').value;
     // Fable-5 review #10 — money fields used to be read with
-    // `parseInt(el.value) || 0`, which silently truncated decimals
+    // `parseInt(element.value) || 0`, which silently truncated decimals
     // (`"1099.5"` → 1099, half-yen loss) and locale-comma inputs
     // (`"1,099"` → 1, 99% off). `parseAmountStrict` returns null on
     // any non-integer shape; each field is checked below so the user
@@ -868,9 +868,9 @@ async function handleDetailFormSubmit(event) {
         // Reconcile cached header total with the new detail set. Prompts the
         // user if a drift was introduced; either way, the subsequent
         // loadTransactionHeader() refreshes the display.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDetailModal();
@@ -1002,9 +1002,9 @@ async function handleDeleteConfirm() {
 
         // Same recalculation handshake the save flow uses — a delete can also
         // change the recommended header total.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDeleteModal();

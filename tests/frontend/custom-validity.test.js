@@ -41,7 +41,7 @@ function numberField(attrs) {
 }
 
 // Submit-time check: fires `invalid` on each failing field, as a submit does.
-const check = (el) => el.form.checkValidity();
+const check = (element) => element.form.checkValidity();
 
 describe('native validation bubbles in the UI language', () => {
     beforeEach(() => t.mockClear());
@@ -72,23 +72,23 @@ describe('native validation bubbles in the UI language', () => {
 
     // jsdom never reports badInput, so the choice is checked on stand-ins.
     test('should give the number message when a number field cannot be read as a number', () => {
-        const el = { type: 'number', validity: { badInput: true, valueMissing: true } };
-        expect(customValidityMessage(el, t)).toBe('[validation.number]');
+        const element = { type: 'number', validity: { badInput: true, valueMissing: true } };
+        expect(customValidityMessage(element, t)).toBe('[validation.number]');
     });
 
     test('should give the date message, not the number one, when a date is only partly filled in', () => {
-        const el = { type: 'date', validity: { badInput: true, valueMissing: true } };
-        expect(customValidityMessage(el, t)).toBe('[validation.date_incomplete]');
+        const element = { type: 'date', validity: { badInput: true, valueMissing: true } };
+        expect(customValidityMessage(element, t)).toBe('[validation.date_incomplete]');
     });
 
     test('should give the date-time message when a date-time is only partly filled in', () => {
-        const el = { type: 'datetime-local', validity: { badInput: true, valueMissing: true } };
-        expect(customValidityMessage(el, t)).toBe('[validation.datetime_incomplete]');
+        const element = { type: 'datetime-local', validity: { badInput: true, valueMissing: true } };
+        expect(customValidityMessage(element, t)).toBe('[validation.datetime_incomplete]');
     });
 
     test('should leave the WebView message when another field type has bad input', () => {
-        const el = { type: 'time', validity: { badInput: true } };
-        expect(customValidityMessage(el, t)).toBe('');
+        const element = { type: 'time', validity: { badInput: true } };
+        expect(customValidityMessage(element, t)).toBe('');
     });
 
     test('should clear the message when the value changes so the next submit checks again', () => {

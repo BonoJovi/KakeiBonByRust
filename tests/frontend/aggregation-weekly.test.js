@@ -66,8 +66,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show an error when the date is in the future', async () => {
@@ -80,9 +80,9 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toMatch(/future/i);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toMatch(/future/i);
         });
 
         it('should show no error when the date is today', async () => {
@@ -94,8 +94,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show an error when the date is empty', async () => {
@@ -104,8 +104,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 
@@ -200,8 +200,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(200);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 
@@ -300,8 +300,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the reference date is a Sunday', async () => {
@@ -314,8 +314,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the reference date is a Saturday', async () => {
@@ -328,8 +328,8 @@ describe('Weekly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
     });
 });

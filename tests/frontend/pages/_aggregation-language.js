@@ -64,7 +64,7 @@ export async function runLanguageChangeScenario(jest, cfg) {
     // What the shared language menu runs after the language changed: the
     // callback the screen handed to setupLanguageMenu.
     const changeLanguage = async () => {
-        const callbacks = menu.setupLanguageMenu.mock.calls.map(([cb]) => cb).filter(Boolean);
+        const callbacks = menu.setupLanguageMenu.mock.calls.map(([callback]) => callback).filter(Boolean);
         const onLanguageChanged = callbacks[callbacks.length - 1];
         if (onLanguageChanged) await onLanguageChanged();
         await flush(20);

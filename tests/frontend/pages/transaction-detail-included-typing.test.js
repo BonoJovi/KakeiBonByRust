@@ -1,6 +1,6 @@
 // Typing a tax-included amount digit by digit keeps every digit and saves the typed price (latent-audit scan2-T1)
 /**
- * T1  detail-tax-calc.js calcFromIncluding runs on every `input` event and
+ * T1  detail-tax-calc.js updateFromIncluding runs on every `input` event and
  *     writes `includedCorrected` back into the field being typed. Under the
  *     default header rounding (floor) at 10 %, the prefix "10" cannot be
  *     produced, so it is rewritten to 9 and typing "100" ends as 90.

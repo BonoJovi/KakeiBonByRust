@@ -22,7 +22,7 @@ const RES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 function loadBody(htmlFile) {
     const html = fs.readFileSync(path.join(RES_DIR, htmlFile), 'utf8');
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    doc.querySelectorAll('script').forEach((el) => el.remove());
+    doc.querySelectorAll('script').forEach((element) => element.remove());
     document.body.innerHTML = doc.body.innerHTML;
 }
 

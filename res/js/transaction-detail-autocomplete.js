@@ -92,11 +92,11 @@ function renderAutocomplete(candidates) {
         return;
     }
 
-    dropdown.innerHTML = candidates.map((c, idx) => {
+    dropdown.innerHTML = candidates.map((c, index) => {
         const manuf = c.manufacturer_name
             ? `<span class="product-autocomplete-item__manufacturer">(${escapeHtml(c.manufacturer_name)})</span>`
             : '';
-        return `<div class="product-autocomplete-item" data-idx="${idx}" role="option">
+        return `<div class="product-autocomplete-item" data-idx="${index}" role="option">
             <span class="product-autocomplete-item__name">${escapeHtml(c.product_name)}</span>${manuf}
         </div>`;
     }).join('');
@@ -140,9 +140,9 @@ function moveActive(delta) {
 
     const dropdown = document.getElementById('product-autocomplete-dropdown');
     if (!dropdown) return;
-    dropdown.querySelectorAll('.product-autocomplete-item').forEach((el, idx) => {
-        el.classList.toggle('product-autocomplete-item--active', idx === next);
-        if (idx === next) el.scrollIntoView({ block: 'nearest' });
+    dropdown.querySelectorAll('.product-autocomplete-item').forEach((element, index) => {
+        element.classList.toggle('product-autocomplete-item--active', index === next);
+        if (index === next) element.scrollIntoView({ block: 'nearest' });
     });
 }
 
@@ -150,8 +150,8 @@ function handleAutocompleteMousedown(event) {
     const target = event.target.closest('.product-autocomplete-item');
     if (!target) return;
     event.preventDefault(); // keep input focus
-    const idx = parseInt(target.dataset.idx, 10);
-    if (!Number.isNaN(idx)) selectCandidate(idx);
+    const index = parseInt(target.dataset.idx, 10);
+    if (!Number.isNaN(index)) selectCandidate(index);
 }
 
 function selectCandidate(index) {

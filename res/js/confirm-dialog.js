@@ -51,11 +51,11 @@ function ensureDialog() {
 /**
  * Ask a yes/no question in an app window.
  *
- * @param {object} opts
- * @param {string} opts.message - The question; line breaks are kept.
- * @param {string} opts.confirmLabel - Text of the confirm button.
- * @param {boolean} [opts.danger=false] - Red confirm button (deleting).
- * @param {string} [opts.title] - Window title; defaults to common.confirm.
+ * @param {object} options
+ * @param {string} options.message - The question; line breaks are kept.
+ * @param {string} options.confirmLabel - Text of the confirm button.
+ * @param {boolean} [options.danger=false] - Red confirm button (deleting).
+ * @param {string} [options.title] - Window title; defaults to common.confirm.
  * @returns {Promise<boolean>} true only when the confirm button is pressed;
  *   Cancel, ×, Esc and a click outside the window answer false.
  */

@@ -42,11 +42,11 @@ const { invoke } = mockPageModules(jest, {
                 return [{ user_id: 1, name: 'admin', role: 0, entry_dt: '2026-01-01 00:00:00', update_dt: null }];
             case 'create_general_user': {
                 // Mirror src/validation.rs::validate_password.
-                const pw = args.password;
-                if (pw.trim() === '') {
+                const password = args.password;
+                if (password.trim() === '') {
                     return Promise.reject({ code: 'validation', message: 'Password cannot be empty!' });
                 }
-                if ([...pw].length < 16) {
+                if ([...password].length < 16) {
                     return Promise.reject({ code: 'validation', message: 'Password must be at least 16 characters long!' });
                 }
                 return 5;

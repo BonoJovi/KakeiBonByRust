@@ -74,8 +74,8 @@ export function setupFocusTrap(modalOrId) {
     const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
     if (!modal) return () => {};
 
-    const isShown = (el) => {
-        for (let node = el; node && node !== modal.parentNode; node = node.parentElement) {
+    const isShown = (element) => {
+        for (let node = element; node && node !== modal.parentNode; node = node.parentElement) {
             if (node.hidden || node.classList?.contains('hidden') || node.style?.display === 'none') {
                 return false;
             }
@@ -85,7 +85,7 @@ export function setupFocusTrap(modalOrId) {
 
     const focusableElements = () => Array.from(modal.querySelectorAll(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )).filter((el) => !el.disabled && el.type !== 'hidden' && isShown(el));
+    )).filter((element) => !element.disabled && element.type !== 'hidden' && isShown(element));
 
     const handleFocusTrap = function(e) {
         // Handle Tab key (with or without Shift modifier)

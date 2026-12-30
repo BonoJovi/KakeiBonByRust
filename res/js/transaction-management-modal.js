@@ -72,11 +72,11 @@ export function initializeTransactionModal(reloadTransactions) {
             now.setSeconds(0);
             now.setMilliseconds(0);
             // Format: YYYY-MM-DDTHH:mm (datetime-local format)
-            const dateTimeStr = now.getFullYear() + '-' 
+            const dateTimeString = now.getFullYear() + '-' 
                 + String(now.getMonth() + 1).padStart(2, '0') + '-'
                 + String(now.getDate()).padStart(2, '0') + 'T'
                 + String(now.getHours()).padStart(2, '0') + ':00';
-            document.getElementById('transaction-date').value = dateTimeStr;
+            document.getElementById('transaction-date').value = dateTimeString;
             
             // Reset detail count for new transaction
             const countElement = document.getElementById('detail-count-info');
@@ -917,8 +917,8 @@ async function saveModalState() {
 // empty rather than skipped.
 function applyModalDraft(modalData, { allowDisabled }) {
     const setValue = (id, value) => {
-        const el = document.getElementById(id);
-        if (el && value !== undefined && value !== null) el.value = value;
+        const element = document.getElementById(id);
+        if (element && value !== undefined && value !== null) element.value = value;
     };
 
     setValue('transaction-date', modalData.transaction_date);

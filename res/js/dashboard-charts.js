@@ -10,7 +10,7 @@ let charts = {
 };
 
 export function updateExpensePieChart(data, colorMap) {
-    const ctx = document.getElementById('expense-pie-chart');
+    const canvas = document.getElementById('expense-pie-chart');
     const noDataEl = document.getElementById('expense-pie-no-data');
 
     // Filter expenses only (group_key starts with "EXPENSE/")
@@ -21,12 +21,12 @@ export function updateExpensePieChart(data, colorMap) {
             charts.expensePie.destroy();
             charts.expensePie = null;
         }
-        ctx.style.display = 'none';
+        canvas.style.display = 'none';
         noDataEl.classList.remove('hidden');
         return;
     }
 
-    ctx.style.display = 'block';
+    canvas.style.display = 'block';
     noDataEl.classList.add('hidden');
 
     // Destroy existing chart
@@ -37,7 +37,7 @@ export function updateExpensePieChart(data, colorMap) {
     // Use color map for consistent colors
     const colors = expenses.map(d => colorMap[d.group_key] || CHART_COLORS[0]);
 
-    charts.expensePie = new Chart(ctx, {
+    charts.expensePie = new Chart(canvas, {
         type: 'pie',
         data: {
             labels: expenses.map(groupLabel),
@@ -81,7 +81,7 @@ function groupLabel(d) {
 }
 
 export function updateCategoryBarChart(data, colorMap) {
-    const ctx = document.getElementById('category-bar-chart');
+    const canvas = document.getElementById('category-bar-chart');
     const noDataEl = document.getElementById('category-bar-no-data');
 
     // The bar chart plots expenses only, so a month with income alone has
@@ -93,12 +93,12 @@ export function updateCategoryBarChart(data, colorMap) {
             charts.categoryBar.destroy();
             charts.categoryBar = null;
         }
-        ctx.style.display = 'none';
+        canvas.style.display = 'none';
         noDataEl.classList.remove('hidden');
         return;
     }
 
-    ctx.style.display = 'block';
+    canvas.style.display = 'block';
     noDataEl.classList.add('hidden');
 
     // Destroy existing chart
@@ -118,7 +118,7 @@ export function updateCategoryBarChart(data, colorMap) {
     // Use color map for consistent colors with pie chart
     const colors = top10Expenses.map(d => colorMap[d.group_key] || CHART_COLORS[0]);
 
-    charts.categoryBar = new Chart(ctx, {
+    charts.categoryBar = new Chart(canvas, {
         type: 'bar',
         data: {
             labels: top10Expenses.map(d => truncateLabel(groupLabel(d), 15)),
@@ -166,7 +166,7 @@ export function updateCategoryBarChart(data, colorMap) {
 }
 
 export function updateMonthlyTrendChart(monthlyData) {
-    const ctx = document.getElementById('monthly-trend-chart');
+    const canvas = document.getElementById('monthly-trend-chart');
     const noDataEl = document.getElementById('monthly-trend-no-data');
 
     if (!monthlyData || monthlyData.length === 0) {
@@ -174,12 +174,12 @@ export function updateMonthlyTrendChart(monthlyData) {
             charts.monthlyTrend.destroy();
             charts.monthlyTrend = null;
         }
-        ctx.style.display = 'none';
+        canvas.style.display = 'none';
         noDataEl.classList.remove('hidden');
         return;
     }
 
-    ctx.style.display = 'block';
+    canvas.style.display = 'block';
     noDataEl.classList.add('hidden');
 
     // Extract expense and income totals for each month
@@ -199,7 +199,7 @@ export function updateMonthlyTrendChart(monthlyData) {
         charts.monthlyTrend.destroy();
     }
 
-    charts.monthlyTrend = new Chart(ctx, {
+    charts.monthlyTrend = new Chart(canvas, {
         type: 'line',
         data: {
             labels: labels,

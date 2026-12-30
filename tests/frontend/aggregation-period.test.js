@@ -66,8 +66,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should reject when start date is after end date', async () => {
@@ -77,9 +77,9 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toMatch(/start.*end|range/i);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toMatch(/start.*end|range/i);
         });
 
         it('should show an error when the start date is in the future', async () => {
@@ -93,9 +93,9 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toMatch(/future/i);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toMatch(/future/i);
         });
 
         it('should show an error when the end date is in the future', async () => {
@@ -109,9 +109,9 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toMatch(/future/i);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toMatch(/future/i);
         });
 
         it('should show no error when the start and end dates are the same', async () => {
@@ -124,8 +124,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show an error when the start date is empty', async () => {
@@ -135,8 +135,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
 
         it('should show an error when the end date is empty', async () => {
@@ -146,8 +146,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 
@@ -211,8 +211,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(200);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 
@@ -226,8 +226,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the period is one month', async () => {
@@ -239,8 +239,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the period is a quarter', async () => {
@@ -252,8 +252,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the period is 5 days', async () => {
@@ -265,8 +265,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
     });
 
@@ -325,8 +325,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show no error when the period is February of a leap year', async () => {
@@ -338,8 +338,8 @@ describe('Period Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
     });
 });

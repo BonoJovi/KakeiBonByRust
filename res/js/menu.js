@@ -26,19 +26,19 @@ function mapAuthErrorCode(err) {
         case AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED:
             return i18n.t('error.setup_completed');
         case API_ERROR_CODES.VALIDATION: {
-            const msg = String(err.message || '');
+            const message = String(err.message || '');
             // Latent-audit L25: the backend now also validates the username
             // ("Username cannot be empty"), so tell the fields apart by the
             // message's leading label instead of matching 'cannot be empty'
             // alone — that used to report a blank username as a blank
             // password.
-            if (msg.startsWith('Username') && msg.includes('cannot be empty')) {
+            if (message.startsWith('Username') && message.includes('cannot be empty')) {
                 return i18n.t('error.username_required');
             }
-            if (msg.startsWith('Password') && msg.includes('cannot be empty')) {
+            if (message.startsWith('Password') && message.includes('cannot be empty')) {
                 return i18n.t('error.password_empty');
             }
-            if (msg.startsWith('Password') && msg.includes('at least')) {
+            if (message.startsWith('Password') && message.includes('at least')) {
                 return i18n.t('error.password_too_short');
             }
             return null;
@@ -334,9 +334,9 @@ function setupAdminMenu() {
         setupMasterDataSubmenu(adminDropdown);
         
         // Transaction Management (direct item between two has-submenu items)
-        const transactionMgmtItem = adminDropdown.querySelector('.dropdown-item:not(.has-submenu)[data-i18n="menu.transaction_management"]');
-        if (transactionMgmtItem) {
-            transactionMgmtItem.addEventListener('click', function(e) {
+        const transactionManagementItem = adminDropdown.querySelector('.dropdown-item:not(.has-submenu)[data-i18n="menu.transaction_management"]');
+        if (transactionManagementItem) {
+            transactionManagementItem.addEventListener('click', function(e) {
                 console.log('Transaction Management item clicked');
                 window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
                 adminDropdown.classList.remove('show');

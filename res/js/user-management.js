@@ -859,7 +859,7 @@ function showMessage(elementId, message, type) {
 }
 
 // Stored timestamps are UTC; show them in the user's local time.
-function formatDateTime(dateTimeStr) {
-    if (!dateTimeStr) return '-';
-    return escapeHtml(formatUtcAsLocalDateTime(dateTimeStr));
+function formatDateTime(dateTimeString) {
+    if (!dateTimeString) return '-';
+    return escapeHtml(formatUtcAsLocalDateTime(dateTimeString));
 }

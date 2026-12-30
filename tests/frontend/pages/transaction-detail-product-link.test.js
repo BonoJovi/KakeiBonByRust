@@ -238,7 +238,7 @@ describe('transaction detail screen — product link of the item name', () => {
             await showSuggestions();
             expect(dropdownOpen()).toBe(true);
             const items = dropdown().querySelectorAll('.product-autocomplete-item');
-            expect([...items].map((el) => el.textContent)).toEqual([
+            expect([...items].map((element) => element.textContent)).toEqual([
                 expect.stringContaining('サバ缶'),
                 expect.stringContaining('味噌'),
             ]);

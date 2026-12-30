@@ -73,8 +73,8 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg === null || !isVisible(".message.error")).toBe(true);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage === null || !isVisible(".message.error")).toBe(true);
         });
 
         it('should show an error when the year is below 1900', async () => {
@@ -83,9 +83,9 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toContain('year');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toContain('year');
         });
 
         it('should show an error when the year is above 2100', async () => {
@@ -94,9 +94,9 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toContain('year');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toContain('year');
         });
 
         it('should show no error when the year is 1900 (lower bound)', async () => {
@@ -106,9 +106,9 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
+            const errorMessage = document.querySelector('.message.error');
             // 1900 is not future date, should be accepted
-            expect(errorMsg === null || !isVisible(".message.error")).toBe(true);
+            expect(errorMessage === null || !isVisible(".message.error")).toBe(true);
         });
 
         it('should keep the year when it is set to 2100 (upper bound)', () => {
@@ -132,8 +132,8 @@ describe('Monthly Aggregation Tests', () => {
 
                 await waitFor(50);
 
-                const errorMsg = document.querySelector('.message.error');
-                expect(errorMsg === null || !isVisible(".message.error")).toBe(true);
+                const errorMessage = document.querySelector('.message.error');
+                expect(errorMessage === null || !isVisible(".message.error")).toBe(true);
             }
         });
     });
@@ -279,9 +279,9 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(200);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toContain('Database connection failed');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toContain('Database connection failed');
         });
 
         it('should format the amount with thousands separators when the result is shown', async () => {
@@ -419,9 +419,9 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
-            expect(errorMsg.textContent).toMatch(/future/i);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
+            expect(errorMessage.textContent).toMatch(/future/i);
         });
 
         it('should show no error when the month is the current month', async () => {
@@ -434,8 +434,8 @@ describe('Monthly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg === null || !isVisible(".message.error")).toBe(true);
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage === null || !isVisible(".message.error")).toBe(true);
         });
     });
 });

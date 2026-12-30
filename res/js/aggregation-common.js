@@ -73,16 +73,16 @@ export function renderResults(results, tbody, tfoot, groupBy) {
         row.appendChild(countCell);
         
         // Average amount
-        const avgCell = document.createElement('td');
-        avgCell.className = 'amount';
+        const averageCell = document.createElement('td');
+        averageCell.className = 'amount';
         if (result.avg_amount >= 0) {
-            avgCell.classList.add('amount-positive');
-            avgCell.textContent = `+${formatAmount(result.avg_amount)}`;
+            averageCell.classList.add('amount-positive');
+            averageCell.textContent = `+${formatAmount(result.avg_amount)}`;
         } else {
-            avgCell.classList.add('amount-negative');
-            avgCell.textContent = formatAmount(result.avg_amount);
+            averageCell.classList.add('amount-negative');
+            averageCell.textContent = formatAmount(result.avg_amount);
         }
-        row.appendChild(avgCell);
+        row.appendChild(averageCell);
         
         tbody.appendChild(row);
         
@@ -92,12 +92,12 @@ export function renderResults(results, tbody, tfoot, groupBy) {
     
     // Render total row. On axes where a transaction can sit in several rows
     // the summed count would over-count it, so count / average are omitted.
-    const avgAmount = totalCount > 0 ? Math.round(totalAmount / totalCount) : 0;
+    const averageAmount = totalCount > 0 ? Math.round(totalAmount / totalCount) : 0;
     const additive = isCountAdditive(groupBy);
     const countCellHtml = additive ? `${totalCount}` : NOT_APPLICABLE;
-    const avgCellHtml = additive
-        ? `<td class="amount ${avgAmount >= 0 ? 'amount-positive' : 'amount-negative'}">
-            ${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}
+    const averageCellHtml = additive
+        ? `<td class="amount ${averageAmount >= 0 ? 'amount-positive' : 'amount-negative'}">
+            ${averageAmount >= 0 ? '+' : ''}${formatAmount(averageAmount)}
         </td>`
         : `<td class="amount">${NOT_APPLICABLE}</td>`;
     
@@ -108,7 +108,7 @@ export function renderResults(results, tbody, tfoot, groupBy) {
             ${totalAmount >= 0 ? '+' : ''}${formatAmount(totalAmount)}
         </td>
         <td>${countCellHtml}</td>
-        ${avgCellHtml}
+        ${averageCellHtml}
     `;
     tfoot.appendChild(totalRow);
     
@@ -218,8 +218,8 @@ export const formatDate = formatLocalDate;
  */
 export function getWeekNumber(date) {
     const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const dayNumber = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNumber);
     const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
 }
@@ -251,7 +251,7 @@ export function parseGroupBy(groupBy) {
  * @returns {string} Translated error message
  */
 export function translateAggregationError(error) {
-    const errorStr = formatApiError(error);
+    const errorText = formatApiError(error);
     // `formatApiError` delegates to `String(err)` for anything not
     // shaped like `{ message: string }`, so a plain object without a
     // `.message` (`"[object Object]"`), an empty ApiError message
@@ -260,7 +260,7 @@ export function translateAggregationError(error) {
     // for a localised generic — suppressing exactly the class of
     // string Fable-5 #9 was named after.
     const UNUSABLE_COERCED = new Set(['[object Object]', 'null', 'undefined']);
-    if (!errorStr || UNUSABLE_COERCED.has(errorStr)) {
+    if (!errorText || UNUSABLE_COERCED.has(errorText)) {
         // No hardcoded fallback — `i18n.t` returns the key literal on a
         // missing translation (never falsy), so an English string here
         // would only ever leak on a screen whose i18n seed is broken,
@@ -268,10 +268,10 @@ export function translateAggregationError(error) {
         // all user-facing text resolves through i18n.
         return i18n.t('aggregation.error_generic');
     }
-    if (errorStr.includes('Invalid year')) return i18n.t('aggregation.error_invalid_year') || errorStr;
-    if (errorStr.includes('Invalid month')) return i18n.t('aggregation.error_invalid_month') || errorStr;
-    if (errorStr.includes('Invalid date range')) return i18n.t('aggregation.error_invalid_date_range') || errorStr;
-    if (errorStr.includes('Invalid day')) return i18n.t('aggregation.error_invalid_day') || errorStr;
-    if (errorStr.includes('Invalid date format')) return i18n.t('aggregation.error_invalid_date_format') || errorStr;
-    return errorStr;
+    if (errorText.includes('Invalid year')) return i18n.t('aggregation.error_invalid_year') || errorText;
+    if (errorText.includes('Invalid month')) return i18n.t('aggregation.error_invalid_month') || errorText;
+    if (errorText.includes('Invalid date range')) return i18n.t('aggregation.error_invalid_date_range') || errorText;
+    if (errorText.includes('Invalid day')) return i18n.t('aggregation.error_invalid_day') || errorText;
+    if (errorText.includes('Invalid date format')) return i18n.t('aggregation.error_invalid_date_format') || errorText;
+    return errorText;
 }

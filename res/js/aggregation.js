@@ -255,14 +255,14 @@ function displayResults(results, groupBy) {
         const tr = document.createElement('tr');
         const amountClass = result.total_amount >= 0 ? 'amount-positive' : 'amount-negative';
         const amountPrefix = result.total_amount >= 0 ? '+' : '';
-        const avgClass = result.avg_amount >= 0 ? 'amount-positive' : 'amount-negative';
-        const avgPrefix = result.avg_amount >= 0 ? '+' : '';
+        const averageClass = result.avg_amount >= 0 ? 'amount-positive' : 'amount-negative';
+        const averagePrefix = result.avg_amount >= 0 ? '+' : '';
 
         tr.innerHTML = `
             <td>${escapeHtml(result.group_name || i18n.t('common.unspecified'))}</td>
             <td class="amount ${amountClass}">${amountPrefix}${formatAmount(result.total_amount)}</td>
             <td class="amount">${result.count.toLocaleString()}</td>
-            <td class="amount ${avgClass}">${avgPrefix}${formatAmount(result.avg_amount)}</td>
+            <td class="amount ${averageClass}">${averagePrefix}${formatAmount(result.avg_amount)}</td>
         `;
 
         tbody.appendChild(tr);
@@ -274,9 +274,9 @@ function displayResults(results, groupBy) {
     // Calculate overall average. On axes where a transaction can sit in
     // several rows the summed count would over-count it (latent-audit M11),
     // so count / average are omitted from the total row.
-    const avgAmount = totalCount > 0 ? Math.round(totalAmount / totalCount) : 0;
+    const averageAmount = totalCount > 0 ? Math.round(totalAmount / totalCount) : 0;
     const totalAmountClass = totalAmount >= 0 ? 'amount-positive' : 'amount-negative';
-    const totalAvgClass = avgAmount >= 0 ? 'amount-positive' : 'amount-negative';
+    const totalAverageClass = averageAmount >= 0 ? 'amount-positive' : 'amount-negative';
     const additive = AggCommon.isCountAdditive(groupBy);
 
     // Display totals in footer
@@ -285,7 +285,7 @@ function displayResults(results, groupBy) {
         <td>${i18n.t('aggregation.total') || 'Total'}</td>
         <td class="amount ${totalAmountClass}">${totalAmount >= 0 ? '+' : ''}${formatAmount(totalAmount)}</td>
         <td class="amount">${additive ? totalCount.toLocaleString() : NOT_APPLICABLE}</td>
-        <td class="amount ${additive ? totalAvgClass : ''}">${additive ? `${avgAmount >= 0 ? '+' : ''}${formatAmount(avgAmount)}` : NOT_APPLICABLE}</td>
+        <td class="amount ${additive ? totalAverageClass : ''}">${additive ? `${averageAmount >= 0 ? '+' : ''}${formatAmount(averageAmount)}` : NOT_APPLICABLE}</td>
     `;
     tfoot.appendChild(footerTr);
 }
