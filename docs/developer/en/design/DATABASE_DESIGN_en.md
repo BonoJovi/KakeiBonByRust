@@ -548,5 +548,5 @@ Per-language names of category 3.
 ## Related documents
 
 - [API reference](../api/API_COMMON.md)
-- [Security design](./SECURITY_DESIGN.md)
+- [Security design](../../../design/SECURITY_DESIGN_en.md)
 - [Database migration guide](../guides/DATABASE_MIGRATION.md)

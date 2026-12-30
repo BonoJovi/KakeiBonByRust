@@ -1,5 +1,7 @@
 # Translation Resource Statistics
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 This document provides statistical information about the internationalization (i18n) translation resources used in the KakeiBon application.

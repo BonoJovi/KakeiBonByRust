@@ -1,5 +1,7 @@
 # Encryption Management System
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 System for managing encrypted fields in the database and re-encrypting data when user passwords change.
 

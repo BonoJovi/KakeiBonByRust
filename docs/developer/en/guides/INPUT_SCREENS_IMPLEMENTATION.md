@@ -1,5 +1,7 @@
 # Input Screens Implementation Documentation
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 **Last Updated**: 2025-11-19 18:02 JST  
 **Status**: Completed  
 **AI Used**: GitHub Copilot CLI, Claude Sonnet 4.5

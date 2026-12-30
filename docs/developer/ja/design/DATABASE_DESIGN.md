@@ -548,5 +548,5 @@ KakeiBon のデータは SQLite のファイル1つに入っています。こ�
 ## 関連ドキュメント
 
 - [APIリファレンス](../api/API_COMMON.md)
-- [セキュリティ設計](./SECURITY_DESIGN.md)
+- [セキュリティ設計](../../../design/SECURITY_DESIGN.md)
 - [データベース移行ガイド](../guides/DATABASE_MIGRATION.md)

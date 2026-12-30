@@ -1,5 +1,7 @@
 # Internationalization (I18N) System - Implementation Documentation
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 A database-driven multilingual support system has been implemented. It supports internationalization for system resources (menus, messages, labels) and expense categories.
 

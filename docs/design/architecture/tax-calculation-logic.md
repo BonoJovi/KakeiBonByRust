@@ -1,5 +1,9 @@
 # 税計算ロジックと端数処理の自動検出 / Tax Calculation Logic and Rounding Detection
 
+> **履歴資料**: 書いた時点の記録で、今のコードとは違う所があります。現在の仕様は [ドキュメント索引](../../INDEX_ja.md) から現行の資料を見てください。
+>
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../INDEX_en.md).
+
 **作成日 / Created**: 2025-11-19 08:33 JST  
 **最終更新 / Last Updated**: 2025-11-19 08:33 JST
 
