@@ -1,327 +1,552 @@
 # データベース設計
 
-**最終更新**: 2025-12-05 03:59 JST  
-**対象バージョン**: v0.1.0
-
----
+**最終更新**: 2026-12-31 JST
 
 ## 概要
 
-KakeiBonは、SQLiteデータベースを使用して家計簿データを管理します。このドキュメントでは、データベーススキーマの設計、テーブル構造、インデックス戦略について説明します。
+KakeiBon のデータは SQLite のファイル1つに入っています。この資料は、アプリが起動時に作るテーブルを、移行（マイグレーション）まで済ませた形で説明します。
 
----
+| 項目 | 内容 |
+|------|------|
+| ファイル | `~/.kakeibon/KakeiBonDB.sqlite3`（`src/db.rs` の `get_db_path`） |
+| 方式 | WAL。外部キー制約は接続ごとに有効にする（`PRAGMA foreign_keys = ON`） |
+| テーブルの定義 | `res/sql/dbaccess.sql`（新規作成）と `src/db.rs`（既存DBの移行） |
+| SQL | すべて `src/sql_queries.rs` に置き、プリペアドステートメントで実行する |
 
-## データベース構成
+### 起動時の流れ
 
-### 基本情報
-- **DBMS**: SQLite 3
-- **ファイル配置**: `$HOME/.kakeibo/kakeibo.db`
-- **文字コード**: UTF-8
-- **外部キー制約**: 有効化必須（`PRAGMA foreign_keys = ON`）
+1. `res/sql/dbaccess.sql` をまとめて実行し、ないテーブルと初期データ（文言、口座の種類）を作る。文言は上書きされるので、直した文言は既存のDBにも届く
+2. `src/db.rs` の移行を順に実行する。どれも、済んでいれば何もしない
+   - `migrate_transactions`: 明細に USER_ID、CATEGORY1_CODE、AMOUNT_INCLUDING_TAX、PRODUCT_ID を持たせる（テーブルを作り直す）。ヘッダーに IS_SCHEDULED を足す
+   - `migrate_recurring`: ヘッダーに RULE_ID を足し、USERS に祝日の地域と週の始まりを足す。祝日データを作り直す
+   - `migrate_period_customization`、`migrate_period_holiday_shift`: USERS に集計の起算日の列を足す
+   - `migrate_encryption_salt`: USERS に ENCRYPTION_SALT を足し、既存のユーザーに乱数を入れる
+   - `migrate_shops_unique`、`migrate_shops_user_id_cascade`: 店舗名の重複をまとめ、ユーザー削除で店舗も消えるようにする
+   - `cleanup_orphan_user_categories`: 削除済みユーザーの費目を消す
 
-### アクセス方法
-```bash
-# 本番DBへのアクセス
-./db.sh
+テーブルの形を変えるときは、`dbaccess.sql` だけでなく、既存のDBのための移行を `src/db.rs` に足します。
 
-# スキーマ確認
-./db.sh .schema
+### 共通の決まり
 
-# テーブル一覧
-./db.sh .tables
-```
+- ほぼすべてのテーブルに `USER_ID` があり、データはユーザーごとに分かれています。コマンドはログイン中のユーザーのデータだけを読み書きします
+- 金額は円単位の整数です
+- 日時は文字列（`YYYY-MM-DD HH:MM:SS`）です
+- 使わなくなったマスタは、削除ではなく `IS_DISABLED = 1` で隠せます
+- 「指定なし」は、口座では `NONE` という口座コード、店舗や商品では NULL で表します
 
 ---
 
 ## テーブル一覧
 
-### コアテーブル
-| テーブル名 | 用途 | 特記事項 |
-|-----------|------|---------|
-| USERS | ユーザー情報 | パスワードハッシュ、暗号化マスターキー |
-| ACCOUNTS | 口座情報 | ユーザーごとの口座管理 |
-| TRANSACTIONS_HEADER | 取引ヘッダー | 取引の基本情報 |
-| TRANSACTIONS_DETAIL | 取引明細 | 取引の詳細情報（品目単位） |
-
-### マスタデータテーブル
-| テーブル名 | 用途 | 階層 |
-|-----------|------|-----|
-| CATEGORY1 | カテゴリ（大分類） | 第1階層 |
-| CATEGORY2 | カテゴリ（中分類） | 第2階層 |
-| CATEGORY3 | カテゴリ（小分類） | 第3階層 |
-| SHOPS | 店舗マスタ | - |
-| MANUFACTURERS | メーカーマスタ | - |
-| PRODUCTS | 商品マスタ | メーカーとの関連 |
-| ACCOUNT_TEMPLATES | 口座テンプレート | システム共通 |
-
-### 国際化テーブル
-| テーブル名 | 用途 |
-|-----------|------|
-| I18N_RESOURCES | システムリソース翻訳 |
-| CATEGORY1_I18N | カテゴリ1翻訳 |
-| CATEGORY2_I18N | カテゴリ2翻訳 |
-| CATEGORY3_I18N | カテゴリ3翻訳 |
-
-### その他
-| テーブル名 | 用途 |
-|-----------|------|
-| MEMOS | メモデータ（重複排除） |
-| DATA_FIELDS | データフィールド定義 |
+| テーブル | 内容 |
+|---|---|
+| [USERS](#users-テーブル) | ユーザー・セキュリティ: ユーザー。管理者1人と一般ユーザー |
+| [ENCRYPTED_FIELDS](#encrypted_fields-テーブル) | ユーザー・セキュリティ: 暗号化の対象にした項目の一覧。初期状態では空 |
+| [CATEGORY1](#category1-テーブル) | 費目: 大分類。ユーザーごとに EXPENSE、INCOME、TRANSFER の3件 |
+| [CATEGORY2](#category2-テーブル) | 費目: 中分類 |
+| [CATEGORY3](#category3-テーブル) | 費目: 小分類 |
+| [ACCOUNT_TEMPLATES](#account_templates-テーブル) | 口座・マスタ: 口座の種類。CASH、BANK、CREDIT、EMONEY、OTHER、NONE の6件で固定 |
+| [ACCOUNTS](#accounts-テーブル) | 口座・マスタ: 口座。コードはユーザーの中で一意 |
+| [SHOPS](#shops-テーブル) | 口座・マスタ: 店舗。名前はユーザーの中で一意 |
+| [MANUFACTURERS](#manufacturers-テーブル) | 口座・マスタ: メーカー。名前はユーザーの中で一意 |
+| [PRODUCTS](#products-テーブル) | 口座・マスタ: 商品。名前はユーザーの中で一意 |
+| [MEMOS](#memos-テーブル) | 入出金: 入出金と繰り返し予定のメモ。同じ本文は使い回す |
+| [TRANSACTIONS_HEADER](#transactions_header-テーブル) | 入出金: 入出金のヘッダー。1件の入出金に1行 |
+| [TRANSACTIONS_DETAIL](#transactions_detail-テーブル) | 入出金: 入出金の明細。ヘッダー1件に0行以上 |
+| [TRANSACTION_CANCELLATIONS](#transaction_cancellations-テーブル) | 入出金: キャンセルした支出と、その返金（収入）の組 |
+| [RECURRING_RULES](#recurring_rules-テーブル) | 繰り返し予定: 繰り返し予定のルール |
+| [RECURRING_RULE_DETAILS](#recurring_rule_details-テーブル) | 繰り返し予定: 繰り返し予定の明細のひな形。ルール1件に1行 |
+| [HOLIDAYS_STANDARD](#holidays_standard-テーブル) | 祝日: 日本の祝日。起動のたびに今年の前5年から後10年までを作り直す |
+| [HOLIDAYS_USER_CUSTOM](#holidays_user_custom-テーブル) | 祝日: ユーザーが追加した休日。休日のずらしの判定に使う。追加する画面はまだない |
+| [I18N_RESOURCES](#i18n_resources-テーブル) | 国際化: 画面の文言（日本語と英語） |
+| [CATEGORY1_I18N](#category1_i18n-テーブル) | 国際化: 大分類の言語別の名前 |
+| [CATEGORY2_I18N](#category2_i18n-テーブル) | 国際化: 中分類の言語別の名前 |
+| [CATEGORY3_I18N](#category3_i18n-テーブル) | 国際化: 小分類の言語別の名前 |
 
 ---
 
-## 主要テーブル設計
+## ユーザー・セキュリティ
 
 ### USERS テーブル
 
-**用途**: ユーザー認証・暗号化情報の管理
+ユーザー。管理者1人と一般ユーザー。
 
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| USER_ID | INTEGER | PK, AUTOINCREMENT | ユーザーID |
-| USERNAME | VARCHAR(255) | NOT NULL, UNIQUE | ユーザー名 |
-| PASSWORD_HASH | TEXT | NOT NULL | Argon2ハッシュ値 |
-| ROLE | INTEGER | NOT NULL | ロール（0:管理者、1:一般） |
-| MASTER_KEY_ENCRYPTED | BLOB | NOT NULL | 暗号化マスターキー（AES-256-GCM） |
-| MASTER_KEY_SALT | BLOB | NOT NULL | マスターキー用ソルト |
-| MASTER_KEY_NONCE | BLOB | NOT NULL | マスターキー用ノンス |
-| IS_DISABLED | INTEGER | DEFAULT 0 | 無効フラグ |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。ユーザーID |
+| NAME | VARCHAR(128) | ○ | ユーザー名（一意） |
+| PAW | VARCHAR(128) | ○ | パスワードのArgon2ハッシュ |
+| ROLE | INTEGER | ○ | 0=管理者、1=一般ユーザー |
+| HOLIDAY_LOCALE | TEXT |  | 祝日の地域（今は JP のみ）（既定値 'JP'） |
+| WEEK_START_DAY | INTEGER |  | 週の始まり（今は使っていない）（既定値 1） |
+| MONTH_PERIOD_START_DAY | INTEGER |  | 月次集計の起算日（1〜31）（既定値 1） |
+| MONTH_PERIOD_HOLIDAY_SHIFT | INTEGER |  | 起算日が土日祝のとき: 0=ずらさない、1=直前の平日、2=直後の平日（既定値 0） |
+| YEAR_PERIOD_START_MONTH | INTEGER |  | 年次集計の起算月（1〜12）（既定値 1） |
+| YEAR_PERIOD_START_DAY | INTEGER |  | 年次集計の起算日（1〜31）（既定値 1） |
+| ENCRYPTION_SALT | BLOB |  | 暗号鍵を作るための16バイトの乱数 |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-**インデックス**:
-- `idx_users_username`: `USERNAME`（ログイン高速化）
+- 一意: (NAME)
+
+### ENCRYPTED_FIELDS テーブル
+
+暗号化の対象にした項目の一覧。初期状態では空。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| FIELD_ID | INTEGER | ○ | 主キー。ID |
+| TABLE_NAME | VARCHAR(128) | ○ | テーブル名 |
+| COLUMN_NAME | VARCHAR(128) | ○ | カラム名 |
+| DESCRIPTION | VARCHAR(256) |  | 説明 |
+| IS_ACTIVE | INTEGER | ○ | 1=有効（既定値 1） |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+
+- 一意: (TABLE_NAME, COLUMN_NAME)
 
 ---
+
+## 費目
+
+### CATEGORY1 テーブル
+
+大分類。ユーザーごとに EXPENSE、INCOME、TRANSFER の3件。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順 |
+| CATEGORY1_NAME | VARCHAR(128) | ○ | 名前（言語別の名前は CATEGORY1_I18N） |
+| IS_DISABLED | INTEGER | ○ | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- インデックス: `idx_category1_disabled` (USER_ID, IS_DISABLED)
+- インデックス: `idx_category1_order` (USER_ID, DISPLAY_ORDER)
+
+### CATEGORY2 テーブル
+
+中分類。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| CATEGORY2_CODE | VARCHAR(64) | ○ | 主キー。中分類コード（例: C2_E_1） |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順 |
+| CATEGORY2_NAME | VARCHAR(128) | ○ | 名前（言語別の名前は CATEGORY2_I18N） |
+| IS_DISABLED | INTEGER | ○ | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, CATEGORY1_CODE) → CATEGORY1(USER_ID, CATEGORY1_CODE)、削除時 CASCADE
+- インデックス: `idx_category2_disabled` (USER_ID, IS_DISABLED)
+- インデックス: `idx_category2_order` (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER)
+- インデックス: `idx_category2_parent` (USER_ID, CATEGORY1_CODE)
+
+### CATEGORY3 テーブル
+
+小分類。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| CATEGORY2_CODE | VARCHAR(64) | ○ | 主キー。中分類コード（例: C2_E_1） |
+| CATEGORY3_CODE | VARCHAR(64) | ○ | 主キー。小分類コード（例: C3_E_1_1） |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順 |
+| CATEGORY3_NAME | VARCHAR(128) | ○ | 名前（言語別の名前は CATEGORY3_I18N） |
+| IS_DISABLED | INTEGER | ○ | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE) → CATEGORY2(USER_ID, CATEGORY1_CODE, CATEGORY2_CODE)、削除時 CASCADE
+- インデックス: `idx_category3_disabled` (USER_ID, IS_DISABLED)
+- インデックス: `idx_category3_order` (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, DISPLAY_ORDER)
+- インデックス: `idx_category3_parent` (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE)
+
+---
+
+## 口座・マスタ
+
+### ACCOUNT_TEMPLATES テーブル
+
+口座の種類。CASH、BANK、CREDIT、EMONEY、OTHER、NONE の6件で固定。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| TEMPLATE_ID | INTEGER | ○ | 主キー。ID |
+| TEMPLATE_CODE | VARCHAR(50) | ○ | 種類のコード（一意） |
+| TEMPLATE_NAME_JA | TEXT | ○ | 日本語名 |
+| TEMPLATE_NAME_EN | TEXT | ○ | 英語名 |
+| DISPLAY_ORDER | INTEGER |  | 表示順 |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+
+- 一意: (TEMPLATE_CODE)
 
 ### ACCOUNTS テーブル
 
-**用途**: ユーザーごとの口座管理
+口座。コードはユーザーの中で一意。
 
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| ACCOUNT_ID | INTEGER | PK, AUTOINCREMENT | 口座ID |
-| USER_ID | INTEGER | NOT NULL, FK → USERS | ユーザーID |
-| ACCOUNT_CODE | VARCHAR(50) | NOT NULL | 口座コード |
-| ACCOUNT_NAME | TEXT | NOT NULL | 口座名 |
-| TEMPLATE_CODE | VARCHAR(50) | NOT NULL, FK → ACCOUNT_TEMPLATES | テンプレートコード |
-| INITIAL_BALANCE | INTEGER | DEFAULT 0 | 初期残高 |
-| DISPLAY_ORDER | INTEGER | | 表示順序 |
-| IS_DISABLED | INTEGER | DEFAULT 0 | 無効フラグ |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| ACCOUNT_ID | INTEGER | ○ | 主キー。ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| ACCOUNT_CODE | VARCHAR(50) | ○ | 口座コード（大文字）。NONE は「指定なし」 |
+| ACCOUNT_NAME | TEXT | ○ | 口座名 |
+| TEMPLATE_CODE | VARCHAR(50) | ○ | 種類（ACCOUNT_TEMPLATES.TEMPLATE_CODE） |
+| INITIAL_BALANCE | INTEGER |  | 初期残高（円）（既定値 0） |
+| DISPLAY_ORDER | INTEGER |  | 表示順 |
+| IS_DISABLED | INTEGER |  | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-**制約**:
-- `UNIQUE(USER_ID, ACCOUNT_CODE)`: ユーザー内でコード重複不可
-- `ON DELETE CASCADE`: ユーザー削除時にカスケード削除
+- 参照: (TEMPLATE_CODE) → ACCOUNT_TEMPLATES(TEMPLATE_CODE)
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_accounts_template` (TEMPLATE_CODE)
+- インデックス: `idx_accounts_user_order` (USER_ID, DISPLAY_ORDER)
+- インデックス: `idx_accounts_user` (USER_ID, ACCOUNT_CODE)
+- 一意: (USER_ID, ACCOUNT_CODE)
 
-**インデックス**:
-- `idx_accounts_user`: `(USER_ID, ACCOUNT_CODE)`
-- `idx_accounts_user_order`: `(USER_ID, DISPLAY_ORDER)`
-- `idx_accounts_template`: `TEMPLATE_CODE`
+### SHOPS テーブル
 
----
+店舗。名前はユーザーの中で一意。
 
-### TRANSACTIONS_HEADER テーブル
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| SHOP_ID | INTEGER | ○ | 主キー。店舗（SHOPS.SHOP_ID） |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| SHOP_NAME | TEXT | ○ | 店舗名 |
+| MEMO | TEXT |  | メモ |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順（既定値 0） |
+| IS_DISABLED | INTEGER |  | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-**用途**: 取引の基本情報（1取引1レコード）
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_shops_user_unique_name` (USER_ID, SHOP_NAME) 一意
+- インデックス: `idx_shops_user` (USER_ID, DISPLAY_ORDER)
+- 一意: (USER_ID, SHOP_NAME)
 
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| TRANSACTION_ID | INTEGER | PK, AUTOINCREMENT | 取引ID |
-| USER_ID | INTEGER | NOT NULL, FK → USERS | ユーザーID |
-| SHOP_ID | INTEGER | FK → SHOPS | 店舗ID |
-| CATEGORY1_CODE | VARCHAR(50) | NOT NULL, FK → CATEGORY1 | 大分類コード |
-| FROM_ACCOUNT_CODE | VARCHAR(50) | NOT NULL, FK → ACCOUNTS | 支払元口座 |
-| TO_ACCOUNT_CODE | VARCHAR(50) | NOT NULL, FK → ACCOUNTS | 支払先口座 |
-| TRANSACTION_DATE | DATETIME | NOT NULL | 取引日時 |
-| TOTAL_AMOUNT | INTEGER | NOT NULL | 合計金額 |
-| TAX_ROUNDING_TYPE | INTEGER | DEFAULT 0 | 税額丸め方式 |
-| TAX_INCLUDED_TYPE | INTEGER | DEFAULT 1, NOT NULL | 税込/税抜 |
-| MEMO_ID | INTEGER | FK → MEMOS | メモID |
-| IS_DISABLED | INTEGER | DEFAULT 0 | 無効フラグ |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
+### MANUFACTURERS テーブル
 
-**インデックス**:
-- `idx_transactions_header_user`: `(USER_ID, TRANSACTION_DATE)` – ユーザー別日付検索
-- `idx_transactions_header_accounts`: `(FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE)` – 口座間移動検索
-- `idx_transactions_header_category`: `CATEGORY1_CODE` – カテゴリ検索
-- `idx_transactions_header_date`: `TRANSACTION_DATE` – 日付範囲検索
+メーカー。名前はユーザーの中で一意。
 
----
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| MANUFACTURER_ID | INTEGER | ○ | 主キー。ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| MANUFACTURER_NAME | TEXT | ○ | メーカー名 |
+| MEMO | TEXT |  | メモ |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順（既定値 0） |
+| IS_DISABLED | INTEGER |  | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-### TRANSACTIONS_DETAIL テーブル
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_manufacturers_user` (USER_ID, DISPLAY_ORDER)
+- 一意: (USER_ID, MANUFACTURER_NAME)
 
-**用途**: 取引明細（品目単位）
+### PRODUCTS テーブル
 
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| DETAIL_ID | INTEGER | PK, AUTOINCREMENT | 明細ID |
-| TRANSACTION_ID | INTEGER | NOT NULL, FK → TRANSACTIONS_HEADER | 取引ID |
-| USER_ID | INTEGER | NOT NULL | ユーザーID |
-| CATEGORY1_CODE | VARCHAR(50) | NOT NULL | 大分類コード |
-| CATEGORY2_CODE | VARCHAR(50) | NOT NULL | 中分類コード |
-| CATEGORY3_CODE | VARCHAR(50) | NOT NULL | 小分類コード |
-| ITEM_NAME | TEXT | NOT NULL, CHECK ≠ '' | 品目名 |
-| AMOUNT | INTEGER | NOT NULL | 金額 |
-| TAX_AMOUNT | INTEGER | DEFAULT 0 | 税額 |
-| TAX_RATE | INTEGER | DEFAULT 8 | 税率（%） |
-| MEMO_ID | INTEGER | FK → MEMOS | メモID |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
+商品。名前はユーザーの中で一意。
 
-**制約**:
-- `ON DELETE CASCADE`: ヘッダー削除時にカスケード削除
-- 複合外部キー制約でカテゴリ整合性を保証
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| PRODUCT_ID | INTEGER | ○ | 主キー。ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| PRODUCT_NAME | TEXT | ○ | 商品名 |
+| MANUFACTURER_ID | INTEGER |  | メーカー。メーカーを消すと NULL |
+| MEMO | TEXT |  | メモ |
+| DISPLAY_ORDER | INTEGER | ○ | 表示順（既定値 0） |
+| IS_DISABLED | INTEGER |  | 0=有効、1=無効（非表示）（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-**インデックス**:
-- `idx_transactions_detail_transaction`: `TRANSACTION_ID` – ヘッダーへの結合
-- `idx_transactions_detail_categories`: `(CATEGORY2_CODE, CATEGORY3_CODE)` – カテゴリ検索
-
----
-
-### CATEGORY1/2/3 テーブル
-
-**用途**: 3階層カテゴリマスタ
-
-**共通カラム**:
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| USER_ID | INTEGER | PK部分, NOT NULL | ユーザーID |
-| CATEGORY1_CODE | VARCHAR(64) | PK部分, NOT NULL | 大分類コード |
-| DISPLAY_ORDER | INTEGER | NOT NULL | 表示順序 |
-| CATEGORY*_NAME | VARCHAR(128) | NOT NULL | カテゴリ名 |
-| IS_DISABLED | INTEGER | DEFAULT 0 | 無効フラグ |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
-
-**階層構造**:
-- CATEGORY2: 追加PK `CATEGORY2_CODE`、FK → CATEGORY1
-- CATEGORY3: 追加PK `CATEGORY2_CODE, CATEGORY3_CODE`、FK → CATEGORY2
-
-**カスケード削除**:
-- CATEGORY1削除 → CATEGORY2削除 → CATEGORY3削除
-
-**インデックス**:
-- 各階層で `(USER_ID, DISPLAY_ORDER)` インデックス
-- 親カテゴリへの参照インデックス
-- 無効フラグ検索インデックス
+- 参照: (MANUFACTURER_ID) → MANUFACTURERS(MANUFACTURER_ID)、削除時 SET NULL
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_products_manufacturer` (MANUFACTURER_ID)
+- インデックス: `idx_products_user` (USER_ID, DISPLAY_ORDER)
+- 一意: (USER_ID, PRODUCT_NAME)
 
 ---
+
+## 入出金
 
 ### MEMOS テーブル
 
-**用途**: メモテキストの重複排除ストア
+入出金と繰り返し予定のメモ。同じ本文は使い回す。
 
-| カラム名 | 型 | 制約 | 説明 |
-|---------|-----|-----|------|
-| MEMO_ID | INTEGER | PK, AUTOINCREMENT | メモID |
-| USER_ID | INTEGER | NOT NULL, FK → USERS | ユーザーID |
-| MEMO_TEXT | TEXT | NOT NULL, CHECK ≠ '' | メモ本文 |
-| ENTRY_DT | DATETIME | NOT NULL | 登録日時 |
-| UPDATE_DT | DATETIME | | 更新日時 |
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| MEMO_ID | INTEGER | ○ | 主キー。メモ（MEMOS.MEMO_ID） |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| MEMO_TEXT | TEXT | ○ | 本文（空文字は不可） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-**設計意図**:
-- 同一テキストの重複保存を防ぐ
-- 複数の取引/明細から参照可能
-- ユーザー単位で管理
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_memos_text` (USER_ID, MEMO_TEXT)
+- インデックス: `idx_memos_user` (USER_ID)
 
-**インデックス**:
-- `idx_memos_user`: `USER_ID`
-- `idx_memos_text`: `(USER_ID, MEMO_TEXT)` – テキスト検索
+### TRANSACTIONS_HEADER テーブル
+
+入出金のヘッダー。1件の入出金に1行。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| TRANSACTION_ID | INTEGER | ○ | 主キー。入出金ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| SHOP_ID | INTEGER |  | 店舗（SHOPS.SHOP_ID） |
+| CATEGORY1_CODE | VARCHAR(50) | ○ | 大分類コード（EXPENSE / INCOME / TRANSFER） |
+| FROM_ACCOUNT_CODE | VARCHAR(50) | ○ | 出金元の口座コード。使わないときは NONE |
+| TO_ACCOUNT_CODE | VARCHAR(50) | ○ | 入金先の口座コード。使わないときは NONE |
+| TRANSACTION_DATE | DATETIME | ○ | 日時（YYYY-MM-DD HH:MM:SS） |
+| TOTAL_AMOUNT | INTEGER | ○ | 合計金額（円） |
+| TAX_ROUNDING_TYPE | INTEGER |  | 税の端数処理: 0=切り捨て、1=四捨五入、2=切り上げ（既定値 0） |
+| TAX_INCLUDED_TYPE | INTEGER | ○ | 0=税込、1=税抜（既定値 1） |
+| MEMO_ID | INTEGER |  | メモ（MEMOS.MEMO_ID） |
+| IS_DISABLED | INTEGER |  | 書き換える処理がなく、常に0（既定値 0） |
+| IS_SCHEDULED | INTEGER |  | 0=確定、1=予定（既定値 0） |
+| RULE_ID | INTEGER |  | 作った繰り返し予定。手入力なら NULL。ルールを消すと NULL |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (RULE_ID) → RECURRING_RULES(RULE_ID)、削除時 SET NULL
+- 参照: (MEMO_ID) → MEMOS(MEMO_ID)
+- 参照: (USER_ID, TO_ACCOUNT_CODE) → ACCOUNTS(USER_ID, ACCOUNT_CODE)
+- 参照: (USER_ID, FROM_ACCOUNT_CODE) → ACCOUNTS(USER_ID, ACCOUNT_CODE)
+- 参照: (USER_ID, CATEGORY1_CODE) → CATEGORY1(USER_ID, CATEGORY1_CODE)
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_transactions_header_date` (TRANSACTION_DATE)
+- インデックス: `idx_transactions_header_category` (CATEGORY1_CODE)
+- インデックス: `idx_transactions_header_accounts` (FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE)
+- インデックス: `idx_transactions_header_user` (USER_ID, TRANSACTION_DATE)
+
+### TRANSACTIONS_DETAIL テーブル
+
+入出金の明細。ヘッダー1件に0行以上。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| DETAIL_ID | INTEGER | ○ | 主キー。明細ID |
+| TRANSACTION_ID | INTEGER | ○ | ヘッダー。ヘッダーを消すと一緒に消える |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(50) | ○ | 大分類コード。ヘッダーと同じ |
+| CATEGORY2_CODE | VARCHAR(50) |  | 中分類コード（例: C2_E_1） |
+| CATEGORY3_CODE | VARCHAR(50) |  | 小分類コード（例: C3_E_1_1） |
+| ITEM_NAME | TEXT | ○ | 品名（空文字は不可） |
+| AMOUNT | INTEGER | ○ | 税抜の金額（円） |
+| TAX_AMOUNT | INTEGER |  | 税額（円）（既定値 0） |
+| TAX_RATE | INTEGER |  | 税率（%）（既定値 8） |
+| AMOUNT_INCLUDING_TAX | INTEGER |  | 税込の金額（円） |
+| PRODUCT_ID | INTEGER |  | 商品。商品を消すと NULL |
+| MEMO_ID | INTEGER |  | メモ（MEMOS.MEMO_ID） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (MEMO_ID) → MEMOS(MEMO_ID)
+- 参照: (PRODUCT_ID) → PRODUCTS(PRODUCT_ID)、削除時 SET NULL
+- 参照: (TRANSACTION_ID) → TRANSACTIONS_HEADER(TRANSACTION_ID)、削除時 CASCADE
+
+### TRANSACTION_CANCELLATIONS テーブル
+
+キャンセルした支出と、その返金（収入）の組。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| CANCELLATION_ID | INTEGER | ○ | 主キー。ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| EXPENSE_TRANSACTION_ID | INTEGER | ○ | キャンセルした支出（一意） |
+| REFUND_TRANSACTION_ID | INTEGER | ○ | 返金（一意） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+
+- 参照: (REFUND_TRANSACTION_ID) → TRANSACTIONS_HEADER(TRANSACTION_ID)、削除時 CASCADE
+- 参照: (EXPENSE_TRANSACTION_ID) → TRANSACTIONS_HEADER(TRANSACTION_ID)、削除時 CASCADE
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_transaction_cancellations_user` (USER_ID)
+- 一意: (REFUND_TRANSACTION_ID)
+- 一意: (EXPENSE_TRANSACTION_ID)
 
 ---
 
-## インデックス戦略
+## 繰り返し予定
 
-### 基本方針
-1. **主キー**: すべてのテーブルで定義済み（自動インデックス）
-2. **外部キー**: 参照頻度が高いものにインデックス
-3. **複合インデックス**: WHERE句で頻繁に使う組み合わせ
-4. **表示順序**: `DISPLAY_ORDER` を含む検索にインデックス
+### RECURRING_RULES テーブル
 
-### パフォーマンス最適化ポイント
-- **ユーザー×日付**: 取引検索の最頻パターン
-- **カテゴリ階層**: 複合外部キーにインデックス
-- **テキスト検索**: MEMO_TEXT、SHOP_NAME等にインデックス
+繰り返し予定のルール。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| RULE_ID | INTEGER | ○ | 主キー。ルールID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| RULE_NAME | TEXT |  | ルール名 |
+| PERIOD_UNIT | TEXT | ○ | 周期の単位（DAY / WEEK / MONTH / YEAR） |
+| PERIOD_INTERVAL | INTEGER | ○ | 間隔（1〜999） |
+| ANCHOR_DATE | DATE |  | DAY のときの起点の日 |
+| DAY_OF_WEEK | INTEGER |  | 曜日（1=月 〜 7=日） |
+| MONTH_DAY_RULE_TYPE | TEXT |  | 月の中の日の決め方（DAY / DAY_OR_END / END / NTH_WEEKDAY） |
+| DAY_OF_MONTH | INTEGER |  | 日（1〜31） |
+| WEEK_OF_MONTH | INTEGER |  | 第何週か（1〜5、5は最終週） |
+| MONTH_OF_YEAR | INTEGER |  | YEAR のときの月（1〜12） |
+| HOLIDAY_SHIFT_TYPE | INTEGER |  | 土日祝のとき: 0=ずらさない、1=直前の平日、2=直後の平日（既定値 0） |
+| START_DATE | DATE | ○ | 開始日 |
+| END_DATE | DATE | ○ | 終了日 |
+| SHOP_ID | INTEGER |  | 店舗（SHOPS.SHOP_ID） |
+| CATEGORY1_CODE | VARCHAR(50) | ○ | 大分類コード（EXPENSE / INCOME / TRANSFER） |
+| FROM_ACCOUNT_CODE | VARCHAR(50) | ○ | 出金元の口座コード。使わないときは NONE |
+| TO_ACCOUNT_CODE | VARCHAR(50) | ○ | 入金先の口座コード。使わないときは NONE |
+| TOTAL_AMOUNT | INTEGER | ○ | 合計金額（円） |
+| TAX_ROUNDING_TYPE | INTEGER |  | 税の端数処理: 0=切り捨て、1=四捨五入、2=切り上げ（既定値 0） |
+| TAX_INCLUDED_TYPE | INTEGER | ○ | 0=税込、1=税抜（既定値 1） |
+| MEMO_ID | INTEGER |  | メモ（MEMOS.MEMO_ID） |
+| IS_DISABLED | INTEGER |  | 書き換える処理がなく、常に0（既定値 0） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, TO_ACCOUNT_CODE) → ACCOUNTS(USER_ID, ACCOUNT_CODE)
+- 参照: (USER_ID, FROM_ACCOUNT_CODE) → ACCOUNTS(USER_ID, ACCOUNT_CODE)
+- 参照: (USER_ID, CATEGORY1_CODE) → CATEGORY1(USER_ID, CATEGORY1_CODE)
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_recurring_rules_user` (USER_ID, IS_DISABLED)
+
+### RECURRING_RULE_DETAILS テーブル
+
+繰り返し予定の明細のひな形。ルール1件に1行。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| RULE_DETAIL_ID | INTEGER | ○ | 主キー。ID |
+| RULE_ID | INTEGER | ○ | ルール（一意）。ルールを消すと一緒に消える |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(50) | ○ | 大分類コード（EXPENSE / INCOME / TRANSFER） |
+| CATEGORY2_CODE | VARCHAR(50) |  | 中分類コード（例: C2_E_1） |
+| CATEGORY3_CODE | VARCHAR(50) |  | 小分類コード（例: C3_E_1_1） |
+| ITEM_NAME | TEXT | ○ | 品名（空文字は不可） |
+| AMOUNT | INTEGER | ○ | 税抜の金額（円） |
+| TAX_AMOUNT | INTEGER |  | 税額（円）（既定値 0） |
+| TAX_RATE | INTEGER |  | 税率（%）（既定値 8） |
+| AMOUNT_INCLUDING_TAX | INTEGER |  | 税込の金額（円） |
+| MEMO_ID | INTEGER |  | メモ（MEMOS.MEMO_ID） |
+| ENTRY_DT | DATETIME | ○ | 作成日時（既定値 datetime('now')） |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (MEMO_ID) → MEMOS(MEMO_ID)
+- 参照: (RULE_ID) → RECURRING_RULES(RULE_ID)、削除時 CASCADE
+- 一意: (RULE_ID)
 
 ---
 
-## 外部キー制約とカスケード
+## 祝日
 
-### カスケード削除の設計
-| 親テーブル | 子テーブル | 動作 |
-|----------|----------|-----|
-| USERS | ACCOUNTS, CATEGORY1, MEMOS | ON DELETE CASCADE |
-| CATEGORY1 | CATEGORY2 | ON DELETE CASCADE |
-| CATEGORY2 | CATEGORY3 | ON DELETE CASCADE |
-| TRANSACTIONS_HEADER | TRANSACTIONS_DETAIL | ON DELETE CASCADE |
-| MANUFACTURERS | PRODUCTS | ON DELETE SET NULL |
+### HOLIDAYS_STANDARD テーブル
 
-### 参照整合性
-- すべての外部キーで `ON DELETE` アクションを明示的に定義
-- アプリケーションレベルでの制約チェックは最小限
+日本の祝日。起動のたびに今年の前5年から後10年までを作り直す。
 
----
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| STANDARD_HOLIDAY_ID | INTEGER | ○ | 主キー。ID |
+| LOCALE | TEXT | ○ | 地域（JP） |
+| HOLIDAY_DATE | DATE | ○ | 日付（YYYY-MM-DD） |
+| HOLIDAY_NAME | TEXT | ○ | 祝日名 |
 
-## データ型の選択
+- インデックス: `idx_holidays_standard_locale_date` (LOCALE, HOLIDAY_DATE)
+- 一意: (LOCALE, HOLIDAY_DATE)
 
-### 数値型
-- **INTEGER**: ID、金額、税率、フラグ
-  - SQLiteでは64bit整数として扱われる
-  - 金額は「円」単位で整数保存（小数点なし）
+### HOLIDAYS_USER_CUSTOM テーブル
 
-### 文字列型
-- **VARCHAR(n)**: コード系、短い固定長文字列
-- **TEXT**: 可変長テキスト（メモ、名称）
+ユーザーが追加した休日。休日のずらしの判定に使う。追加する画面はまだない。
 
-### 日時型
-- **DATETIME**: ISO 8601形式（例: `2024-12-05 03:59:00`）
-  - SQLiteでは文字列として保存
-  - デフォルト値: `datetime('now')`
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_HOLIDAY_ID | INTEGER | ○ | 主キー。ID |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| HOLIDAY_DATE | DATE | ○ | 日付（YYYY-MM-DD） |
+| HOLIDAY_NAME | TEXT | ○ | 祝日名 |
 
-### バイナリ型
-- **BLOB**: 暗号化データ、ソルト、ノンス
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
+- インデックス: `idx_holidays_user_custom_user_date` (USER_ID, HOLIDAY_DATE)
+- 一意: (USER_ID, HOLIDAY_DATE)
 
 ---
 
-## 国際化対応
+## 国際化
 
-### 多言語化テーブル
-- `I18N_RESOURCES`: システムメッセージ
-- `CATEGORY*_I18N`: カテゴリ名の翻訳
+### I18N_RESOURCES テーブル
 
-### 設計パターン
-- メインテーブル: デフォルト言語（日本語）
-- I18Nテーブル: 追加言語のみ
-- `LANG_CODE`: 'ja', 'en' 等（ISO 639-1）
+画面の文言（日本語と英語）。
 
----
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| RESOURCE_ID | INTEGER | ○ | 主キー。ID。追加するときは最大値を確かめる |
+| RESOURCE_KEY | VARCHAR(256) | ○ | キー（例: common.save） |
+| LANG_CODE | VARCHAR(10) | ○ | 言語コード（ja / en） |
+| RESOURCE_VALUE | TEXT | ○ | 訳文 |
+| CATEGORY | VARCHAR(64) |  | 分類 |
+| DESCRIPTION | VARCHAR(512) |  | 説明 |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
 
-## セキュリティ考慮事項
+- インデックス: `idx_i18n_category` (CATEGORY)
+- インデックス: `idx_i18n_lang_key` (LANG_CODE, RESOURCE_KEY)
+- 一意: (RESOURCE_KEY, LANG_CODE)
 
-### 暗号化データ
-- `MASTER_KEY_ENCRYPTED`: AES-256-GCM暗号化
-- パスワード派生鍵で暗号化（ユーザーログイン時に復号）
+### CATEGORY1_I18N テーブル
 
-### パスワード管理
-- `PASSWORD_HASH`: Argon2idハッシュ
-- ソルトは自動生成（Argon2内部）
+大分類の言語別の名前。
 
-### アクセス制御
-- ユーザー単位でのデータ分離（USER_ID外部キー）
-- ROLEによる機能制限（アプリケーション層）
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| LANG_CODE | VARCHAR(10) | ○ | 主キー。言語コード（ja / en） |
+| CATEGORY1_NAME_I18N | VARCHAR(256) | ○ | その言語での名前 |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, CATEGORY1_CODE) → CATEGORY1(USER_ID, CATEGORY1_CODE)、削除時 CASCADE
+- インデックス: `idx_category1_i18n_lang` (LANG_CODE)
+
+### CATEGORY2_I18N テーブル
+
+中分類の言語別の名前。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| CATEGORY2_CODE | VARCHAR(64) | ○ | 主キー。中分類コード（例: C2_E_1） |
+| LANG_CODE | VARCHAR(10) | ○ | 主キー。言語コード（ja / en） |
+| CATEGORY2_NAME_I18N | VARCHAR(256) | ○ | その言語での名前 |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE) → CATEGORY2(USER_ID, CATEGORY1_CODE, CATEGORY2_CODE)、削除時 CASCADE
+- インデックス: `idx_category2_i18n_lang` (LANG_CODE)
+
+### CATEGORY3_I18N テーブル
+
+小分類の言語別の名前。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| USER_ID | INTEGER | ○ | 主キー。持ち主のユーザー（USERS.USER_ID） |
+| CATEGORY1_CODE | VARCHAR(64) | ○ | 主キー。大分類コード（EXPENSE / INCOME / TRANSFER） |
+| CATEGORY2_CODE | VARCHAR(64) | ○ | 主キー。中分類コード（例: C2_E_1） |
+| CATEGORY3_CODE | VARCHAR(64) | ○ | 主キー。小分類コード（例: C3_E_1_1） |
+| LANG_CODE | VARCHAR(10) | ○ | 主キー。言語コード（ja / en） |
+| CATEGORY3_NAME_I18N | VARCHAR(256) | ○ | その言語での名前 |
+| ENTRY_DT | DATETIME | ○ | 作成日時 |
+| UPDATE_DT | DATETIME |  | 更新日時 |
+
+- 参照: (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE) → CATEGORY3(USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE)、削除時 CASCADE
+- インデックス: `idx_category3_i18n_lang` (LANG_CODE)
 
 ---
 
 ## 関連ドキュメント
 
-- [データベース設定ガイド](../guides/DATABASE_CONFIGURATION.md)
-- [データベースマイグレーション](../guides/DATABASE_MIGRATION.md)
-- [セキュリティ設計](../../../design/SECURITY_DESIGN.md)
-- [アーキテクチャ概要](ARCHITECTURE.md)
-
----
-
-**Last Updated**: 2025-12-05 03:59 JST
+- [APIリファレンス](../api/API_COMMON.md)
+- [セキュリティ設計](./SECURITY_DESIGN.md)
+- [データベース移行ガイド](../guides/DATABASE_MIGRATION.md)
