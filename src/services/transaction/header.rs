@@ -416,35 +416,8 @@ impl TransactionService {
         // Get current transaction header to check current memo_id
         let current_header = self.get_transaction_header(user_id, transaction_id).await?;
 
-        // A transaction in a cancelled pair keeps what makes it a whole
-        // refund of the other: the same total, its category, the account
-        // the money left and came back to, actual (not scheduled), and the
-        // refund not before the expense. Memo, shop, tax settings and a date
-        // that keeps that order can still change.
-        if let Some((expense_id, refund_id)) =
-            self.find_cancellation(user_id, transaction_id).await?
-        {
-            let locked_field_changed = request.total_amount != current_header.total_amount
-                || request.category1_code != current_header.category1_code
-                || request.from_account_code != current_header.from_account_code
-                || request.to_account_code != current_header.to_account_code
-                || request.is_scheduled.unwrap_or(current_header.is_scheduled)
-                    != current_header.is_scheduled;
-            if locked_field_changed {
-                return Err(TransactionError::CancellationLocked);
-            }
-            let partner_id = if transaction_id == expense_id { refund_id } else { expense_id };
-            let partner = self.get_transaction_header(user_id, partner_id).await?;
-            let (expense_date, refund_date) = if transaction_id == expense_id {
-                (request.transaction_date.as_str(), partner.transaction_date.as_str())
-            } else {
-                (partner.transaction_date.as_str(), request.transaction_date.as_str())
-            };
-            if refund_date < expense_date {
-                return Err(TransactionError::CancellationLocked);
-            }
-        }
-
+        self.validate_cancellation_unchanged(user_id, transaction_id, &request, &current_header)
+            .await?;
 
         // The details' category2/3 belong to the header's category1, so it
         // cannot change while there are details (latent-audit M2). Checked
@@ -486,6 +459,45 @@ impl TransactionService {
             return Err(TransactionError::NotFound);
         }
 
+        Ok(())
+    }
+
+    /// Refuse an update that would break a cancelled pair.
+    async fn validate_cancellation_unchanged(
+        &self,
+        user_id: i64,
+        transaction_id: i64,
+        request: &SaveTransactionRequest,
+        current_header: &TransactionHeader,
+    ) -> Result<(), TransactionError> {
+        // A transaction in a cancelled pair keeps what makes it a whole
+        // refund of the other: the same total, its category, the account
+        // the money left and came back to, actual (not scheduled), and the
+        // refund not before the expense. Memo, shop, tax settings and a date
+        // that keeps that order can still change.
+        if let Some((expense_id, refund_id)) =
+            self.find_cancellation(user_id, transaction_id).await?
+        {
+            let locked_field_changed = request.total_amount != current_header.total_amount
+                || request.category1_code != current_header.category1_code
+                || request.from_account_code != current_header.from_account_code
+                || request.to_account_code != current_header.to_account_code
+                || request.is_scheduled.unwrap_or(current_header.is_scheduled)
+                    != current_header.is_scheduled;
+            if locked_field_changed {
+                return Err(TransactionError::CancellationLocked);
+            }
+            let partner_id = if transaction_id == expense_id { refund_id } else { expense_id };
+            let partner = self.get_transaction_header(user_id, partner_id).await?;
+            let (expense_date, refund_date) = if transaction_id == expense_id {
+                (request.transaction_date.as_str(), partner.transaction_date.as_str())
+            } else {
+                (partner.transaction_date.as_str(), request.transaction_date.as_str())
+            };
+            if refund_date < expense_date {
+                return Err(TransactionError::CancellationLocked);
+            }
+        }
         Ok(())
     }
 
