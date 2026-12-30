@@ -4,27 +4,7 @@ use crate::security::{generate_encryption_salt, hash_password, verify_password, 
 use crate::consts::{ROLE_ADMIN, ROLE_USER};
 use crate::sql_queries;
 use crate::services::category;
-
-#[derive(Debug)]
-pub struct User {
-    pub user_id: i64,
-    pub name: String,
-    pub paw: String,
-    pub role: i64,
-}
-
-#[derive(Debug)]
-pub enum AuthError {
-    DatabaseError(sqlx::Error),
-    SecurityError(SecurityError),
-    InvalidCredentials,
-    /// Invalid username on registration (empty / whitespace-only / too
-    /// long) — latent-audit L25.
-    Validation(String),
-    /// The username is already taken (UNIQUE on USERS.NAME) — latent-audit
-    /// L25. Mapped to the same `duplicate_name` code as user management.
-    DuplicateUsername,
-}
+pub use crate::types::auth::{User, AuthError};
 
 impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

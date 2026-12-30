@@ -4,13 +4,7 @@ use aes_gcm::{
 };
 use base64::{engine::general_purpose, Engine as _};
 use rand;
-
-#[derive(Debug)]
-pub enum CryptoError {
-    EncryptionError(String),
-    DecryptionError(String),
-    EncodingError(String),
-}
+pub use crate::types::crypto::CryptoError;
 
 impl std::fmt::Display for CryptoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
-use sqlx::{SqlitePool, FromRow};
+use sqlx::SqlitePool;
 use crate::api_error::ApiError;
 use crate::services::master_data::{self, MasterCrudSpec};
 use crate::sql_queries;
 use crate::validation;
+pub use crate::types::shop::{Shop, AddShopRequest, UpdateShopRequest};
 
 /// Full description of the Shop master's SQL surface + labels. Consumed by
 /// the generic `master_data` helpers so the shared prelude (duplicate check
@@ -15,34 +15,6 @@ const SPEC: MasterCrudSpec = MasterCrudSpec {
     check_duplicate_for_update_sql: sql_queries::SHOP_CHECK_DUPLICATE_FOR_UPDATE,
     delete_sql: sql_queries::SHOP_DELETE,
 };
-
-#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
-#[sqlx(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct Shop {
-    pub shop_id: i64,
-    pub user_id: i64,
-    pub shop_name: String,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-    pub entry_dt: String,
-    pub update_dt: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct AddShopRequest {
-    pub shop_name: String,
-    pub memo: Option<String>,
-    pub is_disabled: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateShopRequest {
-    pub shop_name: String,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-}
 
 /// Get all shops for a user; disabled shops only when `include_disabled`.
 pub async fn get_shops(

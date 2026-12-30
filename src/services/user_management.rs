@@ -5,43 +5,9 @@ use crate::security::{generate_encryption_salt, hash_password, verify_password, 
 use crate::consts::{ROLE_ADMIN, ROLE_USER};
 use crate::sql_queries;
 use super::encryption::EncryptionService;
+pub use crate::types::user_management::{UserInfo, UserManagementError};
 
 const ENTITY_LABEL: &str = "User";
-
-#[derive(Debug, Clone)]
-pub struct UserInfo {
-    pub user_id: i64,
-    pub name: String,
-    pub role: i64,
-    pub entry_dt: String,
-    pub update_dt: Option<String>,
-}
-
-#[derive(Debug)]
-pub enum UserManagementError {
-    DatabaseError(sqlx::Error),
-    SecurityError(SecurityError),
-    UserNotFound,
-    AdminUserCannotBeDeleted,
-    /// scan2-C5 — the only general user cannot be deleted: with none left,
-    /// every admin login is sent to the "register user" setup form.
-    LastGeneralUser,
-    InvalidRole,
-    DuplicateUsername,
-    /// Fable-5 #1/#5 — the caller-supplied current password did not
-    /// verify. Kept as its own variant (rather than a
-    /// `SecurityError::InvalidPassword` inside a generic
-    /// `SecurityError`) so the `From<UserManagementError> for ApiError`
-    /// bridge can map it to a dedicated `old_password_incorrect` code
-    /// instead of the generic `validation` bucket.
-    OldPasswordIncorrect,
-    /// Latent-audit L23 — an administrator cannot set a new password for a
-    /// user who has encrypted values: they are keyed by the old password,
-    /// which the administrator does not know, so they would become
-    /// unreadable.
-    EncryptedDataPresent,
-    Validation(String),
-}
 
 impl std::fmt::Display for UserManagementError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

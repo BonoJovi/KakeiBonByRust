@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
-use sqlx::{SqlitePool, FromRow};
+use sqlx::SqlitePool;
 use crate::api_error::ApiError;
 use crate::services::master_data::{self, MasterCrudSpec};
 use crate::sql_queries;
 use crate::validation;
+pub use crate::types::manufacturer::{Manufacturer, AddManufacturerRequest, UpdateManufacturerRequest};
 
 /// Full description of the Manufacturer master's SQL surface + labels.
 /// Fable-5 review #26.
@@ -14,34 +14,6 @@ const SPEC: MasterCrudSpec = MasterCrudSpec {
     check_duplicate_for_update_sql: sql_queries::MANUFACTURER_CHECK_DUPLICATE_FOR_UPDATE,
     delete_sql: sql_queries::MANUFACTURER_DELETE,
 };
-
-#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
-#[sqlx(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct Manufacturer {
-    pub manufacturer_id: i64,
-    pub user_id: i64,
-    pub manufacturer_name: String,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-    pub entry_dt: String,
-    pub update_dt: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct AddManufacturerRequest {
-    pub manufacturer_name: String,
-    pub memo: Option<String>,
-    pub is_disabled: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateManufacturerRequest {
-    pub manufacturer_name: String,
-    pub memo: Option<String>,
-    pub display_order: i64,
-    pub is_disabled: i64,
-}
 
 /// Get all manufacturers for a user
 pub async fn get_manufacturers(pool: &SqlitePool, user_id: i64, include_disabled: bool) -> Result<Vec<Manufacturer>, ApiError> {

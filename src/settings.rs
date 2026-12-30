@@ -2,18 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+pub use crate::types::settings::SettingsError;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UserSettings {
     #[serde(flatten)]
     entries: HashMap<String, serde_json::Value>,
-}
-
-#[derive(Debug)]
-pub enum SettingsError {
-    IoError(std::io::Error),
-    JsonError(serde_json::Error),
-    EntryNotFound(String),
 }
 
 impl std::fmt::Display for SettingsError {

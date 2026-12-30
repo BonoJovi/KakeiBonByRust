@@ -5,6 +5,7 @@ use argon2::{
     },
     Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
+pub use crate::types::security::SecurityError;
 
 /// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
 /// 16 bytes is the sweet spot: comfortably above the 8-byte lower bound
@@ -20,14 +21,6 @@ pub const ENCRYPTION_SALT_LEN: usize = 16;
 /// could use the stored hash bytes as the key. Changing it changes every
 /// key, so bump the version only together with a re-encryption step.
 const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
-
-#[derive(Debug)]
-pub enum SecurityError {
-    HashError(String),
-    VerifyError(String),
-    DerivationError(String),
-    InvalidPassword(String),
-}
 
 impl std::fmt::Display for SecurityError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

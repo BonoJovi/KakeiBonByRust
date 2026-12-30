@@ -130,26 +130,12 @@ test('should define enums and data structs in src/types when the production Rust
     const TYPE = /^(?:pub(?:\(\w+\))? )?(?:struct|enum) (?!\w*Service\b)\w+/gm;
     expect(countMatches(files, TYPE, productionPart)).toEqual({
         'src/api_error.rs': 1,
-        'src/crypto.rs': 2,
+        'src/crypto.rs': 1,
         'src/db.rs': 2,
         'src/lib.rs': 1,
-        'src/security.rs': 1,
-        'src/services/account.rs': 5,
-        'src/services/aggregation.rs': 12,
-        'src/services/auth.rs': 2,
-        'src/services/category.rs': 3,
-        'src/services/encryption.rs': 2,
-        'src/services/holiday.rs': 1,
-        'src/services/i18n.rs': 1,
-        'src/services/manufacturer.rs': 3,
-        'src/services/master_data.rs': 1,
-        'src/services/product.rs': 4,
-        'src/services/recurring.rs': 9,
-        'src/services/session.rs': 3,
-        'src/services/shop.rs': 3,
-        'src/services/transaction.rs': 16,
-        'src/services/user_management.rs': 2,
-        'src/settings.rs': 3,
+        'src/services/session.rs': 1,
+        'src/services/transaction.rs': 3,
+        'src/settings.rs': 2,
     });
 });
 
