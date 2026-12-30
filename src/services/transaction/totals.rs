@@ -1,0 +1,429 @@
+use super::*;
+
+impl TransactionService {
+    /// Compute what `TOTAL_AMOUNT` should be for a transaction header given
+    /// its current details and saved `TAX_ROUNDING_TYPE` / `TAX_INCLUDED_TYPE`. The frontend calls
+    /// this after a detail edit to find out whether the header total it has
+    /// cached is still correct, and prompts the user before overwriting it.
+    ///
+    /// Returns `None` when the header has no details: there is nothing to
+    /// recommend, and a `0` would prompt the user to wipe a total entered
+    /// directly on the header (latent-audit H4).
+    pub async fn compute_recommended_total(
+        &self,
+        user_id: i64,
+        transaction_id: i64,
+    ) -> Result<Option<i64>, TransactionError> {
+        let header_row = sqlx::query(sql_queries::TRANSACTION_HEADER_GET_TAX_SETTINGS)
+            .bind(transaction_id)
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(TransactionError::NotFound)?;
+        let rounding_type: i64 = header_row.get("TAX_ROUNDING_TYPE");
+        let included_type: i64 = header_row.get("TAX_INCLUDED_TYPE");
+
+        // A cancelled expense and its refund keep their total (the refund is
+        // the whole amount), so there is no other total to offer.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            return Ok(None);
+        }
+
+        let detail_rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_FOR_RECALC)
+            .bind(transaction_id)
+            .bind(user_id)
+            .fetch_all(&self.pool)
+            .await?;
+
+        let details: Vec<DetailForRecalc> = detail_rows
+            .iter()
+            .map(|r| DetailForRecalc {
+                amount: r.get("AMOUNT"),
+                amount_including_tax: r.get("AMOUNT_INCLUDING_TAX"),
+                tax_rate: r.get("TAX_RATE"),
+            })
+            .collect();
+
+        if details.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(calculate_recommended_total_with_settings(
+            &details,
+            rounding_type,
+            included_type,
+        )))
+    }
+
+    /// Recompute every transaction header's `TOTAL_AMOUNT` for `user_id`
+    /// from the current details, and persist the result. Wraps the whole
+    /// pass in a single SQL transaction so a failure mid-flight rolls back
+    /// every change. A timestamped copy of the DB file is taken first
+    /// (after a WAL checkpoint) so the user can roll the data back even
+    /// after the transaction commits — see `restore_totals_from_backup`.
+    pub async fn recalculate_all_transaction_totals(
+        &self,
+        user_id: i64,
+    ) -> Result<RecalcSummary, TransactionError> {
+        // Force the WAL log into the main DB file before we copy it; otherwise
+        // the backup would miss any writes that have not been checkpointed yet.
+        sqlx::query("PRAGMA wal_checkpoint(FULL)")
+            .execute(&self.pool)
+            .await?;
+
+        // Build a timestamped backup path next to the live DB and copy.
+        let main_path = crate::db::get_db_path();
+        let dir = main_path.parent().ok_or_else(|| {
+            TransactionError::DatabaseError("DB path has no parent directory".to_string())
+        })?;
+        // Each run gets its own backup (and therefore its own change
+        // journal): millisecond precision plus a numeric suffix when a file
+        // with that name already exists. Two runs in the same second used to
+        // share one path, so the second overwrote the first run's backup and
+        // journal and the first rollback restored nothing (CodeRabbit on
+        // #147).
+        let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
+        let base_name = format!("KakeiBonDB.sqlite3.backup_before_recalc_{}", timestamp);
+        let mut backup_path = dir.join(&base_name);
+        let mut suffix = 2;
+        while backup_path.exists() || recalc_journal_path(&backup_path).exists() {
+            backup_path = dir.join(format!("{}_{}", base_name, suffix));
+            suffix += 1;
+        }
+        std::fs::copy(&main_path, &backup_path).map_err(|e| {
+            TransactionError::DatabaseError(format!(
+                "Failed to copy DB to backup path {:?}: {}",
+                backup_path, e
+            ))
+        })?;
+
+        let mut tx = self.pool.begin().await?;
+
+        // Load every header for this user up front. Holding them in memory
+        // keeps the hot loop below from interleaving SELECT cursors with
+        // UPDATE statements on the same transaction.
+        let header_rows = sqlx::query(
+            "SELECT TRANSACTION_ID, TRANSACTION_DATE, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE, TOTAL_AMOUNT \
+             FROM TRANSACTIONS_HEADER WHERE USER_ID = ? \
+             ORDER BY TRANSACTION_DATE, TRANSACTION_ID",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        // PR12 (Fable-5 #32): fetch every detail row for the user in
+        // one query and bucket by TRANSACTION_ID before the loop below,
+        // instead of running one SELECT per header. On a database with
+        // 1000 headers this collapses 1001 queries to 2. The SQL's
+        // `ORDER BY TRANSACTION_ID, DETAIL_ID` preserves the in-detail
+        // ordering the single-transaction query used to give us, so
+        // `detail_amounts` and the tax-recompute inputs are identical.
+        let all_detail_rows =
+            sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALC)
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        let mut details_by_txn: std::collections::HashMap<i64, Vec<DetailForRecalc>> =
+            std::collections::HashMap::new();
+        for row in all_detail_rows {
+            let txn_id: i64 = row.get("TRANSACTION_ID");
+            details_by_txn.entry(txn_id).or_default().push(DetailForRecalc {
+                amount: row.get("AMOUNT"),
+                amount_including_tax: row.get("AMOUNT_INCLUDING_TAX"),
+                tax_rate: row.get("TAX_RATE"),
+            });
+        }
+
+        // A cancelled pair keeps equal totals on both sides, so the recalc
+        // leaves both of its headers as they are.
+        let cancelled_ids: std::collections::HashSet<i64> =
+            sqlx::query_scalar(sql_queries::TRANSACTION_CANCELLATION_IDS_FOR_USER)
+                .bind(user_id)
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .collect();
+
+        let total_headers = header_rows.len() as i64;
+        let mut settings_corrected = 0i64;
+        let mut total_overwritten = 0i64;
+        let mut skipped = 0i64;
+        let mut changes: Vec<RecalcChangeEntry> = Vec::new();
+        let mut journal: Vec<RecalcJournalEntry> = Vec::new();
+
+        for header_row in header_rows {
+            let txn_id: i64 = header_row.get("TRANSACTION_ID");
+            let txn_date: String = header_row.get("TRANSACTION_DATE");
+            let rounding_before: i64 = header_row.get("TAX_ROUNDING_TYPE");
+            let included_before: i64 = header_row.get("TAX_INCLUDED_TYPE");
+            let total_before: i64 = header_row.get("TOTAL_AMOUNT");
+
+            // Take the pre-loaded details for this header (removing to
+            // release memory as we go); a header with no detail rows
+            // yields an empty Vec, matching the prior fetch behaviour.
+            let details = details_by_txn.remove(&txn_id).unwrap_or_default();
+
+            if cancelled_ids.contains(&txn_id) {
+                skipped += 1;
+                continue;
+            }
+
+            // A header without details (e.g. a salary entered as a bare
+            // total) has nothing to recompute from: every pattern yields 0,
+            // which would overwrite the user's TOTAL_AMOUNT with 0
+            // (latent-audit H4). Leave it untouched.
+            if details.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            let detail_amounts: Vec<i64> = details.iter().map(|d| d.amount).collect();
+
+            // First, prefer to keep the user-entered TOTAL_AMOUNT verbatim by
+            // searching for a (rounding, included) pattern that reproduces it.
+            // If we find one, the only correction we need to make is to the
+            // header's tax setting columns. If we do not, we fall back to
+            // overwriting TOTAL_AMOUNT with what the *existing* settings
+            // produce, since the user's entry is then internally inconsistent
+            // with the details and we have no signal to prefer it.
+            match find_matching_pattern(
+                &details,
+                total_before,
+                (rounding_before, included_before),
+            ) {
+                Some((rounding_after, included_after))
+                    if rounding_after == rounding_before
+                        && included_after == included_before =>
+                {
+                    skipped += 1;
+                }
+                Some((rounding_after, included_after)) => {
+                    sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TAX_SETTINGS_ONLY)
+                        .bind(rounding_after)
+                        .bind(included_after)
+                        .bind(txn_id)
+                        .bind(user_id)
+                        .execute(&mut *tx)
+                        .await?;
+                    settings_corrected += 1;
+                    changes.push(RecalcChangeEntry {
+                        transaction_date: txn_date.clone(),
+                        detail_amounts: detail_amounts.clone(),
+                        total_amount_before: total_before,
+                        total_amount_after: total_before,
+                        tax_rounding_type_before: rounding_before,
+                        tax_rounding_type_after: rounding_after,
+                        tax_included_type_before: included_before,
+                        tax_included_type_after: included_after,
+                        change_type: "settings_corrected".to_string(),
+                    });
+                    journal.push(RecalcJournalEntry {
+                        transaction_id: txn_id,
+                        before: RecalcHeaderState {
+                            total_amount: total_before,
+                            tax_rounding_type: rounding_before,
+                            tax_included_type: included_before,
+                        },
+                        after: RecalcHeaderState {
+                            total_amount: total_before,
+                            tax_rounding_type: rounding_after,
+                            tax_included_type: included_after,
+                        },
+                    });
+                }
+                None => {
+                    let total_after = calculate_recommended_total_with_settings(
+                        &details,
+                        rounding_before,
+                        included_before,
+                    );
+                    if total_after == total_before {
+                        // No pattern matched and the existing settings still
+                        // happen to land on the existing total. Nothing to do.
+                        skipped += 1;
+                    } else {
+                        sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TOTAL_ONLY)
+                            .bind(total_after)
+                            .bind(txn_id)
+                            .bind(user_id)
+                            .execute(&mut *tx)
+                            .await?;
+                        total_overwritten += 1;
+                        changes.push(RecalcChangeEntry {
+                            transaction_date: txn_date.clone(),
+                            detail_amounts: detail_amounts.clone(),
+                            total_amount_before: total_before,
+                            total_amount_after: total_after,
+                            tax_rounding_type_before: rounding_before,
+                            tax_rounding_type_after: rounding_before,
+                            tax_included_type_before: included_before,
+                            tax_included_type_after: included_before,
+                            change_type: "total_overwritten".to_string(),
+                        });
+                        journal.push(RecalcJournalEntry {
+                            transaction_id: txn_id,
+                            before: RecalcHeaderState {
+                                total_amount: total_before,
+                                tax_rounding_type: rounding_before,
+                                tax_included_type: included_before,
+                            },
+                            after: RecalcHeaderState {
+                                total_amount: total_after,
+                                tax_rounding_type: rounding_before,
+                                tax_included_type: included_before,
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        // Write the change journal before committing: if the commit then
+        // fails, the journal is stale but harmless (restore only reverts
+        // rows that still hold the journaled "after" state).
+        let journal = RecalcJournal { user_id, changes: journal };
+        let journal_json = serde_json::to_string(&journal).map_err(|e| {
+            TransactionError::DatabaseError(format!("Failed to serialize recalc journal: {}", e))
+        })?;
+        std::fs::write(recalc_journal_path(&backup_path), journal_json).map_err(|e| {
+            TransactionError::DatabaseError(format!("Failed to write recalc journal: {}", e))
+        })?;
+
+        tx.commit().await?;
+
+        Ok(RecalcSummary {
+            total_headers,
+            settings_corrected,
+            total_overwritten,
+            skipped,
+            backup_path: backup_path.to_string_lossy().to_string(),
+            changes,
+        })
+    }
+
+    /// Roll back a `recalculate_all_transaction_totals` run, using the change
+    /// journal written next to its backup (`<backup>.changes.json`).
+    ///
+    /// Only the headers the recalc changed are touched, and for each of them
+    /// the three columns it may have changed (`TOTAL_AMOUNT`,
+    /// `TAX_ROUNDING_TYPE`, `TAX_INCLUDED_TYPE`) are reverted together — and
+    /// only while the row still holds exactly what the recalc wrote, so a
+    /// rollback never erases an edit made after the recalculation ran
+    /// (latent-audit M9). The backup DB file itself stays untouched as a
+    /// full copy for manual recovery.
+    pub async fn restore_totals_from_backup(
+        &self,
+        user_id: i64,
+        backup_path: &str,
+    ) -> Result<RestoreSummary, TransactionError> {
+        let backup = std::path::Path::new(backup_path);
+        if !backup.exists() {
+            return Err(TransactionError::ValidationError(format!(
+                "Backup file does not exist: {}",
+                backup_path
+            )));
+        }
+        // Only allow paths that live in the same directory as the live DB.
+        // Stops a hostile caller from passing an arbitrary file path that
+        // ATTACH would happily open.
+        let main_dir = crate::db::get_db_path()
+            .parent()
+            .map(|p| p.to_path_buf())
+            .ok_or_else(|| {
+                TransactionError::DatabaseError("DB path has no parent directory".to_string())
+            })?;
+        // Canonicalize both sides so `..` segments and symlinks cannot be used
+        // to point ATTACH at a file outside the DB directory.
+        let main_dir = main_dir.canonicalize().unwrap_or(main_dir);
+        let backup_dir = backup
+            .parent()
+            .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
+            .ok_or_else(|| {
+                TransactionError::ValidationError(
+                    "Backup path has no parent directory".to_string(),
+                )
+            })?;
+        if backup_dir != main_dir {
+            return Err(TransactionError::ValidationError(format!(
+                "Backup must live in the kakeibon DB directory ({:?})",
+                main_dir
+            )));
+        }
+
+        let journal_path = recalc_journal_path(backup);
+        let journal_json = std::fs::read_to_string(&journal_path).map_err(|_| {
+            TransactionError::ValidationError(format!(
+                "Recalc change journal not found for backup: {}",
+                backup_path
+            ))
+        })?;
+        let journal: RecalcJournal = serde_json::from_str(&journal_json).map_err(|e| {
+            TransactionError::ValidationError(format!("Invalid recalc change journal: {}", e))
+        })?;
+        if journal.user_id != user_id {
+            return Err(TransactionError::ValidationError(
+                "Backup belongs to a different user".to_string(),
+            ));
+        }
+
+        // Revert only the headers the recalc changed, all three columns, and
+        // only while each still holds exactly what the recalc wrote. A header
+        // edited after the recalc keeps the user's edit (latent-audit M9).
+        let mut tx = self.pool.begin().await?;
+        let mut restored = 0i64;
+        for entry in &journal.changes {
+            let result = sqlx::query(sql_queries::TRANSACTION_HEADER_REVERT_RECALC)
+                .bind(entry.before.total_amount)
+                .bind(entry.before.tax_rounding_type)
+                .bind(entry.before.tax_included_type)
+                .bind(entry.transaction_id)
+                .bind(user_id)
+                .bind(entry.after.total_amount)
+                .bind(entry.after.tax_rounding_type)
+                .bind(entry.after.tax_included_type)
+                .execute(&mut *tx)
+                .await?;
+            restored += result.rows_affected() as i64;
+        }
+        tx.commit().await?;
+
+        Ok(RestoreSummary { restored })
+    }
+
+    /// Set `TOTAL_AMOUNT` on a transaction header without touching any other
+    /// field. The frontend reaches for this after the user confirms the
+    /// "header total drifted from details" prompt.
+    pub async fn update_transaction_header_total(
+        &self,
+        user_id: i64,
+        transaction_id: i64,
+        new_total: i64,
+    ) -> Result<(), TransactionError> {
+        if new_total < 0 || new_total > consts::MAX_AMOUNT {
+            return Err(TransactionError::ValidationError(
+                "Amount must be between 0 and 999,999,999".to_string(),
+            ));
+        }
+
+        // The total of a cancelled pair stays equal on both sides.
+        if self.find_cancellation(user_id, transaction_id).await?.is_some() {
+            let current = self.get_transaction_header(user_id, transaction_id).await?;
+            if current.total_amount != new_total {
+                return Err(TransactionError::CancellationLocked);
+            }
+        }
+
+        let result = sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TOTAL_ONLY)
+            .bind(new_total)
+            .bind(transaction_id)
+            .bind(user_id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(TransactionError::NotFound);
+        }
+
+        Ok(())
+    }
+}

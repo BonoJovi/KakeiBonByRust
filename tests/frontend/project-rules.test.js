@@ -44,7 +44,12 @@ test('should keep SQL in sql_queries.rs when the production Rust sources are rea
     // Existing exceptions. db.rs holds the schema migrations; the others build
     // SQL from validated identifiers or optional filters. Lower a number when
     // one is moved out; do not raise it.
-    const ALLOWED = { 'src/services/aggregation.rs': 3, 'src/services/encryption.rs': 2, 'src/services/transaction.rs': 3 };
+    const ALLOWED = {
+        'src/services/aggregation/sql.rs': 3,
+        'src/services/encryption.rs': 2,
+        'src/services/transaction/list.rs': 2,
+        'src/services/transaction/totals.rs': 1,
+    };
     const files = productionRustFiles.filter((f) => f !== 'src/sql_queries.rs' && f !== 'src/db.rs');
     expect(countMatches(files, SQL, (src) => stripComments(productionPart(src)))).toEqual(ALLOWED);
 });
@@ -135,10 +140,6 @@ test('should stay under the split limit when the code lines of each file are cou
     // Files already over the limit, with a little room for fixes. Split the
     // file rather than raise its number, and remove it once it is under LIMIT.
     const OVER_LIMIT = {
-        'src/services/transaction.rs': 1700,
-        'src/services/aggregation.rs': 1100,
-        'src/services/recurring.rs': 1000,
-        'src/services/category.rs': 900,
         'res/js/transaction-management.js': 1300,
         'res/js/transaction-detail-management.js': 900,
         'res/js/category-management.js': 900,

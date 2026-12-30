@@ -11,6 +11,7 @@
 //! audit module).
 
 use super::*;
+use super::dates::{generate_monthly, generate_yearly};
 use chrono::Local;
 
 const USER_ID: i64 = 2;

@@ -1,4 +1,6 @@
 use super::*;
+use super::request::{validate_month, validate_year};
+use super::sql::build_join_clauses;
 
 // Small helper: extract the string-form of the first bind, since
 // most filter tests only need to confirm what got bound.
