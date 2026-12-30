@@ -25,6 +25,8 @@ let currentPage = 1;
 // the latest is dropped, so a slow earlier page request can never overwrite
 // a newer one (latent-audit L5).
 let loadTransactionsToken = 0;
+// Category tree behind the filter drop-downs, in the current language
+let filterCategoryTree = [];
 const perPage = 50;
 
 // Filter state
@@ -83,7 +85,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         setupMenuHandlers();
         
         // Setup language and font size menus
-        await setupLanguageMenu();
+        await setupLanguageMenu(handleLanguageChanged);
         setupLanguageMenuHandlers();
         
         setupFontSizeMenuHandlers();
@@ -98,6 +100,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         setupEventListeners();
         
         // Load category data for filters
+        setupFilterCategoryListeners();
         await loadCategoriesForFilter();
         
         // Load transactions
@@ -250,89 +253,92 @@ function setupAmountSpinners() {
     });
 }
 
+// Hidden categories are offered too, labelled, so their past transactions
+// can still be searched; hiding only removes a category from the entry
+// pickers (scan2-M7). Called again after a language change: the choices
+// already made stay chosen.
 async function loadCategoriesForFilter() {
     try {
-        // Hidden categories are offered too, labelled, so their past
-        // transactions can still be searched; hiding only removes a
-        // category from the entry pickers (scan2-M7).
-        const categoryTree = await invoke('get_category_tree_all_with_lang', {
+        filterCategoryTree = await invoke('get_category_tree_all_with_lang', {
             langCode: i18n.currentLanguage
         });
-        const filterLabel = (name, isDisabled) =>
-            isDisabled === 1 ? `${name} ${i18n.t('common.disabled_label')}` : name;
-        
-        // Populate Category1 dropdown
+
         const category1Select = document.getElementById('filter-category1');
-        if (!category1Select) {
-            console.error('Category1 select element not found');
-            return;
-        }
-        
+        const category2Select = document.getElementById('filter-category2');
+        const category3Select = document.getElementById('filter-category3');
+        const selectedCategory1 = category1Select.value;
+        const selectedCategory2 = category2Select.value;
+        const selectedCategory3 = category3Select.value;
+
         category1Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
-        
-        categoryTree.forEach((category1) => {
+        filterCategoryTree.forEach((category1) => {
             const option = document.createElement('option');
             option.value = category1.category1.category1_code;
             option.textContent = category1.category1.category1_name_i18n;
             category1Select.appendChild(option);
         });
-        
-        // Handle Category1 change to populate Category2
-        category1Select.addEventListener('change', () => {
-            const selectedCategory1 = category1Select.value;
-            const category2Select = document.getElementById('filter-category2');
-            const category3Select = document.getElementById('filter-category3');
-            
-            // Reset Category2 and Category3
-            category2Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
-            category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
-            
-            if (selectedCategory1) {
-                const category1Data = categoryTree.find(c => c.category1.category1_code === selectedCategory1);
-                if (category1Data && category1Data.children) {
-                    category1Data.children.forEach(category2 => {
-                        const option = document.createElement('option');
-                        option.value = category2.category2.category2_code;
-                        option.textContent = filterLabel(category2.category2.category2_name_i18n, category2.category2.is_disabled);
-                        category2Select.appendChild(option);
-                    });
-                }
-            }
-        });
-        
-        // Handle Category2 change to populate Category3
-        const category2Select = document.getElementById('filter-category2');
-        category2Select.addEventListener('change', () => {
-            const selectedCategory1 = category1Select.value;
-            const selectedCategory2 = category2Select.value;
-            const category3Select = document.getElementById('filter-category3');
-            
-            // Reset Category3
-            category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
-            
-            if (selectedCategory1 && selectedCategory2) {
-                const category1Data = categoryTree.find(c => c.category1.category1_code === selectedCategory1);
-                if (category1Data && category1Data.children) {
-                    const category2Data = category1Data.children.find(c => c.category2.category2_code === selectedCategory2);
-                    if (category2Data && category2Data.children) {
-                        category2Data.children.forEach(category3 => {
-                            const option = document.createElement('option');
-                            option.value = category3.category3_code;
-                            option.textContent = filterLabel(category3.category3_name_i18n, category3.is_disabled);
-                            category3Select.appendChild(option);
-                        });
-                    }
-                }
-            }
-        });
-        
-        console.log('[loadCategoriesForFilter] Event listeners attached successfully');
-        console.log('[loadCategoriesForFilter] END - SUCCESS');
-        
+        category1Select.value = selectedCategory1;
+
+        renderFilterCategory2Options();
+        category2Select.value = selectedCategory2;
+        renderFilterCategory3Options();
+        category3Select.value = selectedCategory3;
     } catch (error) {
         console.error('Failed to load categories:', error);
         showToast(i18n.t('error.category_load_failed') + ': ' + formatApiError(error), { variant: 'error' });
     }
+}
+
+function getFilterCategoryLabel(name, isDisabled) {
+    return isDisabled === 1 ? `${name} ${i18n.t('common.disabled_label')}` : name;
+}
+
+// Fill category 2 with the children of the chosen category 1, and empty category 3
+function renderFilterCategory2Options() {
+    const selectedCategory1 = document.getElementById('filter-category1').value;
+    const category2Select = document.getElementById('filter-category2');
+    const category3Select = document.getElementById('filter-category3');
+
+    category2Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+    category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+
+    const category1Data = filterCategoryTree.find(c => c.category1.category1_code === selectedCategory1);
+    (category1Data?.children ?? []).forEach(category2 => {
+        const option = document.createElement('option');
+        option.value = category2.category2.category2_code;
+        option.textContent = getFilterCategoryLabel(category2.category2.category2_name_i18n, category2.category2.is_disabled);
+        category2Select.appendChild(option);
+    });
+}
+
+// Fill category 3 with the children of the chosen category 2
+function renderFilterCategory3Options() {
+    const selectedCategory1 = document.getElementById('filter-category1').value;
+    const selectedCategory2 = document.getElementById('filter-category2').value;
+    const category3Select = document.getElementById('filter-category3');
+
+    category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
+
+    const category1Data = filterCategoryTree.find(c => c.category1.category1_code === selectedCategory1);
+    const category2Data = category1Data?.children?.find(c => c.category2.category2_code === selectedCategory2);
+    (category2Data?.children ?? []).forEach(category3 => {
+        const option = document.createElement('option');
+        option.value = category3.category3_code;
+        option.textContent = getFilterCategoryLabel(category3.category3_name_i18n, category3.is_disabled);
+        category3Select.appendChild(option);
+    });
+}
+
+function setupFilterCategoryListeners() {
+    document.getElementById('filter-category1').addEventListener('change', renderFilterCategory2Options);
+    document.getElementById('filter-category2').addEventListener('change', renderFilterCategory3Options);
+}
+
+// After a language change: category names come from the backend in the
+// current language, so fetch the filter choices and the list again
+async function handleLanguageChanged() {
+    await loadCategoriesForFilter();
+    await loadTransactions();
 }
 
 async function loadTransactions() {
