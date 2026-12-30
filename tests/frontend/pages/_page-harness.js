@@ -122,6 +122,8 @@ export function mockPageModules(jest, options) {
     if (!options.keepMenu) {
         jest.unstable_mockModule('../../../res/js/menu.js', () => ({
             createMenuBar: jest.fn(),
+            getMenuItem: jest.fn((container, action) =>
+                container.querySelector(`.dropdown-item[data-action="${action}"]`)),
             setupFileMenuHandlers: jest.fn(),
             setupLanguageMenuHandlers: jest.fn(),
             setupLanguageMenu: jest.fn(async () => {}),

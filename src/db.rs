@@ -913,10 +913,10 @@ async fn fetch_fk_violations(
     rows.iter()
         .map(|row| {
             Ok(FkViolation {
-                table: row.try_get(0)?,
-                rowid: row.try_get(1)?,
-                parent: row.try_get(2)?,
-                fkid: row.try_get(3)?,
+                table: row.try_get("table")?,
+                rowid: row.try_get("rowid")?,
+                parent: row.try_get("parent")?,
+                fkid: row.try_get("fkid")?,
             })
         })
         .collect()

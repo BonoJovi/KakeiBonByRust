@@ -7,10 +7,10 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { setupIndicators } from './indicators.js';
 import { getCurrentSessionUser } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, PRODUCT_DRAFT_KEY, API_ERROR_CODES } from './consts.js';
+import { MAX_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, PRODUCT_DRAFT_KEY, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { escapeHtml } from './escape-html.js';
 import { saveMasterEntry, formatApiError } from './master-crud.js';
 
@@ -662,16 +662,15 @@ function setupMenuHandlers() {
         }
         fileDropdown.dataset.itemsInitialized = 'true';
 
-        const dropdownItems = fileDropdown.querySelectorAll('.dropdown-item');
-        dropdownItems[0]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', () => {
             window.location.href = HTML_FILES.INDEX;
             fileDropdown.classList.remove('show');
         });
-        dropdownItems[1]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
             fileDropdown.classList.remove('show');
             handleLogout();
         });
-        dropdownItems[2]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
             fileDropdown.classList.remove('show');
             handleQuit();
         });

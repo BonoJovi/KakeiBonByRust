@@ -5,11 +5,11 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar } from './menu.js';
+import { createMenuBar, getMenuItem } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
-import { MIN_YEAR, MAX_YEAR, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
+import { MIN_YEAR, MAX_YEAR, MENU_ACTIONS, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
 import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart, formatAmount } from './dashboard-charts.js';
 
 console.log('dashboard.js loaded');
@@ -345,9 +345,9 @@ function setupMenuHandlers() {
 
         // File menu items for management pages
         // Structure: Back to Main, separator, Logout, Quit
-        const backToMainItem = fileDropdown.querySelector('[data-i18n="menu.back_to_main"]');
-        const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
-        const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
 
         console.log('[setupMenuHandlers] backToMainItem:', backToMainItem);
         console.log('[setupMenuHandlers] logoutItem:', logoutItem);

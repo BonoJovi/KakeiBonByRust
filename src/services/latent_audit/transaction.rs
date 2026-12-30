@@ -110,7 +110,7 @@ async fn header_cols(pool: &SqlitePool, transaction_id: i64) -> (i64, i64, i64) 
     .fetch_one(pool)
     .await
     .unwrap();
-    (row.get(0), row.get(1), row.get(2))
+    (row.get("TOTAL_AMOUNT"), row.get("TAX_ROUNDING_TYPE"), row.get("TAX_INCLUDED_TYPE"))
 }
 
 // ----------------------------------------------------------------------------

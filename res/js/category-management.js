@@ -8,10 +8,10 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES } from './consts.js';
+import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { escapeHtml } from './escape-html.js';
 import { mapMasterErrorCode, formatApiError } from './master-crud.js';
 import { moveCategoryUp, moveCategoryDown, hideCategory, showCategory } from './category-management-actions.js';
@@ -243,7 +243,7 @@ function setupMenuHandlers() {
         }
         
         // Back to main
-        const backToMainItem = fileDropdown.querySelector('.dropdown-item:nth-child(1)');
+        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
         if (backToMainItem) {
             backToMainItem.addEventListener('click', function() {
                 window.location.href = HTML_FILES.INDEX;
@@ -251,7 +251,7 @@ function setupMenuHandlers() {
         }
         
         // Logout
-        const logoutItem = fileDropdown.querySelector('.dropdown-item:nth-child(3)');
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
         if (logoutItem) {
             logoutItem.addEventListener('click', function() {
                 fileDropdown.classList.remove('show');
@@ -260,7 +260,7 @@ function setupMenuHandlers() {
         }
         
         // Quit
-        const quitItem = fileDropdown.querySelector('.dropdown-item:nth-child(4)');
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
         if (quitItem) {
             quitItem.addEventListener('click', function() {
                 fileDropdown.classList.remove('show');

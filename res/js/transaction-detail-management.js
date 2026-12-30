@@ -5,9 +5,9 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES } from './consts.js';
+import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar } from './menu.js';
+import { createMenuBar, getMenuItem } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
 import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
@@ -194,7 +194,7 @@ function setupMenuHandlers() {
         }
         
         // Back to transactions
-        const backToTransactionsItem = fileDropdown.querySelector('[data-i18n="menu.back_to_transactions"]');
+        const backToTransactionsItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_TRANSACTIONS);
         if (backToTransactionsItem) {
             backToTransactionsItem.addEventListener('click', () => {
                 window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
@@ -202,13 +202,13 @@ function setupMenuHandlers() {
         }
         
         // Logout handler
-        const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
         if (logoutItem) {
             logoutItem.addEventListener('click', handleLogout);
         }
         
         // Quit handler
-        const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
         if (quitItem) {
             quitItem.addEventListener('click', handleQuit);
         }

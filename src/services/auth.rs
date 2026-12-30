@@ -130,10 +130,10 @@ impl AuthService {
         }
         
         if let Some(row) = result {
-            let user_id: i64 = row.get(0);
-            let name: String = row.get(1);
-            let paw: String = row.get(2);
-            let role: i64 = row.get(3);
+            let user_id: i64 = row.get("USER_ID");
+            let name: String = row.get("NAME");
+            let paw: String = row.get("PAW");
+            let role: i64 = row.get("ROLE");
             
             // Verify password using Argon2
             let is_valid = verify_password(password, &paw)?;
@@ -232,11 +232,9 @@ impl AuthService {
         // snapshot with the INSERT that consumes it.
         let mut tx = self.pool.begin().await?;
 
-        let result = sqlx::query(sql_queries::AUTH_GET_NEXT_USER_ID)
+        let next_id: i64 = sqlx::query_scalar(sql_queries::AUTH_GET_NEXT_USER_ID)
             .fetch_one(&mut *tx)
             .await?;
-
-        let next_id: i64 = result.get(0);
 
         sqlx::query(sql_queries::AUTH_INSERT_USER)
             .bind(next_id)
@@ -273,11 +271,9 @@ impl AuthService {
             return Ok(false);
         }
         
-        let result = sqlx::query(sql_queries::AUTH_COUNT_USERS)
+        let count: i64 = sqlx::query_scalar(sql_queries::AUTH_COUNT_USERS)
             .fetch_one(&self.pool)
             .await?;
-        
-        let count: i64 = result.get(0);
         Ok(count > 0)
     }
 
@@ -288,12 +284,10 @@ impl AuthService {
     /// * `Ok(false)` - No general users exist
     /// * `Err(AuthError)` - Database error
     pub async fn has_general_users(&self) -> Result<bool, AuthError> {
-        let result = sqlx::query(sql_queries::AUTH_COUNT_USERS_BY_ROLE)
+        let count: i64 = sqlx::query_scalar(sql_queries::AUTH_COUNT_USERS_BY_ROLE)
             .bind(ROLE_USER)
             .fetch_one(&self.pool)
             .await?;
-        
-        let count: i64 = result.get(0);
         Ok(count > 0)
     }
 }
