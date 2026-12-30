@@ -202,6 +202,11 @@ pub const ENCRYPTION_SALT_LEN: usize = 16;
 /// key, so bump the version only together with a re-encryption step.
 pub const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
 
+/// Result-column name given to `ROWID` in the re-encryption SELECT
+/// (`EncryptionService` password change), so each row's ROWID is read by
+/// name. Not a table column; only lives inside that one query.
+pub const REENCRYPT_ROWID_ALIAS: &str = "REENCRYPT_ROWID";
+
 // ============================================================================
 // Settings file
 // ============================================================================

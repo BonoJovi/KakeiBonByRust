@@ -148,23 +148,23 @@ impl TransactionService {
 
         if let Some(row) = row {
             let header = TransactionHeader {
-                transaction_id: row.get(0),
-                user_id: row.get(1),
-                shop_id: row.get(2),
-                transaction_date: row.get(3),
-                category1_code: row.get(4),
-                from_account_code: row.get(5),
-                to_account_code: row.get(6),
-                total_amount: row.get(7),
-                tax_rounding_type: row.get(8),
-                tax_included_type: row.get(9),
-                memo_id: row.get(10),
-                is_disabled: row.get(11),
-                is_scheduled: row.get(12),
-                entry_dt: row.get(13),
-                update_dt: row.get(14),
+                transaction_id: row.get("TRANSACTION_ID"),
+                user_id: row.get("USER_ID"),
+                shop_id: row.get("SHOP_ID"),
+                transaction_date: row.get("TRANSACTION_DATE"),
+                category1_code: row.get("CATEGORY1_CODE"),
+                from_account_code: row.get("FROM_ACCOUNT_CODE"),
+                to_account_code: row.get("TO_ACCOUNT_CODE"),
+                total_amount: row.get("TOTAL_AMOUNT"),
+                tax_rounding_type: row.get("TAX_ROUNDING_TYPE"),
+                tax_included_type: row.get("TAX_INCLUDED_TYPE"),
+                memo_id: row.get("MEMO_ID"),
+                is_disabled: row.get("IS_DISABLED"),
+                is_scheduled: row.get("IS_SCHEDULED"),
+                entry_dt: row.get("ENTRY_DT"),
+                update_dt: row.get("UPDATE_DT"),
             };
-            let memo_text: Option<String> = row.get(15);
+            let memo_text: Option<String> = row.get("MEMO_TEXT");
             Ok((header, memo_text))
         } else {
             Err(TransactionError::NotFound)

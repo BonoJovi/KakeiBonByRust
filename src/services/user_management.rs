@@ -106,11 +106,11 @@ impl UserManagementService {
 
         let users = rows.into_iter().map(|row| {
             UserInfo {
-                user_id: row.get(0),
-                name: row.get(1),
-                role: row.get(2),
-                entry_dt: row.get(3),
-                update_dt: row.get(4),
+                user_id: row.get("USER_ID"),
+                name: row.get("NAME"),
+                role: row.get("ROLE"),
+                entry_dt: row.get("ENTRY_DT"),
+                update_dt: row.get("UPDATE_DT"),
             }
         }).collect();
 
@@ -126,11 +126,11 @@ impl UserManagementService {
 
         match row {
             Some(row) => Ok(UserInfo {
-                user_id: row.get(0),
-                name: row.get(1),
-                role: row.get(2),
-                entry_dt: row.get(3),
-                update_dt: row.get(4),
+                user_id: row.get("USER_ID"),
+                name: row.get("NAME"),
+                role: row.get("ROLE"),
+                entry_dt: row.get("ENTRY_DT"),
+                update_dt: row.get("UPDATE_DT"),
             }),
             None => Err(UserManagementError::UserNotFound),
         }
@@ -146,11 +146,10 @@ impl UserManagementService {
 
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
-        let exists = sqlx::query(sql_queries::USER_CHECK_NAME_EXISTS)
+        let count: i64 = sqlx::query_scalar(sql_queries::USER_CHECK_NAME_EXISTS)
             .bind(username)
             .fetch_one(&self.pool)
             .await?;
-        let count: i64 = exists.get(0);
         if count > 0 {
             return Err(UserManagementError::DuplicateUsername);
         }
@@ -166,10 +165,9 @@ impl UserManagementService {
         // which every transaction insert fails (latent-audit L26).
         let mut tx = self.pool.begin().await?;
 
-        let result = sqlx::query(sql_queries::USER_GET_NEXT_ID)
+        let next_id: i64 = sqlx::query_scalar(sql_queries::USER_GET_NEXT_ID)
             .fetch_one(&mut *tx)
             .await?;
-        let next_id: i64 = result.get(0);
 
         sqlx::query(sql_queries::USER_INSERT)
             .bind(next_id)
@@ -212,12 +210,11 @@ impl UserManagementService {
         validate_username(new_username)?;
         let _user = self.get_user(user_id).await?;
 
-        let exists = sqlx::query(sql_queries::USER_CHECK_NAME_EXISTS_EXCLUDING_ID)
+        let count: i64 = sqlx::query_scalar(sql_queries::USER_CHECK_NAME_EXISTS_EXCLUDING_ID)
             .bind(new_username)
             .bind(user_id)
             .fetch_one(&self.pool)
             .await?;
-        let count: i64 = exists.get(0);
         if count > 0 {
             return Err(UserManagementError::DuplicateUsername);
         }
@@ -242,12 +239,11 @@ impl UserManagementService {
     ) -> Result<(), UserManagementError> {
         validate_username(new_username)?;
 
-        let row = sqlx::query(sql_queries::USER_CHECK_NAME_EXISTS_EXCLUDING_ID)
+        let count: i64 = sqlx::query_scalar(sql_queries::USER_CHECK_NAME_EXISTS_EXCLUDING_ID)
             .bind(new_username)
             .bind(user_id)
             .fetch_one(&mut **tx)
             .await?;
-        let count: i64 = row.get(0);
         if count > 0 {
             return Err(UserManagementError::DuplicateUsername);
         }
@@ -288,11 +284,10 @@ impl UserManagementService {
         }
 
         // Verify old password against the current hash.
-        let row = sqlx::query(sql_queries::USER_GET_PASSWORD_BY_ID)
+        let current_hash: String = sqlx::query_scalar(sql_queries::USER_GET_PASSWORD_BY_ID)
             .bind(user_id)
             .fetch_one(&self.pool)
             .await?;
-        let current_hash: String = row.get(0);
         if !verify_password(old_password, &current_hash)? {
             return Err(UserManagementError::OldPasswordIncorrect);
         }
@@ -371,11 +366,10 @@ impl UserManagementService {
                 // No password change — still verify the old password so
                 // this entry point cannot be used to rename an account
                 // without proving knowledge of the current password.
-                let row = sqlx::query(sql_queries::USER_GET_PASSWORD_BY_ID)
+                let current_hash: String = sqlx::query_scalar(sql_queries::USER_GET_PASSWORD_BY_ID)
                     .bind(user_id)
                     .fetch_one(&self.pool)
                     .await?;
-                let current_hash: String = row.get(0);
                 if !verify_password(old_password, &current_hash)? {
                     // Same variant as the change_password_in_tx path so the
                     // rename-only branch classifies as
@@ -480,11 +474,10 @@ impl UserManagementService {
                 self.change_password_in_tx(user_id, old_password, new_password, new_username).await
             }
             None => {
-                let row = sqlx::query(sql_queries::USER_GET_PASSWORD_BY_ID)
+                let current_hash: String = sqlx::query_scalar(sql_queries::USER_GET_PASSWORD_BY_ID)
                     .bind(user_id)
                     .fetch_one(&self.pool)
                     .await?;
-                let current_hash: String = row.get(0);
                 if !verify_password(old_password, &current_hash)? {
                     // Same variant as the change_password_in_tx path so the
                     // rename-only branch classifies as

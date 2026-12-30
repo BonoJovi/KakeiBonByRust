@@ -90,8 +90,8 @@ async fn latent_h5_migration_backfills_null_amount_including_tax() {
             .fetch_one(pool)
             .await
             .unwrap();
-        let stored_amount: i64 = row.get(0);
-        let incl: Option<i64> = row.get(1);
+        let stored_amount: i64 = row.get("AMOUNT");
+        let incl: Option<i64> = row.get("AMOUNT_INCLUDING_TAX");
         assert_eq!(stored_amount, amount, "AMOUNT (tax-excluded) must not be rewritten");
         assert_eq!(
             incl,
@@ -211,7 +211,11 @@ async fn latent_m2_startup_repairs_header_category1_mismatch() {
         .fetch_one(pool)
         .await
         .unwrap();
-        (row.get::<String, _>(0), row.get::<String, _>(1), row.get::<String, _>(2))
+        (
+            row.get::<String, _>("CATEGORY1_CODE"),
+            row.get::<String, _>("FROM_ACCOUNT_CODE"),
+            row.get::<String, _>("TO_ACCOUNT_CODE"),
+        )
     };
     assert_eq!(
         header_row(mismatched).await,
