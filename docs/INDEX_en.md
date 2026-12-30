@@ -8,14 +8,14 @@ This document provides quick access to all KakeiBon project documentation.
 
 ## [List] Table of Contents
 
-- [Recent Updates (v2.x)](#recent-updates-v2x)
-- [Quick Start](#quick-start)
-- [User Documentation](#user-documentation)
-- [Developer Documentation](#developer-documentation)
-- [API Reference](#api-reference)
-- [Design Documentation](#design-documentation)
-- [Screen-by-Screen Quick Reference](#screen-by-screen-quick-reference)
-- [Keyword Index](#keyword-index)
+- [Recent Updates (v2.x)](#new-recent-updates-v2x)
+- [Quick Start](#rocket-quick-start)
+- [User Documentation](#users-user-documentation)
+- [Developer Documentation](#pc-developer-documentation)
+- [API Reference](#books-api-reference)
+- [Design Documentation](#build-design-documentation)
+- [Screen-by-Screen Quick Reference](#desktop-screen-by-screen-quick-reference)
+- [Keyword Index](#search-keyword-index)
 
 ---
 
@@ -149,7 +149,7 @@ Highlights of recent feature additions and bug fixes. See [CHANGELOG_en](../CHAN
 
 ---
 
-## [Build]️ Design Documentation
+## [Build] Design Documentation
 
 ### Architecture Design
 | Document | Description |
@@ -174,7 +174,7 @@ Highlights of recent feature additions and bug fixes. See [CHANGELOG_en](../CHAN
 
 ---
 
-## [Desktop]️ Screen-by-Screen Quick Reference
+## [Desktop] Screen-by-Screen Quick Reference
 
 ### Authentication & Setup (index.html)
 - **API**: [Auth & Setup API](developer/en/api/API_AUTH.md)
@@ -229,7 +229,7 @@ Highlights of recent feature additions and bug fixes. See [CHANGELOG_en](../CHAN
 ### A
 - **Account**: [Account Management API](developer/en/api/API_ACCOUNT.md), [Account Management UI](developer/en/guides/ACCOUNT_MANAGEMENT_UI.md)
 - **Aggregation**: [Aggregation API](developer/en/api/API_AGGREGATION.md), [Aggregation User Guide](user/en/AGGREGATION_USER_GUIDE.md)
-- **API**: See [API Reference](#api-reference) section
+- **API**: See [API Reference](#books-api-reference) section
 - **Architecture**: [Architecture Design](developer/ja/design/ARCHITECTURE.md) (Japanese only)
 - **Authentication**: [Auth & Setup API](developer/en/api/API_AUTH.md)
 

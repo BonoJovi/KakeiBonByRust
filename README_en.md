@@ -7,7 +7,7 @@
 [![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
 [![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-results)
+[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-test-results)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [[J][P] Japanese Version](README_ja.md) | [[Globe] Bilingual README](README.md)
@@ -59,18 +59,18 @@ Thank you for your continued support of KakeiBon.
 
 ## [Bookmark] Table of Contents
 
-- [[WIP] Development Status](#-development-status)
-- [[Chart] Repository Statistics](#-repository-statistics)
-- [[Books] Legacy Version](#-legacy-version)
+- [[WIP] Development Status](#wip-development-status)
+- [[Chart] Repository Statistics](#chart-repository-statistics)
+- [[Books] Legacy Version](#books-legacy-version)
 - [✨ Key Features](#-key-features)
-- [[Rocket] Current Features](#-current-features)
-- [[PC] Technology Stack](#-technology-stack)
-- [[Package] Installation](#-installation)
-- [[Test] Test Results](#-test-results)
-- [[Books] Documentation](#-documentation)
-- [[Handshake] Contributing](#-contributing)
-- [[Doc] License](#-license)
-- [[Star] Development Roadmap](#-development-roadmap)
+- [[Rocket] Current Features](#rocket-current-features)
+- [[PC] Technology Stack](#pc-technology-stack)
+- [[Package] Installation](#package-installation)
+- [[Test] Test Results](#test-test-results)
+- [[Books] Documentation](#books-documentation)
+- [[Handshake] Contributing](#handshake-contributing)
+- [[Doc] License](#doc-license)
+- [[Star] Development Roadmap](#star-development-roadmap)
 
 ---
 
@@ -152,7 +152,7 @@ Every feature is designed with **explicit user needs and usability** in mind
 ### [Text] Large, Easy-to-Read Text
 Designed with high visibility in mind - comfortable for long-term use
 
-### [Build]️ Enterprise-Grade Architecture
+### [Build] Enterprise-Grade Architecture
 **Session-Based Authentication** throughout all 52 API functions
 
 - [Key] **Secure Session Management**
