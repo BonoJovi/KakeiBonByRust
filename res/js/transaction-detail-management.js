@@ -366,7 +366,7 @@ function setupEventListeners() {
     if (memoInput) attachCharCounter(memoInput, MAX_MEMO_LEN);
 
     // Product autocomplete (v2.6.0)
-    installProductAutocomplete();
+    installProductAutocomplete(() => category1Code);
     
     // Category2 change listener
     const category2Select = document.getElementById('category2-code');
@@ -660,15 +660,16 @@ async function loadDetails() {
 // Product autocomplete (v2.6.0 master integration)
 // ============================================================================
 
-function installProductAutocomplete() {
+// getCategory1Code: the header's category1, read when suggestions are fetched.
+function installProductAutocomplete(getCategory1Code) {
     const input = document.getElementById('item-name');
     const dropdown = document.getElementById('product-autocomplete-dropdown');
     if (!input || !dropdown) return;
 
-    input.addEventListener('input', handleAutocompleteInput);
+    input.addEventListener('input', (event) => handleAutocompleteInput(event, getCategory1Code));
     // Suggestions appear as soon as the field gets focus, so the user sees
     // that registered products can be picked before typing anything.
-    input.addEventListener('focus', handleAutocompleteFocus);
+    input.addEventListener('focus', (event) => handleAutocompleteFocus(event, getCategory1Code));
     input.addEventListener('keydown', handleAutocompleteKeydown);
     input.addEventListener('blur', handleAutocompleteBlur);
     // mousedown (not click) so the input's blur doesn't fire first and hide
@@ -676,7 +677,7 @@ function installProductAutocomplete() {
     dropdown.addEventListener('mousedown', handleAutocompleteMousedown);
 }
 
-function handleAutocompleteInput(event) {
+function handleAutocompleteInput(event, getCategory1Code) {
     // Any keystroke after a selection means the user is overwriting the
     // master link; demote back to free-text until they pick again.
     autocompleteState.selectedProductId = setHiddenProductId(null);
@@ -687,17 +688,17 @@ function handleAutocompleteInput(event) {
     const query = event.target.value.trim();
     autocompleteState.requestToken++;
     clearTimeout(autocompleteState.debounceTimer);
-    autocompleteState.debounceTimer = setTimeout(() => fetchAndRenderCandidates(query), AUTOCOMPLETE_DEBOUNCE_MS);
+    autocompleteState.debounceTimer = setTimeout(() => fetchAndRenderCandidates(query, getCategory1Code), AUTOCOMPLETE_DEBOUNCE_MS);
 }
 
-function handleAutocompleteFocus(event) {
+function handleAutocompleteFocus(event, getCategory1Code) {
     clearTimeout(autocompleteState.debounceTimer);
-    fetchAndRenderCandidates(event.target.value.trim());
+    fetchAndRenderCandidates(event.target.value.trim(), getCategory1Code);
 }
 
 // The detail's categories let the backend rank products used in the same
 // category first: category1 from the header, category2/3 from the form.
-function currentSuggestCategories() {
+function currentSuggestCategories(category1Code) {
     return {
         category1Code: category1Code || null,
         category2Code: document.getElementById('category2-code')?.value || null,
@@ -705,10 +706,10 @@ function currentSuggestCategories() {
     };
 }
 
-async function fetchAndRenderCandidates(query) {
+async function fetchAndRenderCandidates(query, getCategory1Code) {
     const token = ++autocompleteState.requestToken;
     try {
-        const results = await invoke('search_products_by_name', { query, ...currentSuggestCategories() });
+        const results = await invoke('search_products_by_name', { query, ...currentSuggestCategories(getCategory1Code()) });
         if (token !== autocompleteState.requestToken) return; // stale
         // The user may have left the field while the request was running.
         if (document.activeElement !== document.getElementById('item-name')) return;
