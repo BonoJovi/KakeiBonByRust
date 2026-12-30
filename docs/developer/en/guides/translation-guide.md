@@ -1,7 +1,7 @@
 # Translation Guide
 
 **Version**: 1.0
-**Last Updated**: 2025-12-04
+**Last Updated**: 2026-12-31
 **Target Audience**: Translators (No coding experience required)
 
 ---
@@ -27,7 +27,6 @@ KakeiBon uses a database-driven internationalization (i18n) system. All user-fac
 ### Current Status
 
 - **Supported Languages**: Japanese (ja), English (en)
-- **Total Translation Keys**: 650+ entries
 - **Translation Coverage**: 100% for ja and en
 
 ### Why Contribute?
@@ -105,14 +104,21 @@ Your translation helps make KakeiBon accessible to users worldwide. You don't ne
 ### Database Schema
 
 ```sql
-CREATE TABLE I18N_RESOURCES (
-    RESOURCE_KEY   TEXT NOT NULL,   -- Unique key (e.g., "app.title")
-    LANG_CODE      TEXT NOT NULL,   -- Language code (ISO 639-1: en, ja, zh)
-    CATEGORY       TEXT,             -- Category (general, menu, error, etc.)
-    RESOURCE_VALUE TEXT NOT NULL,   -- Translated text
-    PRIMARY KEY (RESOURCE_KEY, LANG_CODE)
+CREATE TABLE IF NOT EXISTS I18N_RESOURCES (
+    RESOURCE_ID INTEGER NOT NULL,         -- unique across all languages
+    RESOURCE_KEY VARCHAR(256) NOT NULL,   -- key (e.g. "common.save")
+    LANG_CODE VARCHAR(10) NOT NULL,       -- language code (ja, en)
+    RESOURCE_VALUE TEXT NOT NULL,         -- translated text
+    CATEGORY VARCHAR(64),                 -- group
+    DESCRIPTION VARCHAR(512),             -- description
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(RESOURCE_ID),
+    UNIQUE(RESOURCE_KEY, LANG_CODE)
 );
 ```
+
+The definition is in `res/sql/dbaccess.sql`.
 
 ### Translation Categories
 
@@ -340,220 +346,36 @@ If you can build KakeiBon from source:
 
 ## Creating SQL INSERT Statements
 
-KakeiBon stores all translations in a SQLite database. Once your translation is complete, you'll need to create a SQL file with INSERT statements.
+Translations are added as INSERT statements in `res/sql/dbaccess.sql`. The app runs this file at every start and overwrites the texts, so new translations also reach existing databases. The app does not read the root `sql/` folder (such as `sql/init/i18n/`), so files placed there have no effect.
 
-### Why SQL?
-
-- **Database-driven**: All i18n resources are stored in the `I18N_RESOURCES` table
-- **Auto-loaded**: SQL files in `sql/init/i18n/` are executed during database initialization
-- **Version control**: SQL files track translation changes over time
-
-### SQL File Structure
-
-Each translation SQL file follows this template:
+### SQL format
 
 ```sql
--- Translation resources for [category]
--- Language: [language_name] ([language_code])
--- Category: [category]
-
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
 VALUES
-(RESOURCE_ID, 'resource.key', 'lang', 'Translated Text', 'category', 'Description', datetime('now')),
-(RESOURCE_ID, 'resource.key', 'lang', 'Translated Text', 'category', 'Description', datetime('now'));
+(2569, 'common.save', 'zh', '保存', 'common', 'Save button', datetime('now')),
+(2570, 'common.cancel', 'zh', '取消', 'common', 'Cancel button', datetime('now'));
 ```
 
-### Step-by-Step Guide
+### Steps
 
-#### Step 1: Get the Latest RESOURCE_ID
+1. **Find the highest RESOURCE_ID**: `INSERT OR IGNORE` silently drops a row whose id is taken, so always continue after the highest one. Maintainers can use the `/i18n-add` skill. Locally:
+   ```bash
+   grep -oP "^\(\K[0-9]+(?=, *')" res/sql/dbaccess.sql | sort -n | tail -1
+   ```
+2. **Add the rows**: the same key gets a different id in each language. Double single quotes (`'It''s'`)
+3. **Check**: `project-rules.test.js` in Jest checks that every key has Japanese and English text. Saving the file also checks for duplicate ids
+4. **Look in the app**: restart the app, switch to the language and look at the screens
 
-Before creating your SQL file, you need to know the next available RESOURCE_ID to avoid conflicts.
-
-**Current highest ID**: ~1290 (as of 2025-12-04)
-
-**Contact the maintainer** to get the current highest ID and reserve a range for your language.
-
-Example:
-```
-Your language: Chinese (zh)
-Reserved ID range: 1291-1940 (650 IDs for 650 keys)
-```
-
-#### Step 2: Choose a File Naming Convention
-
-SQL files should be named descriptively:
-
-```
-sql/init/i18n/init_[category]_i18n_[lang_code].sql
-```
-
-Examples:
-- `init_app_i18n_zh.sql` - Chinese app translations
-- `init_menu_i18n_ko.sql` - Korean menu translations
-- `init_common_i18n_fr.sql` - French common translations
-
-**For a complete language**: You may create one file per category, or one large file:
-
-```
-sql/init/i18n/init_all_i18n_zh.sql
-```
-
-#### Step 3: Convert CSV to SQL
-
-Using your completed translation CSV, create INSERT statements.
-
-**Example CSV**:
-```csv
-RESOURCE_KEY,CATEGORY,ENGLISH,CHINESE
-app.title,general,KakeiBon,记账本
-app.description,general,Household Budget Manager,家庭预算管理器
-menu.file,menu,File,文件
-btn.save,button,Save,保存
-```
-
-**Converted to SQL**:
-```sql
--- Translation resources for Chinese (Simplified)
--- Language: Chinese (zh)
--- Auto-generated from translation CSV
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-(1291, 'app.title', 'zh', '记账本', 'general', 'Application title', datetime('now')),
-(1292, 'app.description', 'zh', '家庭预算管理器', 'general', 'Application description', datetime('now')),
-(1293, 'menu.file', 'zh', '文件', 'menu', 'File menu', datetime('now')),
-(1294, 'btn.save', 'zh', '保存', 'button', 'Save button', datetime('now'));
-```
-
-#### Step 4: Maintain ID Consistency
-
-**Important rules**:
-
-1. **Sequential IDs**: Use sequential RESOURCE_IDs (1291, 1292, 1293...)
-2. **No gaps**: Don't skip IDs unless intentional
-3. **No duplicates**: Each RESOURCE_ID must be unique across ALL languages
-4. **Same key, different ID**: The same `RESOURCE_KEY` for different languages gets different IDs
-
-**Example**:
-```sql
--- English
-(401, 'app.title', 'en', 'KakeiBon', 'general', 'App title', datetime('now')),
-
--- Japanese
-(402, 'app.title', 'ja', '家計簿', 'general', 'App title', datetime('now')),
-
--- Chinese (your new translation)
-(1291, 'app.title', 'zh', '记账本', 'general', 'App title', datetime('now')),
-```
-
-#### Step 5: Handle Special Characters
-
-SQL requires escaping single quotes:
-
-```sql
--- ❌ Wrong (will cause SQL error)
-'It's a test'
-
--- ✅ Correct (escape single quote with another single quote)
-'It''s a test'
-```
-
-**Example**:
-```sql
-(1295, 'msg.cant_delete', 'zh', '无法删除，因为它''s正在使用中', 'message', 'Cannot delete message', datetime('now')),
-```
-
-#### Step 6: Organize by Category (Optional)
-
-For better maintainability, group INSERTs by category:
-
-```sql
--- Translation resources for Chinese (Simplified)
--- Language: Chinese (zh)
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
--- General
-(1291, 'app.title', 'zh', '记账本', 'general', 'App title', datetime('now')),
-(1292, 'app.description', 'zh', '家庭预算管理器', 'general', 'App description', datetime('now')),
-
--- Menu
-(1293, 'menu.file', 'zh', '文件', 'menu', 'File menu', datetime('now')),
-(1294, 'menu.settings', 'zh', '设置', 'menu', 'Settings menu', datetime('now')),
-
--- Buttons
-(1295, 'btn.save', 'zh', '保存', 'button', 'Save button', datetime('now')),
-(1296, 'btn.cancel', 'zh', '取消', 'button', 'Cancel button', datetime('now'));
-```
-
-### Tools and Automation
-
-#### CSV to SQL Converter (Recommended)
-
-The maintainer can provide a conversion script:
-
-```bash
-# Convert CSV to SQL (script provided by maintainer)
-python3 scripts/csv_to_sql.py translations_zh.csv --lang zh --start-id 1291 > init_all_i18n_zh.sql
-```
-
-**Or request the maintainer to convert your CSV for you!**
-
-#### Manual Conversion Template
-
-If converting manually, use this template:
-
-```sql
--- Translation resources for [YOUR_LANGUAGE_NAME]
--- Language: [YOUR_LANGUAGE_NAME] ([LANG_CODE])
--- Generated from: translations_[LANG_CODE].csv
--- Date: [DATE]
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-([START_ID], '[RESOURCE_KEY]', '[LANG_CODE]', '[YOUR_TRANSLATION]', '[CATEGORY]', '[DESCRIPTION]', datetime('now')),
--- Repeat for each translation...
-([END_ID], '[LAST_KEY]', '[LANG_CODE]', '[LAST_TRANSLATION]', '[CATEGORY]', '[DESCRIPTION]', datetime('now'));
-```
+Showing a new language needs more than translations: the code that accepts languages (`normalize_language` in `src/commands/settings.rs` and the language constants in `src/consts.rs`) must change too. The maintainer does that, so sending the translations is enough.
 
 ### Validation Checklist
 
-Before submitting your SQL file, verify:
-
-- [ ] All RESOURCE_IDs are unique
-- [ ] No ID gaps (unless intentional)
-- [ ] IDs are within your reserved range
-- [ ] All single quotes are escaped (`''`)
-- [ ] LANG_CODE is consistent throughout
-- [ ] File uses UTF-8 encoding
-- [ ] SQL syntax is valid (no trailing commas, etc.)
-- [ ] `INSERT OR IGNORE` is used (prevents duplicate key errors)
-
-### Testing Your SQL File
-
-If you can build KakeiBon from source:
-
-1. **Place your SQL file** in `sql/init/i18n/`
-
-2. **Delete existing database** (backup first!)
-   ```bash
-   # Backup
-   cp ~/.local/share/KakeiBon/KakeiBonDB.sqlite3 ~/backup.db
-
-   # Delete
-   rm ~/.local/share/KakeiBon/KakeiBonDB.sqlite3
-   ```
-
-3. **Rebuild and run**
-   ```bash
-   cargo tauri build
-   ./target/release/KakeiBon
-   ```
-
-4. **Verify your translations loaded**
-   - Switch to your language in Settings
-   - Navigate through the app
-   - Check that all text displays correctly
+- [ ] Every RESOURCE_ID is above the highest one and unique
+- [ ] Single quotes are doubled (`''`)
+- [ ] LANG_CODE is consistent
+- [ ] The file is still UTF-8
+- [ ] The app was restarted and the screens checked
 
 ### Common Issues
 
@@ -600,7 +422,7 @@ Error: Invalid UTF-8 sequence
 If you're comfortable with Git:
 
 1. Fork the repository
-2. Add your translations to `sql/init/i18n/`
+2. Add your translations to `res/sql/dbaccess.sql`
 3. Create SQL migration file (maintainer can help)
 4. Submit a pull request
 
@@ -614,7 +436,7 @@ Send to: [bonojovi2741@gmail.com](mailto:bonojovi2741@gmail.com)
 
 ## FAQ
 
-### Q: Do I need to translate all 650+ keys at once?
+### Q: Do I need to translate all keys at once?
 
 **A**: No! You can translate incrementally:
 1. Start with critical keys (app title, menu items, buttons)
