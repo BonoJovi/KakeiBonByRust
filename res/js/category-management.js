@@ -581,16 +581,16 @@ function addActionListeners(element) {
                     openEditModal(categoryCode, category1Code, category2Code, level);
                     break;
                 case 'move-up':
-                    await moveCategoryUp(categoryCode, category1Code, category2Code, level);
+                    await moveCategoryUp(categoryCode, category1Code, category2Code, level, loadCategories);
                     break;
                 case 'move-down':
-                    await moveCategoryDown(categoryCode, category1Code, category2Code, level);
+                    await moveCategoryDown(categoryCode, category1Code, category2Code, level, loadCategories);
                     break;
                 case 'hide':
-                    await hideCategory(category1Code, category2Code, category3Code, level, btn.dataset.hasChildren === 'true');
+                    await hideCategory(category1Code, category2Code, category3Code, level, btn.dataset.hasChildren === 'true', loadCategories);
                     break;
                 case 'show':
-                    await showCategory(category1Code, category2Code, category3Code, level);
+                    await showCategory(category1Code, category2Code, category3Code, level, loadCategories);
                     break;
             }
         });
@@ -920,7 +920,7 @@ async function handleCategory3Save(formData) {
     }
 }
 
-async function moveCategoryUp(categoryCode, category1Code, category2Code, level) {
+async function moveCategoryUp(categoryCode, category1Code, category2Code, level, reloadCategories) {
     // Disable the button to prevent double-click
     const button = event ? event.target.closest('.btn-up') : null;
     if (button) {
@@ -942,13 +942,13 @@ async function moveCategoryUp(categoryCode, category1Code, category2Code, level)
         }
         
         // Reload categories to reflect changes
-        await loadCategories();
+        await reloadCategories();
         
         // Scroll to the moved item
         scrollToCategory(categoryCode, level);
     } catch (error) {
         console.error('Failed to move category up:', error);
-        if (!(await handleCategoryNotFound(error))) {
+        if (!(await handleCategoryNotFound(error, reloadCategories))) {
             showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
         }
         
@@ -959,7 +959,7 @@ async function moveCategoryUp(categoryCode, category1Code, category2Code, level)
     }
 }
 
-async function moveCategoryDown(categoryCode, category1Code, category2Code, level) {
+async function moveCategoryDown(categoryCode, category1Code, category2Code, level, reloadCategories) {
     // Disable the button to prevent double-click
     const button = event ? event.target.closest('.btn-down') : null;
     if (button) {
@@ -981,13 +981,13 @@ async function moveCategoryDown(categoryCode, category1Code, category2Code, leve
         }
         
         // Reload categories to reflect changes
-        await loadCategories();
+        await reloadCategories();
         
         // Scroll to the moved item
         scrollToCategory(categoryCode, level);
     } catch (error) {
         console.error('Failed to move category down:', error);
-        if (!(await handleCategoryNotFound(error))) {
+        if (!(await handleCategoryNotFound(error, reloadCategories))) {
             showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
         }
         
@@ -998,7 +998,7 @@ async function moveCategoryDown(categoryCode, category1Code, category2Code, leve
     }
 }
 
-async function hideCategory(category1Code, category2Code, category3Code, level, hasChildren) {
+async function hideCategory(category1Code, category2Code, category3Code, level, hasChildren, reloadCategories) {
     // Show confirmation dialog
     let confirmMessage;
     if (level === LEVEL_CATEGORY2 && hasChildren) {
@@ -1030,7 +1030,7 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
         }
 
         // Reload categories to reflect changes
-        await loadCategories();
+        await reloadCategories();
     } catch (error) {
         console.error('Failed to hide category:', error);
 
@@ -1043,7 +1043,7 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
             && error.code === API_ERROR_CODES.NOT_FOUND;
         if (isBackendNotFound || String(error).includes('not found')) {
             showToast(i18n.t('category_mgmt.not_found'), { variant: 'error' });
-            await loadCategories();
+            await reloadCategories();
             return;
         }
 
@@ -1058,19 +1058,20 @@ async function hideCategory(category1Code, category2Code, category3Code, level, 
  * a structured `not_found` from the backend instead of a raw database error
  * (latent-audit L19), matching the hide flow.
  * @param {unknown} error
+ * @param {() => Promise<void>} reloadCategories
  * @returns {Promise<boolean>}
  */
-async function handleCategoryNotFound(error) {
+async function handleCategoryNotFound(error, reloadCategories) {
     const isNotFound = error !== null
         && typeof error === 'object'
         && error.code === API_ERROR_CODES.NOT_FOUND;
     if (!isNotFound) return false;
     showToast(i18n.t('category_mgmt.not_found'), { variant: 'error' });
-    await loadCategories();
+    await reloadCategories();
     return true;
 }
 
-async function showCategory(category1Code, category2Code, category3Code, level) {
+async function showCategory(category1Code, category2Code, category3Code, level, reloadCategories) {
     try {
         if (level === LEVEL_CATEGORY2) {
             await invoke('enable_category2', {
@@ -1086,10 +1087,10 @@ async function showCategory(category1Code, category2Code, category3Code, level) 
         }
 
         // Reload categories to reflect changes
-        await loadCategories();
+        await reloadCategories();
     } catch (error) {
         console.error('Failed to show category:', error);
-        if (await handleCategoryNotFound(error)) return;
+        if (await handleCategoryNotFound(error, reloadCategories)) return;
         showToast(i18n.t('category_mgmt.failed_to_show') + ': ' + formatApiError(error), { variant: 'error' });
     }
 }
