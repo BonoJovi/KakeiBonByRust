@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await i18n.init();
         i18n.updateUI();
 
-        await setupLanguageMenu();
+        await setupLanguageMenu(handleLanguageChanged);
         setupLanguageMenuHandlers();
         setupFontSizeMenuHandlers();
         await setupFontSizeMenu();
@@ -215,58 +215,90 @@ function updateCycleVisibility() {
 // ----- Category 1 → 2 → 3 dependent dropdowns -----
 
 function setupCategoryChainHandlers() {
+    document.getElementById('category1').addEventListener('change', renderCategory2Options);
+    document.getElementById('category2').addEventListener('change', renderCategory3Options);
+}
+
+function addUnspecifiedOption(select) {
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = i18n.t('common.unspecified') || '(none)';
+    select.appendChild(placeholder);
+}
+
+// Fill category 2 with the children of the chosen category 1, and empty category 3
+function renderCategory2Options() {
     const category1 = document.getElementById('category1');
     const category2 = document.getElementById('category2');
     const category3 = document.getElementById('category3');
+    category2.innerHTML = '';
+    category3.innerHTML = '';
+    addUnspecifiedOption(category2);
+    addUnspecifiedOption(category3);
 
-    category1.addEventListener('change', () => {
-        category2.innerHTML = '';
-        category3.innerHTML = '';
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        category2.appendChild(placeholder);
-
-        const category3Placeholder = document.createElement('option');
-        category3Placeholder.value = '';
-        category3Placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        category3.appendChild(category3Placeholder);
-
-        const selected = category1.value;
-        if (!selected) return;
-        const node = categoryTree.find((c) => c.category1.category1_code === selected);
-        if (!node || !node.children) return;
-        node.children.forEach((category2Node) => {
-            const option = document.createElement('option');
-            option.value = category2Node.category2.category2_code;
-            option.textContent = category2Node.category2.category2_name_i18n;
-            category2.appendChild(option);
-        });
+    const selected = category1.value;
+    if (!selected) return;
+    const node = categoryTree.find((c) => c.category1.category1_code === selected);
+    if (!node || !node.children) return;
+    node.children.forEach((category2Node) => {
+        const option = document.createElement('option');
+        option.value = category2Node.category2.category2_code;
+        option.textContent = category2Node.category2.category2_name_i18n;
+        category2.appendChild(option);
     });
+}
 
-    category2.addEventListener('change', () => {
-        category3.innerHTML = '';
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        category3.appendChild(placeholder);
+// Fill category 3 with the children of the chosen category 2
+function renderCategory3Options() {
+    const category1Code = document.getElementById('category1').value;
+    const category2Code = document.getElementById('category2').value;
+    const category3 = document.getElementById('category3');
+    category3.innerHTML = '';
+    addUnspecifiedOption(category3);
 
-        const category1Code = category1.value;
-        const category2Code = category2.value;
-        if (!category1Code || !category2Code) return;
-        const category1Node = categoryTree.find((c) => c.category1.category1_code === category1Code);
-        if (!category1Node || !category1Node.children) return;
-        const category2Node = category1Node.children.find(
-            (c) => c.category2.category2_code === category2Code
-        );
-        if (!category2Node || !category2Node.children) return;
-        category2Node.children.forEach((category3Node) => {
-            const option = document.createElement('option');
-            option.value = category3Node.category3_code;
-            option.textContent = category3Node.category3_name_i18n;
-            category3.appendChild(option);
-        });
+    if (!category1Code || !category2Code) return;
+    const category1Node = categoryTree.find((c) => c.category1.category1_code === category1Code);
+    if (!category1Node || !category1Node.children) return;
+    const category2Node = category1Node.children.find(
+        (c) => c.category2.category2_code === category2Code
+    );
+    if (!category2Node || !category2Node.children) return;
+    category2Node.children.forEach((category3Node) => {
+        const option = document.createElement('option');
+        option.value = category3Node.category3_code;
+        option.textContent = category3Node.category3_name_i18n;
+        category3.appendChild(option);
     });
+}
+
+// After a language change: category names come from the backend in the
+// current language and the "unspecified" choices and cycle labels from
+// i18n, so build the choices and the rules list again. What the user has
+// already chosen stays chosen.
+async function handleLanguageChanged() {
+    const keptIds = ['category1', 'category2', 'category3', 'from-account', 'to-account', 'shop'];
+    const keptValues = new Map(keptIds.map((id) => [id, document.getElementById(id).value]));
+    const restore = (id) => { document.getElementById(id).value = keptValues.get(id); };
+
+    try {
+        await loadCategoryTree();
+        restore('category1');
+        renderCategory2Options();
+        restore('category2');
+        renderCategory3Options();
+        restore('category3');
+
+        await loadAccounts();
+        restore('from-account');
+        restore('to-account');
+        await loadShops();
+        restore('shop');
+
+        await loadRules();
+    } catch (err) {
+        console.error('Language change redraw failed:', err);
+        showResult('error', formatApiError(err));
+    }
 }
 
 // ----- Detail tax auto-calculation (shared module) -----
