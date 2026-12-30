@@ -546,8 +546,6 @@ function handleCategory1Change(event) {
         return;
     }
     
-    // Control visibility based on category1_code
-    // Assuming: EXPENSE = show FROM, INCOME = show TO, TRANSFER = show both
     const category1 = categories.find(c => c.category1.category1_code === category1Code);
     
     if (!category1) {
@@ -565,35 +563,31 @@ function handleCategory1Change(event) {
         return;
     }
     
-    // Simple logic for now - adjust based on actual category codes
-    const categoryName = category1.category1.category1_name_i18n.toLowerCase();
     const fromAccountSelect = document.getElementById('from-account');
     const toAccountSelect = document.getElementById('to-account');
-    
-    if (categoryName.includes('支出') || categoryName.includes('expense')) {
+
+    // Decide by the code, not the display name: the name can be renamed
+    // and differs by language
+    if (category1Code === 'EXPENSE') {
         fromAccountGroup.style.display = 'block';
         toAccountGroup.style.display = 'none';
         // Reset TO_ACCOUNT to NONE when hidden
         if (toAccountSelect) {
             toAccountSelect.value = 'NONE';
         }
-    } else if (categoryName.includes('収入') || categoryName.includes('income')) {
+    } else if (category1Code === 'INCOME') {
         fromAccountGroup.style.display = 'none';
         toAccountGroup.style.display = 'block';
         // Reset FROM_ACCOUNT to NONE when hidden
         if (fromAccountSelect) {
             fromAccountSelect.value = 'NONE';
         }
-    } else if (categoryName.includes('振替') || categoryName.includes('transfer')) {
-        fromAccountGroup.style.display = 'block';
-        toAccountGroup.style.display = 'block';
-        // Both are visible, no reset needed
     } else {
-        // Default: show both
+        // TRANSFER (and any other code): show both
         fromAccountGroup.style.display = 'block';
         toAccountGroup.style.display = 'block';
     }
-    
+
     // Populate category2 dropdown (if exists in modal)
     const category2Select = document.getElementById('category2');
     if (category2Select) {
