@@ -1,0 +1,98 @@
+{
+  "docs": [
+    "**/*.md"
+  ],
+  "exclude": [
+    "CHANGELOG*.md",
+    "TODO.md",
+    "READER_INSIGHTS_MEMO.md",
+    "docs/RELEASE_ROADMAP.md",
+    "docs/etc/**",
+    "docs/design/decisions/**",
+    "docs/design/requirements/**",
+    ".ai-context/development/TAX_CALCULATION_REFACTOR_PLAN.md",
+    ".claude/**",
+    "res/vendor/**"
+  ],
+  "paths": {
+    "prefixes": [
+      "src/",
+      "res/",
+      "sql/",
+      "scripts/",
+      "docs/",
+      "tests/",
+      ".github/",
+      ".ai-context/",
+      "capabilities/"
+    ],
+    "extensions": [
+      "rs",
+      "js",
+      "cjs",
+      "sql",
+      "html",
+      "css",
+      "sh",
+      "py",
+      "json",
+      "md",
+      "yml"
+    ],
+    "ignore": {}
+  },
+  "symbols": [
+    {
+      "name": "commands",
+      "source": [
+        {
+          "files": "src/lib.rs",
+          "block": "generate_handler!\\[([\\s\\S]*?)\\]",
+          "strip": "//.*$",
+          "item": "(?:\\w+::)*(?P<name>\\w+)\\s*(?:,|\\Z)"
+        },
+        {
+          "files": "src/commands/*.rs",
+          "strip": "//.*$",
+          "item": "#\\[tauri::command[^\\]]*\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:pub\\s+)?(?:async\\s+)?fn\\s+(?P<name>\\w+)\\s*\\((?P<members>[^)]*)\\)",
+          "member": "(?P<name>\\w+)\\s*:(?!:)"
+        }
+      ],
+      "ignore_members": [
+        "state",
+        "app",
+        "window",
+        "_.*"
+      ],
+      "heading": "`?(?P<name>[a-z][a-z0-9]*(?:_[a-z0-9]+)+)`?",
+      "docs": {
+        "ja": "docs/developer/ja/api/*.md",
+        "en": "docs/developer/en/api/*.md"
+      },
+      "ignore": {}
+    },
+    {
+      "name": "tables",
+      "source": [
+        {
+          "files": "res/sql/dbaccess.sql",
+          "strip": "--.*$",
+          "item": "CREATE TABLE IF NOT EXISTS (?P<name>\\w+)\\s*\\((?P<members>[\\s\\S]*?)\\n\\s*\\);",
+          "member": "^\\s*(?!UNIQUE|PRIMARY|FOREIGN|CHECK|CONSTRAINT|REFERENCES|ON )(?P<name>[A-Z][A-Z0-9_]*)\\s+[A-Z]"
+        },
+        {
+          "files": "src/sql_queries.rs",
+          "item": "CREATE TABLE (?P<name>TRANSACTIONS_DETAIL)_NEW \\((?P<members>[\\s\\S]*?)\\n\\s*\\);?",
+          "member": "^\\s*(?!UNIQUE|PRIMARY|FOREIGN|CHECK|CONSTRAINT|REFERENCES|ON )(?P<name>[A-Z][A-Z0-9_]*)\\s+[A-Z]"
+        }
+      ],
+      "heading": "(?P<name>[A-Z][A-Z0-9_]+)(?: テーブル| table)",
+      "documented_member": "^\\| `?(?P<name>[A-Z][A-Z0-9_]+)`? \\|",
+      "docs": {
+        "ja": "docs/developer/ja/design/DATABASE_DESIGN.md",
+        "en": "docs/developer/en/design/DATABASE_DESIGN_en.md"
+      },
+      "ignore": {}
+    }
+  ]
+}
