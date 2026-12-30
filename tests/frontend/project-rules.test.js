@@ -140,10 +140,6 @@ test('should stay under the split limit when the code lines of each file are cou
     // Files already over the limit, with a little room for fixes. Split the
     // file rather than raise its number, and remove it once it is under LIMIT.
     const OVER_LIMIT = {
-        'res/js/transaction-management.js': 1300,
-        'res/js/transaction-detail-management.js': 900,
-        'res/js/category-management.js': 900,
-        'res/js/dashboard.js': 900,
     };
     // Lists of definitions are searched, not read from top to bottom.
     const isDefinitionList = (f) => CONSTANT_FILES.includes(f) || f.startsWith('src/types/');
