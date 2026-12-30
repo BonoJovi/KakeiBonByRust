@@ -321,6 +321,39 @@ class Checker:
                 if not re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text):
                     self.report("mentions", page, f"does not mention {path}")
 
+    # -- entries -----------------------------------------------------------
+    def check_entries(self):
+        """Names listed in table rows (tests, error codes) must still exist in the code."""
+        for rule in self.config.get("entries", []):
+            label = f"entries/{rule['name']}"
+            where_defined = {}
+            for source in as_list(rule["source"]):
+                item = re.compile(source["item"], re.M)
+                for path in self.repo.match(source["files"]):
+                    for match in item.finditer(self.repo.text(path)):
+                        where_defined.setdefault(match["name"], set()).add(path)
+            if not where_defined:
+                self.report(label, "config", "the source patterns match nothing in the code")
+                continue
+            row = re.compile(rule["row"])
+            listed = set()
+            for doc in self.repo.match(rule["docs"]):
+                for number, line in enumerate(self.repo.text(doc).split("\n"), 1):
+                    match = row.search(line)
+                    if not match:
+                        continue
+                    name = match["name"]
+                    listed.add(name)
+                    if name in rule.get("ignore", {}):
+                        continue
+                    if name not in where_defined:
+                        self.report(label, f"{doc}:{number}", f"not in the code: {name}")
+                    elif "file" in match.groupdict() and match["file"] not in where_defined[name]:
+                        self.report(label, f"{doc}:{number}", f"{name} is in {', '.join(sorted(where_defined[name]))}, not {match['file']}")
+            if rule.get("complete"):
+                for name in sorted(set(where_defined) - listed - set(rule.get("ignore", {}))):
+                    self.report(label, "docs", f"not listed: {name}")
+
     # -- history -----------------------------------------------------------
     def check_history(self):
         """Records of past work are not kept in sync, so they must say so at the top."""
@@ -335,7 +368,7 @@ class Checker:
     def run(self):
         for check in (self.check_history, self.check_links, self.check_paths, self.check_symbols,
                       self.check_values, self.check_pairs, self.check_index,
-                      self.check_mentions):
+                      self.check_entries, self.check_mentions):
             check()
         return self.problems
 

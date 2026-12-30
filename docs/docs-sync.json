@@ -64,7 +64,11 @@
       "md",
       "yml"
     ],
-    "ignore": {}
+    "ignore": {
+      "src/new-feature.rs": "example name in the conventions",
+      "tests/frontend/validation-helpers.js": "example name in the conventions",
+      "tests/frontend/pages/new-screen.test.js": "example of a new test"
+    }
   },
   "symbols": [
     {
@@ -133,6 +137,23 @@
         "**/unit_tests/**",
         "src/latent_audit/**",
         "src/services/latent_audit/**"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "name": "rust-tests",
+      "docs": "docs/testing/*/BACKEND_TEST_INDEX.md",
+      "row": "^\\| `(?P<name>\\w+)` \\|.*\\| (?P<file>src/\\S+\\.rs) \\|$",
+      "source": [
+        {
+          "files": "src/**/*.rs",
+          "item": "#\\[(?:tokio::)?test\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:async\\s+)?fn\\s+(?P<name>\\w+)"
+        },
+        {
+          "files": "src/unit_tests/validation_tests.rs",
+          "item": "pub (?:async )?fn (?P<name>\\w+)"
+        }
       ]
     }
   ]
