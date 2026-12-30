@@ -189,22 +189,22 @@ SELECT
     sub.group_key,
     sub.group_name,
     SUM(sub.signed_amount) AS total_amount,
-    COUNT(DISTINCT sub.txn_id) AS count,
-    -- Derive avg_amount from total / txn_count so `avg × count == total`
+    COUNT(DISTINCT sub.transaction_id) AS count,
+    -- Derive avg_amount from total / transaction_count so `avg × count == total`
     -- always holds. `AVG(sub.signed_amount)` averages over `sub` rows, which
-    -- are one per (txn × group × tax_rate × rounding_type) slice: a single
+    -- are one per (transaction × group × tax_rate × rounding_type) slice: a single
     -- transaction with 8 % and 10 % details produces two `sub` rows but only
-    -- one distinct `txn_id`, so the raw AVG halves the reported average.
+    -- one distinct `transaction_id`, so the raw AVG halves the reported average.
     -- The multiplication by 1.0 promotes the numerator to REAL before the
     -- division, preserving the truncate-toward-zero semantics of the prior
     -- `CAST(AVG(...) AS INTEGER)` shape.
-    CAST(SUM(sub.signed_amount) * 1.0 / COUNT(DISTINCT sub.txn_id) AS INTEGER) AS avg_amount
+    CAST(SUM(sub.signed_amount) * 1.0 / COUNT(DISTINCT sub.transaction_id) AS INTEGER) AS avg_amount
 FROM (
     SELECT
-        agg.txn_id,
+        agg.transaction_id,
         agg.group_key,
         agg.group_name,
-        CASE agg.cat1
+        CASE agg.category1
             WHEN 'EXPENSE' THEN -1
             WHEN 'TRANSFER' THEN 0
             ELSE 1
@@ -233,10 +233,10 @@ FROM (
         ) AS signed_amount
     FROM (
         SELECT
-            th.TRANSACTION_ID AS txn_id,
+            th.TRANSACTION_ID AS transaction_id,
             {gk} AS group_key,
             {gn} AS group_name,
-            th.CATEGORY1_CODE AS cat1,
+            th.CATEGORY1_CODE AS category1,
             COALESCE(td.TAX_RATE, 0) AS tax_rate,
             th.TAX_ROUNDING_TYPE AS rounding_type,
             -- AMOUNT is always tax-excluded (owner decision 2026-09-26).

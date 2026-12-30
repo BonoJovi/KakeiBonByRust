@@ -171,10 +171,10 @@ impl ApiError {
 
     /// Validation error (empty, too long, ...). Passes the original English
     /// message from `validation.rs` through as the fallback text.
-    pub fn validation(msg: impl Into<String>) -> Self {
+    pub fn validation(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_VALIDATION.to_string(),
-            message: msg.into(),
+            message: message.into(),
             entity: None,
         }
     }
@@ -182,10 +182,10 @@ impl ApiError {
     /// Wraps an unexpected database error. The frontend does not classify
     /// on the message contents — it just shows a generic "save failed"
     /// toast — so any specific text is safe to keep for logs.
-    pub fn database(msg: impl Into<String>) -> Self {
+    pub fn database(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_DATABASE.to_string(),
-            message: msg.into(),
+            message: message.into(),
             entity: None,
         }
     }
@@ -324,10 +324,10 @@ impl ApiError {
     /// admin setup runs once at first launch, and general-user setup
     /// runs once per admin. PR14 (Fable-5 #21): the frontend maps this
     /// to `error.setup_completed`.
-    pub fn auth_setup_completed(msg: impl Into<String>) -> Self {
+    pub fn auth_setup_completed(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_AUTH_SETUP_COMPLETED.to_string(),
-            message: msg.into(),
+            message: message.into(),
             entity: None,
         }
     }

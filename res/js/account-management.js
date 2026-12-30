@@ -214,13 +214,13 @@ function populateTemplateDropdown() {
 }
 
 function updateToggleButton() {
-    const btn = document.getElementById('toggle-disabled-btn');
+    const button = document.getElementById('toggle-disabled-btn');
     if (showDisabledItems) {
-        btn.setAttribute('data-i18n', 'common.hide_disabled');
-        btn.textContent = i18n.t('common.hide_disabled');
+        button.setAttribute('data-i18n', 'common.hide_disabled');
+        button.textContent = i18n.t('common.hide_disabled');
     } else {
-        btn.setAttribute('data-i18n', 'common.show_disabled');
-        btn.textContent = i18n.t('common.show_disabled');
+        button.setAttribute('data-i18n', 'common.show_disabled');
+        button.textContent = i18n.t('common.show_disabled');
     }
 }
 

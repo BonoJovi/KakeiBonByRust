@@ -463,8 +463,8 @@ impl CategoryService {
 
     /// Return `Err(DuplicateName(name))` if either of the two incoming
     /// CATEGORY2 names collides with any existing CATEGORY2_I18N row
-    /// in the (user, cat1) scope, across either lang. Pass
-    /// `exclude_code = Some(cat2)` from the update path.
+    /// in the (user, category1) scope, across either lang. Pass
+    /// `exclude_code = Some(category2)` from the update path.
     pub(super) async fn check_category2_bilingual_duplicate(
         &self,
         user_id: i64,
@@ -489,7 +489,7 @@ impl CategoryService {
                     .await?,
                 Some(code) => {
                     // CATEGORY2_CHECK_DUPLICATE_NAME_EXCLUDING binds
-                    // `(user_id, cat1, exclude_code, lang, name)` — the
+                    // `(user_id, category1, exclude_code, lang, name)` — the
                     // LANG / NAME columns are ordered differently to
                     // the ADD constant, so keep the bind order fenced
                     // in here rather than at each call site.

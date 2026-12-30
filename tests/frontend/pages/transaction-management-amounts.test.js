@@ -83,7 +83,7 @@ const field = (id) => document.getElementById(id);
 const totalField = () => field('total-amount');
 const totalError = () => totalField().parentElement.querySelector('.validation-error');
 const listedAmounts = () => Array.from(document.querySelectorAll('#transaction-list .transaction-amount'))
-    .map((el) => el.textContent);
+    .map((element) => element.textContent);
 
 async function closeWindow() {
     field('cancel-transaction-btn')?.click();

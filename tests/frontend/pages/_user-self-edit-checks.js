@@ -25,11 +25,11 @@ import { flush, callsOf } from './_page-harness.js';
 const SIXTEEN = '1234567890123456';
 
 /**
- * @param {object} opts
- * @param {import('@jest/globals').jest.Mock} opts.invoke
- * @param {object} opts.self            the session user's list row
- * @param {string} opts.renameCommand
- * @param {string} opts.reencryptCommand
+ * @param {object} options
+ * @param {import('@jest/globals').jest.Mock} options.invoke
+ * @param {object} options.self            the session user's list row
+ * @param {string} options.renameCommand
+ * @param {string} options.reencryptCommand
  */
 export function describeSelfEditChecks({ invoke, self, renameCommand, reencryptCommand }) {
     const field = (id) => document.getElementById(id);

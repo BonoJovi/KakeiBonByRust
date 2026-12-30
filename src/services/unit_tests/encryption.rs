@@ -325,8 +325,8 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
     // distinct non-empty strings work — `encrypt_field` /
     // `decrypt_field` derive a key via Argon2 and don't enforce the
     // production password rules.
-    let old_pw = format!("test-old-{}", user_id);
-    let new_pw = format!("test-new-{}", user_id);
+    let old_password = format!("test-old-{}", user_id);
+    let new_password = format!("test-new-{}", user_id);
 
     // Three rows for the same user, each with distinct plaintext.
     // The pre-fix shape would end up with all three rows storing
@@ -342,7 +342,7 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
             .unwrap()
             .last_insert_rowid();
         let cipher = service
-            .encrypt_field(user_id, &old_pw, "MULTI_ROW", "SECRET_NOTE", rowid, pt)
+            .encrypt_field(user_id, &old_password, "MULTI_ROW", "SECRET_NOTE", rowid, pt)
             .await
             .unwrap();
         sqlx::query("UPDATE MULTI_ROW SET SECRET_NOTE = ? WHERE ROW_ID = ?")
@@ -354,7 +354,7 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
     }
 
     service
-        .re_encrypt_user_data(user_id, &old_pw, &new_pw)
+        .re_encrypt_user_data(user_id, &old_password, &new_password)
         .await
         .unwrap();
 
@@ -370,7 +370,7 @@ async fn test_re_encrypt_user_data_preserves_per_row_plaintext() {
     assert_eq!(rows.len(), 3);
     for ((row_id, cipher), expected_plaintext) in rows.iter().zip(plaintexts.iter()) {
         let decrypted = service
-            .decrypt_field(user_id, &new_pw, "MULTI_ROW", "SECRET_NOTE", *row_id, cipher)
+            .decrypt_field(user_id, &new_password, "MULTI_ROW", "SECRET_NOTE", *row_id, cipher)
             .await
             .unwrap();
         assert_eq!(
@@ -386,16 +386,16 @@ async fn test_decrypt_with_wrong_password_fails() {
     let service = EncryptionService::new(pool.clone());
 
     let user_id = 1;
-    let pw_ok = format!("pw-ok-{}", user_id);
-    let pw_bad = format!("pw-bad-{}", user_id);
+    let correct_password = format!("pw-ok-{}", user_id);
+    let wrong_password = format!("pw-bad-{}", user_id);
     let plaintext = "Secret data";
 
-    let ciphertext = service.encrypt_field(user_id, &pw_ok, "TEST_DATA", "SECRET_NOTE", user_id, plaintext)
+    let ciphertext = service.encrypt_field(user_id, &correct_password, "TEST_DATA", "SECRET_NOTE", user_id, plaintext)
         .await
         .unwrap();
 
     let result = service
-        .decrypt_field(user_id, &pw_bad, "TEST_DATA", "SECRET_NOTE", user_id, &ciphertext)
+        .decrypt_field(user_id, &wrong_password, "TEST_DATA", "SECRET_NOTE", user_id, &ciphertext)
         .await;
     assert!(result.is_err());
 }
@@ -420,11 +420,11 @@ async fn test_encrypt_uses_per_user_salt_not_user_id() {
     // salt = user_id.to_le_bytes(), the derived keys differ only
     // because of user_id — a value the attacker knows and can
     // enumerate. Under the fix, the salt is independently random.
-    let pw = format!("shared-pw-{}", "test");
+    let password = format!("shared-pw-{}", "test");
     let plaintext = "identical plaintext";
 
-    let cipher1 = service.encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap();
-    let cipher2 = service.encrypt_field(2, &pw, "TEST_DATA", "SECRET_NOTE", 2, plaintext).await.unwrap();
+    let cipher1 = service.encrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap();
+    let cipher2 = service.encrypt_field(2, &password, "TEST_DATA", "SECRET_NOTE", 2, plaintext).await.unwrap();
 
     assert_ne!(
         cipher1, cipher2,
@@ -433,16 +433,16 @@ async fn test_encrypt_uses_per_user_salt_not_user_id() {
 
     // Cross-user decryption must still fail: user 1 cannot read
     // user 2's ciphertext even if they knew the password.
-    let cross = service.decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await;
+    let cross = service.decrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await;
     assert!(cross.is_err(), "user 1's key must not decrypt user 2's ciphertext");
 
     // Each user can still round-trip their own ciphertext.
     assert_eq!(
-        service.decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &cipher1).await.unwrap(),
+        service.decrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, &cipher1).await.unwrap(),
         plaintext,
     );
     assert_eq!(
-        service.decrypt_field(2, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await.unwrap(),
+        service.decrypt_field(2, &password, "TEST_DATA", "SECRET_NOTE", 2, &cipher2).await.unwrap(),
         plaintext,
     );
 }
@@ -457,16 +457,16 @@ async fn test_encrypt_uses_per_user_salt_not_user_id() {
 async fn test_encrypt_decrypt_salt_survives_service_reconstruction() {
     let pool = setup_test_db().await;
     let plaintext = "Round-trip me";
-    let pw = format!("pw-rt-{}", 1);
+    let password = format!("pw-rt-{}", 1);
 
     let ciphertext = {
         let service = EncryptionService::new(pool.clone());
-        service.encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap()
+        service.encrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, plaintext).await.unwrap()
     };
     // Fresh service instance pointing at the same DB.
     let service = EncryptionService::new(pool);
     let decrypted = service
-        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &ciphertext)
+        .decrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, &ciphertext)
         .await
         .unwrap();
     assert_eq!(decrypted, plaintext);
@@ -497,15 +497,15 @@ async fn test_encrypt_errors_when_user_missing() {
 async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_row() {
     let pool = setup_test_db().await;
     let service = EncryptionService::new(pool);
-    let pw = format!("pw-row-{}", 1);
+    let password = format!("pw-row-{}", 1);
 
     let cipher = service
-        .encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, "row one")
+        .encrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, "row one")
         .await
         .unwrap();
 
     let moved = service
-        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 2, &cipher)
+        .decrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 2, &cipher)
         .await;
     assert!(
         matches!(moved, Err(EncryptionError::DecryptionFailed(_))),
@@ -520,15 +520,15 @@ async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_row() {
 async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_column() {
     let pool = setup_test_db().await;
     let service = EncryptionService::new(pool);
-    let pw = format!("pw-col-{}", 1);
+    let password = format!("pw-col-{}", 1);
 
     let cipher = service
-        .encrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, "note text")
+        .encrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, "note text")
         .await
         .unwrap();
 
     let moved = service
-        .decrypt_field(1, &pw, "TEST_DATA", "SECRET_MEMO", 1, &cipher)
+        .decrypt_field(1, &password, "TEST_DATA", "SECRET_MEMO", 1, &cipher)
         .await;
     assert!(
         matches!(moved, Err(EncryptionError::DecryptionFailed(_))),
@@ -544,16 +544,16 @@ async fn should_fail_to_decrypt_when_a_value_is_copied_to_another_column() {
 async fn should_decrypt_when_table_and_column_names_differ_only_in_case() {
     let pool = setup_test_db().await;
     let service = EncryptionService::new(pool);
-    let pw = format!("pw-case-{}", 1);
+    let password = format!("pw-case-{}", 1);
 
     let cipher = service
-        .encrypt_field(1, &pw, "test_data", "secret_note", 1, "case text")
+        .encrypt_field(1, &password, "test_data", "secret_note", 1, "case text")
         .await
         .unwrap();
 
     assert_eq!(
         service
-            .decrypt_field(1, &pw, "TEST_DATA", "SECRET_NOTE", 1, &cipher)
+            .decrypt_field(1, &password, "TEST_DATA", "SECRET_NOTE", 1, &cipher)
             .await
             .unwrap(),
         "case text",

@@ -387,21 +387,21 @@ impl EncryptionService {
 
                 // Decrypt and re-encrypt each field for this specific row.
                 let mut updates = Vec::new();
-                for (idx, column) in columns.iter().enumerate() {
+                for (index, column) in columns.iter().enumerate() {
                     // A decode failure here would otherwise skip the column and
                     // leave it encrypted with the old key, making it permanently
                     // unreadable after the password change.
                     let encrypted_value: Option<String> = row
-                        .try_get(idx + 1)
+                        .try_get(index + 1)
                         .map_err(EncryptionError::DatabaseError)?;
 
-                    if let Some(enc_val) = encrypted_value {
+                    if let Some(encrypted_value) = encrypted_value {
                         // The row keeps its ROWID, so the same cell context
                         // serves both keys.
                         let aad = field_aad(&table_name, column, user_id, rowid);
 
                         // Decrypt with old key
-                        let decrypted = old_crypto.decrypt(&enc_val, &aad)
+                        let decrypted = old_crypto.decrypt(&encrypted_value, &aad)
                             .map_err(|e| EncryptionError::DecryptionFailed(e.to_string()))?;
 
                         // Re-encrypt with new key

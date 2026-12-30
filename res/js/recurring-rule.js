@@ -91,26 +91,26 @@ async function loadCategoryTree() {
     categoryTree = await invoke('get_category_tree_with_lang', {
         langCode: i18n.currentLanguage,
     });
-    const cat1Select = document.getElementById('category1');
-    cat1Select.innerHTML = '';
+    const category1Select = document.getElementById('category1');
+    category1Select.innerHTML = '';
     const placeholder = document.createElement('option');
     placeholder.value = '';
     placeholder.textContent = i18n.t('common.unspecified') || '-- select --';
-    cat1Select.appendChild(placeholder);
-    categoryTree.forEach((cat1) => {
-        const opt = document.createElement('option');
-        opt.value = cat1.category1.category1_code;
-        opt.textContent = cat1.category1.category1_name_i18n;
-        cat1Select.appendChild(opt);
+    category1Select.appendChild(placeholder);
+    categoryTree.forEach((category1) => {
+        const option = document.createElement('option');
+        option.value = category1.category1.category1_code;
+        option.textContent = category1.category1.category1_name_i18n;
+        category1Select.appendChild(option);
     });
 }
 
 async function loadAccounts() {
     const accounts = await invoke('get_accounts', { includeDisabled: false });
-    const fromSel = document.getElementById('from-account');
-    const toSel = document.getElementById('to-account');
-    fromSel.innerHTML = '';
-    toSel.innerHTML = '';
+    const fromSelect = document.getElementById('from-account');
+    const toSelect = document.getElementById('to-account');
+    fromSelect.innerHTML = '';
+    toSelect.innerHTML = '';
 
     // Fable-5 review #22 — the NONE account's persisted name is
     // Japanese ("指定なし") from `initialize_none_account`. Mirror the
@@ -119,43 +119,43 @@ async function loadAccounts() {
     // `common.unspecified` label, then skip account_code === 'NONE'
     // when appending the rest so it isn't duplicated.
     const unspecifiedText = i18n.t('common.unspecified');
-    const fromNoneOpt = document.createElement('option');
-    fromNoneOpt.value = 'NONE';
-    fromNoneOpt.textContent = unspecifiedText;
-    fromSel.appendChild(fromNoneOpt);
-    const toNoneOpt = document.createElement('option');
-    toNoneOpt.value = 'NONE';
-    toNoneOpt.textContent = unspecifiedText;
-    toSel.appendChild(toNoneOpt);
+    const fromNoneOption = document.createElement('option');
+    fromNoneOption.value = 'NONE';
+    fromNoneOption.textContent = unspecifiedText;
+    fromSelect.appendChild(fromNoneOption);
+    const toNoneOption = document.createElement('option');
+    toNoneOption.value = 'NONE';
+    toNoneOption.textContent = unspecifiedText;
+    toSelect.appendChild(toNoneOption);
 
-    accounts.forEach((acc) => {
-        if (acc.account_code === 'NONE') return;
-        const fromOpt = document.createElement('option');
-        fromOpt.value = acc.account_code;
-        fromOpt.textContent = acc.account_name;
-        fromSel.appendChild(fromOpt);
+    accounts.forEach((account) => {
+        if (account.account_code === 'NONE') return;
+        const fromOption = document.createElement('option');
+        fromOption.value = account.account_code;
+        fromOption.textContent = account.account_name;
+        fromSelect.appendChild(fromOption);
 
-        const toOpt = document.createElement('option');
-        toOpt.value = acc.account_code;
-        toOpt.textContent = acc.account_name;
-        toSel.appendChild(toOpt);
+        const toOption = document.createElement('option');
+        toOption.value = account.account_code;
+        toOption.textContent = account.account_name;
+        toSelect.appendChild(toOption);
     });
 }
 
 async function loadShops() {
     const shops = await invoke('get_shops', { includeDisabled: false });
-    const shopSel = document.getElementById('shop');
-    shopSel.innerHTML = '';
-    const noneOpt = document.createElement('option');
-    noneOpt.value = '';
-    noneOpt.textContent = i18n.t('common.unspecified') || '(none)';
-    shopSel.appendChild(noneOpt);
+    const shopSelect = document.getElementById('shop');
+    shopSelect.innerHTML = '';
+    const noneOption = document.createElement('option');
+    noneOption.value = '';
+    noneOption.textContent = i18n.t('common.unspecified') || '(none)';
+    shopSelect.appendChild(noneOption);
     shops.forEach((s) => {
         if (s.is_disabled) return;
-        const opt = document.createElement('option');
-        opt.value = s.shop_id;
-        opt.textContent = s.shop_name;
-        shopSel.appendChild(opt);
+        const option = document.createElement('option');
+        option.value = s.shop_id;
+        option.textContent = s.shop_name;
+        shopSelect.appendChild(option);
     });
 }
 
@@ -215,56 +215,56 @@ function updateCycleVisibility() {
 // ----- Category 1 → 2 → 3 dependent dropdowns -----
 
 function setupCategoryChainHandlers() {
-    const cat1 = document.getElementById('category1');
-    const cat2 = document.getElementById('category2');
-    const cat3 = document.getElementById('category3');
+    const category1 = document.getElementById('category1');
+    const category2 = document.getElementById('category2');
+    const category3 = document.getElementById('category3');
 
-    cat1.addEventListener('change', () => {
-        cat2.innerHTML = '';
-        cat3.innerHTML = '';
+    category1.addEventListener('change', () => {
+        category2.innerHTML = '';
+        category3.innerHTML = '';
         const placeholder = document.createElement('option');
         placeholder.value = '';
         placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        cat2.appendChild(placeholder);
+        category2.appendChild(placeholder);
 
-        const cat3Placeholder = document.createElement('option');
-        cat3Placeholder.value = '';
-        cat3Placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        cat3.appendChild(cat3Placeholder);
+        const category3Placeholder = document.createElement('option');
+        category3Placeholder.value = '';
+        category3Placeholder.textContent = i18n.t('common.unspecified') || '(none)';
+        category3.appendChild(category3Placeholder);
 
-        const selected = cat1.value;
+        const selected = category1.value;
         if (!selected) return;
         const node = categoryTree.find((c) => c.category1.category1_code === selected);
         if (!node || !node.children) return;
-        node.children.forEach((c2) => {
-            const opt = document.createElement('option');
-            opt.value = c2.category2.category2_code;
-            opt.textContent = c2.category2.category2_name_i18n;
-            cat2.appendChild(opt);
+        node.children.forEach((category2Node) => {
+            const option = document.createElement('option');
+            option.value = category2Node.category2.category2_code;
+            option.textContent = category2Node.category2.category2_name_i18n;
+            category2.appendChild(option);
         });
     });
 
-    cat2.addEventListener('change', () => {
-        cat3.innerHTML = '';
+    category2.addEventListener('change', () => {
+        category3.innerHTML = '';
         const placeholder = document.createElement('option');
         placeholder.value = '';
         placeholder.textContent = i18n.t('common.unspecified') || '(none)';
-        cat3.appendChild(placeholder);
+        category3.appendChild(placeholder);
 
-        const cat1Code = cat1.value;
-        const cat2Code = cat2.value;
-        if (!cat1Code || !cat2Code) return;
-        const cat1Node = categoryTree.find((c) => c.category1.category1_code === cat1Code);
-        if (!cat1Node || !cat1Node.children) return;
-        const cat2Node = cat1Node.children.find(
-            (c) => c.category2.category2_code === cat2Code
+        const category1Code = category1.value;
+        const category2Code = category2.value;
+        if (!category1Code || !category2Code) return;
+        const category1Node = categoryTree.find((c) => c.category1.category1_code === category1Code);
+        if (!category1Node || !category1Node.children) return;
+        const category2Node = category1Node.children.find(
+            (c) => c.category2.category2_code === category2Code
         );
-        if (!cat2Node || !cat2Node.children) return;
-        cat2Node.children.forEach((c3) => {
-            const opt = document.createElement('option');
-            opt.value = c3.category3_code;
-            opt.textContent = c3.category3_name_i18n;
-            cat3.appendChild(opt);
+        if (!category2Node || !category2Node.children) return;
+        category2Node.children.forEach((category3Node) => {
+            const option = document.createElement('option');
+            option.value = category3Node.category3_code;
+            option.textContent = category3Node.category3_name_i18n;
+            category3.appendChild(option);
         });
     });
 }
@@ -395,10 +395,10 @@ function setupFormSubmit() {
         try {
             const result = await invoke('create_recurring_rule', { request });
             const tmpl = i18n.t('recurring_rule.create_success') || 'Created rule #{0} with {1} occurrences.';
-            const msg = tmpl
+            const message = tmpl
                 .replace('{0}', result.rule_id)
                 .replace('{1}', result.generated_count);
-            showResult('success', msg);
+            showResult('success', message);
             await loadRules();
         } catch (err) {
             await handleCreateRuleError(err, request);
@@ -432,7 +432,7 @@ function readMonthlyCycle(cycleKind, monthlyMode) {
 // The detail's money fields, or null after marking the first invalid one.
 function readAmountFields() {
     // Fable-5 review #10 — money fields on this form used to be
-    // read with `parseInt(el.value) || 0` (or `intOrNull`), which
+    // read with `parseInt(element.value) || 0` (or `intOrNull`), which
     // silently truncated decimals and locale-comma inputs. The
     // money / rate fields are now parsed with the strict
     // helper up front; a rejection surfaces a field-level error
@@ -737,10 +737,10 @@ function setupResetButton() {
         updateDerivedTotal();
         // form.reset() does not fire 'input', so refresh counters manually.
         ['rule-name', 'header-memo', 'item-name', 'detail-memo'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) {
-                clearValidationError(el);
-                el.dispatchEvent(new Event('input'));
+            const element = document.getElementById(id);
+            if (element) {
+                clearValidationError(element);
+                element.dispatchEvent(new Event('input'));
             }
         });
     });
@@ -783,17 +783,17 @@ async function loadRules() {
 
 function renderRules(rules) {
     const tbody = document.getElementById('rules-tbody');
-    const emptyMsg = document.getElementById('no-rules-message');
+    const emptyMessage = document.getElementById('no-rules-message');
     const table = document.getElementById('rules-table');
     tbody.innerHTML = '';
 
     if (!rules || rules.length === 0) {
         table.classList.add('hidden');
-        emptyMsg.classList.remove('hidden');
+        emptyMessage.classList.remove('hidden');
         return;
     }
     table.classList.remove('hidden');
-    emptyMsg.classList.add('hidden');
+    emptyMessage.classList.add('hidden');
 
     rules.forEach((r) => {
         const tr = document.createElement('tr');
@@ -900,9 +900,9 @@ async function deleteRule(cascade) {
             && typeof err === 'object'
             && err.code === API_ERROR_CODES.NOT_FOUND;
         if (isNotFound) {
-            const notFoundMsg = i18n.t('recurring_rule.not_found') ||
+            const notFoundMessage = i18n.t('recurring_rule.not_found') ||
                 'Recurring rule not found. The list has been reloaded.';
-            showResult('error', notFoundMsg);
+            showResult('error', notFoundMessage);
             await loadRules();
             return;
         }

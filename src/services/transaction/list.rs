@@ -58,10 +58,10 @@ impl TransactionService {
             params.push(normalized);
         }
 
-        if let Some(cat1) = category1_code {
-            if !cat1.is_empty() {
+        if let Some(category1) = category1_code {
+            if !category1.is_empty() {
                 where_clauses.push("t.CATEGORY1_CODE = ?".to_string());
-                params.push(cat1.to_string());
+                params.push(category1.to_string());
             }
         }
 
@@ -83,11 +83,11 @@ impl TransactionService {
 
         // Get total count
         let count_query = format!("{}{}", sql_queries::TRANSACTION_COUNT_BASE, where_clause);
-        let mut count_stmt = sqlx::query(&count_query);
+        let mut count_statement = sqlx::query(&count_query);
         for param in &params {
-            count_stmt = count_stmt.bind(param);
+            count_statement = count_statement.bind(param);
         }
-        let total_count: i64 = count_stmt
+        let total_count: i64 = count_statement
             .fetch_one(&self.pool)
             .await?
             .get(0);
@@ -104,13 +104,13 @@ impl TransactionService {
             sql_queries::TRANSACTION_LIST_ORDER
         );
         
-        let mut stmt = sqlx::query_as::<_, Transaction>(&query).bind(lang_code);
+        let mut statement = sqlx::query_as::<_, Transaction>(&query).bind(lang_code);
         for param in &params {
-            stmt = stmt.bind(param);
+            statement = statement.bind(param);
         }
-        stmt = stmt.bind(per_page).bind(offset);
+        statement = statement.bind(per_page).bind(offset);
         
-        let transactions = stmt.fetch_all(&self.pool).await?;
+        let transactions = statement.fetch_all(&self.pool).await?;
 
         Ok(TransactionListResponse {
             transactions,
@@ -131,8 +131,8 @@ fn push_detail_category_filters(
 ) {
     // CATEGORY2_CODE / CATEGORY3_CODE live on TRANSACTIONS_DETAIL, so filter
     // via EXISTS to keep the header row count stable (no DISTINCT needed).
-    if let Some(cat2) = category2_code {
-        if !cat2.is_empty() {
+    if let Some(category2) = category2_code {
+        if !category2.is_empty() {
             where_clauses.push(
                 "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
                  WHERE td.USER_ID = t.USER_ID \
@@ -140,12 +140,12 @@ fn push_detail_category_filters(
                    AND td.CATEGORY2_CODE = ?)"
                     .to_string(),
             );
-            params.push(cat2.to_string());
+            params.push(category2.to_string());
         }
     }
 
-    if let Some(cat3) = category3_code {
-        if !cat3.is_empty() {
+    if let Some(category3) = category3_code {
+        if !category3.is_empty() {
             where_clauses.push(
                 "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
                  WHERE td.USER_ID = t.USER_ID \
@@ -153,7 +153,7 @@ fn push_detail_category_filters(
                    AND td.CATEGORY3_CODE = ?)"
                     .to_string(),
             );
-            params.push(cat3.to_string());
+            params.push(category3.to_string());
         }
     }
 }

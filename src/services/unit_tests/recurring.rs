@@ -837,9 +837,9 @@ async fn test_create_rule_rejects_over_max_chars_of_multibyte_rule_name() {
     request.rule_name = Some("あ".repeat(consts::MAX_RULE_NAME_LEN + 1));
 
     let err = service.create_rule_with_instances(2, request).await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_RULE_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_RULE_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -850,9 +850,9 @@ async fn test_create_rule_rejects_over_max_chars_of_multibyte_item_name() {
     request.detail.item_name = "あ".repeat(consts::MAX_ITEM_NAME_LEN + 1);
 
     let err = service.create_rule_with_instances(2, request).await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_ITEM_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_ITEM_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -863,9 +863,9 @@ async fn test_create_rule_rejects_over_max_chars_of_multibyte_header_memo() {
     request.header_memo = Some("メ".repeat(consts::MAX_MEMO_LEN + 1));
 
     let err = service.create_rule_with_instances(2, request).await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_MEMO_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_MEMO_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -876,9 +876,9 @@ async fn test_create_rule_rejects_over_max_chars_of_multibyte_detail_memo() {
     request.detail.detail_memo = Some("メ".repeat(consts::MAX_MEMO_LEN + 1));
 
     let err = service.create_rule_with_instances(2, request).await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_MEMO_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_MEMO_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 // Fable-5 review #8 — deleting a rule that no longer exists (concurrent
@@ -956,8 +956,8 @@ fn field_needle_message_survives_conversion_for_frontend_routing() {
         "Header memo must be",
         "Detail memo must be",
     ] {
-        let msg = format!("{} 64 characters or less", needle);
-        let err: ApiError = RecurringError::Validation(msg.clone()).into();
+        let message = format!("{} 64 characters or less", needle);
+        let err: ApiError = RecurringError::Validation(message.clone()).into();
         assert_eq!(err.code, ApiError::CODE_VALIDATION);
         assert!(
             err.message.starts_with(needle),

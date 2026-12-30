@@ -60,16 +60,16 @@ export function formatApiError(err) {
  * still get plain-string errors from unmigrated commands.
  *
  * @param {object|string} err
- * @param {object} ctx
- * @param {string} ctx.i18nPrefix          e.g. 'shop_mgmt'
- * @param {string} ctx.nameFieldI18nKey    e.g. 'shop_mgmt.shop_name'
- * @param {string} ctx.memoFieldI18nKey    e.g. 'shop_mgmt.memo'
- * @param {number} ctx.nameMaxLen
- * @param {number} ctx.memoMaxLen
- * @param {number} ctx.actualNameLen       code-point count of the submitted name
- * @param {number} ctx.actualMemoLen       code-point count of the submitted memo
+ * @param {object} context
+ * @param {string} context.i18nPrefix          e.g. 'shop_mgmt'
+ * @param {string} context.nameFieldI18nKey    e.g. 'shop_mgmt.shop_name'
+ * @param {string} context.memoFieldI18nKey    e.g. 'shop_mgmt.memo'
+ * @param {number} context.nameMaxLen
+ * @param {number} context.memoMaxLen
+ * @param {number} context.actualNameLen       code-point count of the submitted name
+ * @param {number} context.actualMemoLen       code-point count of the submitted memo
  */
-export function mapMasterErrorCode(err, ctx) {
+export function mapMasterErrorCode(err, context) {
     const isObject = err !== null && typeof err === 'object';
     const code = isObject ? err.code : undefined;
     const message = isObject ? String(err.message ?? '') : String(err ?? '');
@@ -77,7 +77,7 @@ export function mapMasterErrorCode(err, ctx) {
     switch (code) {
         case API_ERROR_CODES.DUPLICATE_NAME:
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -91,14 +91,14 @@ export function mapMasterErrorCode(err, ctx) {
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
             };
 
         case API_ERROR_CODES.NOT_FOUND:
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.not_found`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.not_found`),
             };
 
         case API_ERROR_CODES.MANUFACTURER_NOT_FOUND:
@@ -117,7 +117,7 @@ export function mapMasterErrorCode(err, ctx) {
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.admin_protected`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.admin_protected`),
             };
 
         case API_ERROR_CODES.VALIDATION: {
@@ -132,16 +132,16 @@ export function mapMasterErrorCode(err, ctx) {
                 return {
                     nameMessage: null,
                     memoMessage: i18n.t('validation.max_length', {
-                        field: i18n.t(ctx.memoFieldI18nKey),
-                        max: ctx.memoMaxLen,
-                        actual: ctx.actualMemoLen,
+                        field: i18n.t(context.memoFieldI18nKey),
+                        max: context.memoMaxLen,
+                        actual: context.actualMemoLen,
                     }),
                     toastMessage: null,
                 };
             }
             if (message.includes('cannot be empty')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.empty_name`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.empty_name`),
                     memoMessage: null,
                     toastMessage: null,
                 };
@@ -149,9 +149,9 @@ export function mapMasterErrorCode(err, ctx) {
             if (message.includes('characters or less')) {
                 return {
                     nameMessage: i18n.t('validation.max_length', {
-                        field: i18n.t(ctx.nameFieldI18nKey),
-                        max: ctx.nameMaxLen,
-                        actual: ctx.actualNameLen,
+                        field: i18n.t(context.nameFieldI18nKey),
+                        max: context.nameMaxLen,
+                        actual: context.actualNameLen,
                     }),
                     memoMessage: null,
                     toastMessage: null,
@@ -160,7 +160,7 @@ export function mapMasterErrorCode(err, ctx) {
             // Unknown validation subtype — fall through to the generic
             // failure message rather than the raw English text.
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -174,20 +174,20 @@ export function mapMasterErrorCode(err, ctx) {
         case undefined: {
             if (message.includes('already exists')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
                     memoMessage: null,
                     toastMessage: null,
                 };
             }
             if (message.includes('cannot be empty')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.empty_name`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.empty_name`),
                     memoMessage: null,
                     toastMessage: null,
                 };
             }
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -197,7 +197,7 @@ export function mapMasterErrorCode(err, ctx) {
         // and rely on console.error at the call site for the details.
         default:
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };

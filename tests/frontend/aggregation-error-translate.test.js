@@ -23,7 +23,7 @@ jest.unstable_mockModule('@tauri-apps/api/core', () => ({
 
 // i18n stub — returns a deterministic marker per key so tests can
 // assert on which branch fired. Falsy return still falls through to
-// the raw errorStr fallback the helper already handled.
+// the raw errorText fallback the helper already handled.
 const translations = {
     'aggregation.error_invalid_year': 'i18n:invalid_year',
     'aggregation.error_invalid_month': 'i18n:invalid_month',

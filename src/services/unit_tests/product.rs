@@ -686,10 +686,10 @@ async fn add_detail(
     category: (&str, &str, &str),
     date: &str,
 ) {
-    let (c1, c2, c3) = category;
+    let (category1_code, category2_code, category3_code) = category;
     let transaction_id = sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_HEADER_DATED)
         .bind(2_i64)
-        .bind(c1)
+        .bind(category1_code)
         .bind(date)
         .execute(pool)
         .await
@@ -697,8 +697,8 @@ async fn add_detail(
         .last_insert_rowid();
     sqlx::query(sql_queries::TEST_INSERT_TRANSACTIONS_DETAIL_WITH_PRODUCT)
         .bind(transaction_id)
-        .bind(c2)
-        .bind(c3)
+        .bind(category2_code)
+        .bind(category3_code)
         .bind(item_name)
         .bind(product_id)
         .execute(pool)
@@ -706,11 +706,11 @@ async fn add_detail(
         .unwrap();
 }
 
-fn category(c1: &str, c2: &str, c3: Option<&str>) -> SuggestCategory {
+fn category(category1_code: &str, category2_code: &str, category3_code: Option<&str>) -> SuggestCategory {
     SuggestCategory {
-        category1_code: Some(c1.to_string()),
-        category2_code: Some(c2.to_string()),
-        category3_code: c3.map(|c| c.to_string()),
+        category1_code: Some(category1_code.to_string()),
+        category2_code: Some(category2_code.to_string()),
+        category3_code: category3_code.map(|code| code.to_string()),
     }
 }
 

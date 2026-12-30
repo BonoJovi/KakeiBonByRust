@@ -44,7 +44,7 @@ const baseDetail = {
 };
 
 // category2 "Eating out" is hidden (and so is its only category3).
-const HIDDEN_CAT2_DETAIL = {
+const HIDDEN_CATEGORY2_DETAIL = {
     ...baseDetail,
     detail_id: 1,
     category2_code: 'C2_E_HIDDEN',
@@ -55,7 +55,7 @@ const HIDDEN_CAT2_DETAIL = {
 };
 
 // category2 "Food" is enabled but its category3 "Snacks" is hidden.
-const HIDDEN_CAT3_DETAIL = {
+const HIDDEN_CATEGORY3_DETAIL = {
     ...baseDetail,
     detail_id: 2,
     category2_code: 'C2_E_1',
@@ -65,7 +65,7 @@ const HIDDEN_CAT3_DETAIL = {
     item_name: 'Old snack',
 };
 
-const cat1 = { category1_code: 'EXPENSE', category1_name_i18n: 'Expense', is_disabled: 0 };
+const category1 = { category1_code: 'EXPENSE', category1_name_i18n: 'Expense', is_disabled: 0 };
 const food = { category2_code: 'C2_E_1', category2_name_i18n: 'Food', is_disabled: 0 };
 const veg = { category3_code: 'C3_1', category3_name_i18n: 'Veg', is_disabled: 0 };
 const snacks = { category3_code: 'C3_HIDDEN', category3_name_i18n: 'Snacks', is_disabled: 1 };
@@ -74,11 +74,11 @@ const lunch = { category3_code: 'C3_H_1', category3_name_i18n: 'Lunch', is_disab
 
 // What the backend returns: enabled-only vs. everything.
 const ENABLED_TREE = [
-    { category1: cat1, children: [{ category2: food, children: [veg] }] },
+    { category1: category1, children: [{ category2: food, children: [veg] }] },
 ];
 const ALL_TREE = [
     {
-        category1: cat1,
+        category1: category1,
         children: [
             { category2: food, children: [veg, snacks] },
             { category2: eatingOut, children: [lunch] },
@@ -93,7 +93,7 @@ const { invoke } = mockPageModules(jest, {
             case 'get_transaction_header_with_info':
                 return HEADER;
             case 'get_transaction_details':
-                return [HIDDEN_CAT2_DETAIL, HIDDEN_CAT3_DETAIL];
+                return [HIDDEN_CATEGORY2_DETAIL, HIDDEN_CATEGORY3_DETAIL];
             case 'get_category_tree_with_lang':
                 return ENABLED_TREE;
             case 'get_category_tree_all_with_lang':

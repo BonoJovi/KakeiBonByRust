@@ -52,8 +52,8 @@ async function runAggregation(groupBy, results) {
     await flush(10);
 }
 
-const bodyCells = (rowIdx) =>
-    Array.from(document.querySelectorAll('#results-list tr')[rowIdx].querySelectorAll('td'))
+const bodyCells = (rowIndex) =>
+    Array.from(document.querySelectorAll('#results-list tr')[rowIndex].querySelectorAll('td'))
         .map((td) => td.textContent.trim());
 const footerCells = () =>
     Array.from(document.querySelectorAll('#results-footer tr td')).map((td) => td.textContent.trim());
@@ -105,9 +105,9 @@ describe('monthly aggregation screen — regression (latent audit 2026-09)', () 
         await runAggregation('category1', [
             { group_key: 'EXPENSE', group_name: 'Expense', total_amount: -1234, count: 1, avg_amount: -1234 },
         ]);
-        const [, amount, , avg] = bodyCells(0);
+        const [, amount, , average] = bodyCells(0);
         expect(amount).toBe('-¥1,234');
-        expect(avg).toBe('-¥1,234');
+        expect(average).toBe('-¥1,234');
         expect(footerCells()[1]).toBe('-¥1,234');
     });
 });

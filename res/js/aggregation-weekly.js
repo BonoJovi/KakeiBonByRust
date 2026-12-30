@@ -96,15 +96,15 @@ function updateWeekRangeDisplay() {
     const display = document.getElementById('week-range-display');
     if (!display) return;
 
-    const dateStr = document.getElementById('reference-date').value;
+    const dateString = document.getElementById('reference-date').value;
     const weekStart = document.getElementById('week-start').value;
 
-    if (!dateStr) {
+    if (!dateString) {
         display.textContent = '';
         return;
     }
 
-    const refDate = new Date(dateStr + 'T00:00:00');
+    const refDate = new Date(dateString + 'T00:00:00');
     const dayOfWeek = refDate.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
 
     // Calculate days back to the start of the week
@@ -129,7 +129,7 @@ function updateWeekRangeDisplay() {
     const lang = i18n.getCurrentLanguage ? i18n.getCurrentLanguage() : 'en';
     const names = dayNames[lang] || dayNames['en'];
 
-    const fmt = (d) => {
+    const formatShortDate = (d) => {
         const y = d.getFullYear();
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
@@ -138,7 +138,7 @@ function updateWeekRangeDisplay() {
     };
 
     const label = i18n.t('aggregation.week_range_label') || 'Target week';
-    display.textContent = `${label}: ${fmt(startDate)} ~ ${fmt(endDate)}`;
+    display.textContent = `${label}: ${formatShortDate(startDate)} ~ ${formatShortDate(endDate)}`;
 }
 
 function setupMenuHandlers() {
@@ -172,21 +172,21 @@ async function executeAggregation() {
         return;
     }
 
-    const dateStr = document.getElementById('reference-date').value;
+    const dateString = document.getElementById('reference-date').value;
     const weekStart = document.getElementById('week-start').value;
     const groupBy = document.getElementById('group-by').value;
 
-    if (!dateStr) {
+    if (!dateString) {
         showMessage('error', i18n.t('aggregation.error_no_date') || 'Please select a date');
         return;
     }
 
     const includeScheduled = document.getElementById('filter-include-scheduled').checked;
-    await runAggregation({ user, groupBy, dateStr, weekStart, includeScheduled });
+    await runAggregation({ user, groupBy, dateString, weekStart, includeScheduled });
 }
 
 async function runAggregation(request) {
-    const { user, groupBy, dateStr, weekStart, includeScheduled } = request;
+    const { user, groupBy, dateString, weekStart, includeScheduled } = request;
     lastRequest = request;
 
     const resultsContainer = document.getElementById('results-container');
@@ -203,10 +203,10 @@ async function runAggregation(request) {
     }
 
     try {
-        console.log(`Executing weekly aggregation: user_id=${user.user_id}, reference_date=${dateStr}, week_start=${weekStart}, group_by=${groupBy}`);
+        console.log(`Executing weekly aggregation: user_id=${user.user_id}, reference_date=${dateString}, week_start=${weekStart}, group_by=${groupBy}`);
 
         const results = await invoke('get_weekly_aggregation_by_date', {
-            referenceDate: dateStr,
+            referenceDate: dateString,
             weekStart: weekStart,
             groupBy: groupBy,
             includeScheduled: includeScheduled

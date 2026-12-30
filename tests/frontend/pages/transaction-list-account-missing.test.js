@@ -89,9 +89,9 @@ const items = () => Array.from(document.querySelectorAll('#transaction-list .tra
 // The two account labels of row `index` and its hint ('' when there is none).
 function accountsOf(index) {
     const cell = items()[index].querySelector('.transaction-account');
-    const [from, to] = Array.from(cell.querySelectorAll('.account-side')).map((el) => ({
-        text: el.textContent,
-        missing: el.classList.contains('account-missing'),
+    const [from, to] = Array.from(cell.querySelectorAll('.account-side')).map((element) => ({
+        text: element.textContent,
+        missing: element.classList.contains('account-missing'),
     }));
     const hint = cell.querySelector('.account-missing-hint');
     return { from, to, hint: hint ? hint.textContent : '' };

@@ -35,9 +35,9 @@ fn i18n_seed_statement(statement: &str) -> std::borrow::Cow<'_, str> {
 /// enforces FKs.
 pub async fn connect_db(db_url: &str) -> Result<SqlitePool, sqlx::Error> {
     SqlitePoolOptions::new()
-        .after_connect(|conn, _meta| {
+        .after_connect(|connection, _meta| {
             Box::pin(async move {
-                conn.execute(sql_queries::PRAGMA_FOREIGN_KEYS_ON).await?;
+                connection.execute(sql_queries::PRAGMA_FOREIGN_KEYS_ON).await?;
                 Ok(())
             })
         })
@@ -243,17 +243,17 @@ impl Database {
     /// returns to the pool. On error, best-effort restore FK to avoid
     /// leaking a FK-off connection back into circulation.
     async fn migrate_transactions_detail_table(&self) -> Result<(), sqlx::Error> {
-        let mut conn = self.pool.acquire().await?;
+        let mut connection = self.pool.acquire().await?;
 
         // PRAGMA outside any transaction, on the same connection that
         // will run the migration. Any transaction bounded by BEGIN/COMMIT
         // opened after this point inherits FK = OFF.
         sqlx::query("PRAGMA foreign_keys = OFF")
-            .execute(&mut *conn)
+            .execute(&mut *connection)
             .await?;
 
         let migration = async {
-            let mut tx = conn.begin().await?;
+            let mut tx = connection.begin().await?;
             sqlx::query(sql_queries::MIGRATE_TRANSACTIONS_DETAIL_CREATE_NEW)
                 .execute(&mut *tx)
                 .await?;
@@ -275,7 +275,7 @@ impl Database {
         // FK-off connection to the pool and every later borrower would
         // silently skip cascade deletes.
         let restore = sqlx::query("PRAGMA foreign_keys = ON")
-            .execute(&mut *conn)
+            .execute(&mut *connection)
             .await;
 
         migration?;
@@ -310,14 +310,14 @@ impl Database {
         // Same PRAGMA-outside-tx / same-connection dance as
         // `migrate_transactions_detail_table` above — see that function
         // for the full rationale.
-        let mut conn = self.pool.acquire().await?;
+        let mut connection = self.pool.acquire().await?;
 
         sqlx::query("PRAGMA foreign_keys = OFF")
-            .execute(&mut *conn)
+            .execute(&mut *connection)
             .await?;
 
         let migration = async {
-            let mut tx = conn.begin().await?;
+            let mut tx = connection.begin().await?;
             sqlx::query(sql_queries::MIGRATE_TRANSACTIONS_DETAIL_CREATE_NEW)
                 .execute(&mut *tx)
                 .await?;
@@ -335,7 +335,7 @@ impl Database {
         .await;
 
         let restore = sqlx::query("PRAGMA foreign_keys = ON")
-            .execute(&mut *conn)
+            .execute(&mut *connection)
             .await;
 
         migration?;
@@ -702,15 +702,15 @@ impl Database {
             return Ok(());
         }
 
-        let mut conn = self.pool.acquire().await?;
+        let mut connection = self.pool.acquire().await?;
 
         // Baseline taken before anything changes, so the check below
         // can tell violations the recreate added from ones already here.
-        let before = fetch_fk_violations(&mut conn).await?;
+        let before = fetch_fk_violations(&mut connection).await?;
 
         // Turn FKs off on THIS connection so the recreate doesn't trip
         // the parent-check when we DROP the old SHOPS table.
-        conn.execute(sql_queries::PRAGMA_FOREIGN_KEYS_OFF).await?;
+        connection.execute(sql_queries::PRAGMA_FOREIGN_KEYS_OFF).await?;
 
         // Run the migration body inside an async block so we can
         // capture its Result and always run the FK-restore step —
@@ -721,7 +721,7 @@ impl Database {
         // for whichever caller borrowed it next. Same shape as
         // `migrate_transactions_detail_table`.
         let migration = async {
-            let mut tx = conn.begin().await?;
+            let mut tx = connection.begin().await?;
             tx.execute(sql_queries::MIGRATE_SHOPS_CASCADE_CREATE_NEW_TABLE).await?;
             tx.execute(sql_queries::MIGRATE_SHOPS_CASCADE_COPY_ROWS).await?;
             tx.execute(sql_queries::MIGRATE_SHOPS_CASCADE_DROP_OLD_TABLE).await?;
@@ -759,7 +759,7 @@ impl Database {
         // migration outcome; otherwise a mid-migration failure would
         // return a FK-off connection to the pool.
         let restore = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_ON)
-            .execute(&mut *conn)
+            .execute(&mut *connection)
             .await;
 
         // Now propagate the primary result first, then any restore
@@ -903,12 +903,12 @@ struct FkViolation {
 }
 
 async fn fetch_fk_violations(
-    conn: &mut sqlx::SqliteConnection,
+    connection: &mut sqlx::SqliteConnection,
 ) -> Result<Vec<FkViolation>, sqlx::Error> {
     use sqlx::Row;
 
     let rows = sqlx::query(sql_queries::PRAGMA_FOREIGN_KEY_CHECK)
-        .fetch_all(conn)
+        .fetch_all(connection)
         .await?;
     rows.iter()
         .map(|row| {

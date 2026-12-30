@@ -123,12 +123,12 @@ fn test_keys_list() {
     assert!(keys.contains(&"key3".to_string()));
 }
 
-/// Fable-5 review #10 — `save_to_file` now uses the write-tmp-then-
+/// Fable-5 review #10 — `save_to_file` now uses the write-temporary-then-
 /// rename pattern. Verify that a successful save leaves neither the
-/// sibling `.tmp` file behind (would accumulate clutter on every save)
+/// sibling `.temporary` file behind (would accumulate clutter on every save)
 /// nor an incomplete target (would make the next start fail to parse).
 #[test]
-fn test_save_leaves_no_tmp_sibling_and_target_is_parseable() {
+fn test_save_leaves_no_temporary_sibling_and_target_is_parseable() {
     let (path, _temp) = make_test_path();
 
     let mut manager = SettingsManager::with_path(path.clone()).unwrap();
@@ -142,26 +142,26 @@ fn test_save_leaves_no_tmp_sibling_and_target_is_parseable() {
     assert_eq!(reloaded.get_string("language").unwrap(), "ja");
     assert_eq!(reloaded.get_string("font_size").unwrap(), "medium");
 
-    // Sibling `<file>.tmp` must have been renamed away — its presence
+    // Sibling `<file>.temporary` must have been renamed away — its presence
     // here would mean either the rename failed silently or the fix
     // regressed to a plain `fs::write`.
-    let mut tmp_path = path.clone();
-    let mut tmp_name = path.file_name().unwrap().to_os_string();
-    tmp_name.push(".tmp");
-    tmp_path.set_file_name(tmp_name);
+    let mut temporary_path = path.clone();
+    let mut temporary_name = path.file_name().unwrap().to_os_string();
+    temporary_name.push(".tmp");
+    temporary_path.set_file_name(temporary_name);
     assert!(
-        !tmp_path.exists(),
+        !temporary_path.exists(),
         "sibling tmp file should not remain after save: {:?}",
-        tmp_path,
+        temporary_path,
     );
 }
 
 /// Repeated saves must be idempotent w.r.t. filesystem entries — no
-/// stray `.tmp` file left after any of them, target parseable every
+/// stray `.temporary` file left after any of them, target parseable every
 /// time. Guards against a partial fix that only handled the first
-/// save (e.g. tmp cleanup only in an error branch).
+/// save (e.g. temporary cleanup only in an error branch).
 #[test]
-fn test_repeated_saves_do_not_accumulate_tmp_files() {
+fn test_repeated_saves_do_not_accumulate_temporary_files() {
     let (path, _temp) = make_test_path();
     let mut manager = SettingsManager::with_path(path.clone()).unwrap();
 
@@ -170,24 +170,24 @@ fn test_repeated_saves_do_not_accumulate_tmp_files() {
         manager.save().unwrap();
     }
 
-    let mut tmp_path = path.clone();
-    let mut tmp_name = path.file_name().unwrap().to_os_string();
-    tmp_name.push(".tmp");
-    tmp_path.set_file_name(tmp_name);
-    assert!(!tmp_path.exists(), "no tmp file should be left after 5 saves");
+    let mut temporary_path = path.clone();
+    let mut temporary_name = path.file_name().unwrap().to_os_string();
+    temporary_name.push(".tmp");
+    temporary_path.set_file_name(temporary_name);
+    assert!(!temporary_path.exists(), "no tmp file should be left after 5 saves");
 
     let reloaded = SettingsManager::with_path(path).unwrap();
     assert_eq!(reloaded.get_int("counter").unwrap(), 4);
 }
 
-/// Regression guard: a `.tmp` file left behind from a previous crashed
+/// Regression guard: a `.temporary` file left behind from a previous crashed
 /// save must not be treated as the real settings by `with_path` / the
-/// load path. `with_path` looks at `path`, not `path.tmp`, so the
+/// load path. `with_path` looks at `path`, not `path.temporary`, so the
 /// leftover is inert until the next save happens to rename over it —
 /// which is fine as long as the previous target (or an empty state)
 /// is still valid to load from.
 #[test]
-fn test_stale_tmp_file_is_not_loaded() {
+fn test_stale_temporary_file_is_not_loaded() {
     let (path, _temp) = make_test_path();
 
     // Seed a normal settings file with the manager first.
@@ -197,22 +197,22 @@ fn test_stale_tmp_file_is_not_loaded() {
         manager.save().unwrap();
     }
 
-    // Now plant a corrupted `.tmp` next to it (as if a previous save
+    // Now plant a corrupted `.temporary` next to it (as if a previous save
     // had crashed after write but before rename).
-    let mut tmp_path = path.clone();
-    let mut tmp_name = path.file_name().unwrap().to_os_string();
-    tmp_name.push(".tmp");
-    tmp_path.set_file_name(tmp_name);
-    fs::write(&tmp_path, "{ this is not valid json").unwrap();
+    let mut temporary_path = path.clone();
+    let mut temporary_name = path.file_name().unwrap().to_os_string();
+    temporary_name.push(".tmp");
+    temporary_path.set_file_name(temporary_name);
+    fs::write(&temporary_path, "{ this is not valid json").unwrap();
 
     // Re-opening the manager must still succeed and read the real file,
-    // not the corrupt tmp.
+    // not the corrupt temporary.
     let manager = SettingsManager::with_path(path.clone()).unwrap();
     assert_eq!(manager.get_string("font_size").unwrap(), "small");
 
-    // The next save should overwrite the tmp cleanly.
+    // The next save should overwrite the temporary cleanly.
     let mut manager = manager;
     manager.set("font_size", "large").unwrap();
     manager.save().unwrap();
-    assert!(!tmp_path.exists(), "next save must clean the tmp path via rename");
+    assert!(!temporary_path.exists(), "next save must clean the tmp path via rename");
 }

@@ -248,8 +248,8 @@ pub enum TransactionError {
 /// tell the user how much work was actually done and where the safety-net
 /// backup ended up, so they can roll back later from a single button click.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct RecalcSummary {
-    /// Number of headers the recalc walked.
+pub struct RecalculationSummary {
+    /// Number of headers the recalculation walked.
     pub total_headers: i64,
     /// Headers whose `TAX_ROUNDING_TYPE` / `TAX_INCLUDED_TYPE` were corrected
     /// to a pattern that matched the existing `TOTAL_AMOUNT`. The total is
@@ -270,7 +270,7 @@ pub struct RecalcSummary {
     /// Per-header change log, ordered by `TRANSACTION_DATE`. Headers with
     /// no change are omitted; the user only ever sees rows that actually
     /// moved.
-    pub changes: Vec<RecalcChangeEntry>,
+    pub changes: Vec<RecalculationChangeEntry>,
 }
 
 /// One row of the change log returned by `recalculate_all_transaction_totals`.
@@ -280,7 +280,7 @@ pub struct RecalcSummary {
 /// — with the per-detail amounts as a tiebreaker when those collide — is
 /// what the user can actually map back to a transaction they recognise.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct RecalcChangeEntry {
+pub struct RecalculationChangeEntry {
     pub transaction_date: String,
     /// Per-detail `AMOUNT` values, in DETAIL_ID order. Acts as the tiebreaker
     /// when (date, total) alone does not uniquely identify a header.
@@ -309,7 +309,7 @@ pub struct RestoreSummary {
 /// the tax classification and gross-up — so the calculation function can be
 /// exercised from unit tests without faking out a full detail row.
 #[derive(Debug, Clone, Copy)]
-pub struct DetailForRecalc {
+pub struct DetailForRecalculation {
     pub amount: i64,
     pub amount_including_tax: Option<i64>,
     pub tax_rate: i64,

@@ -114,7 +114,7 @@ export function setupTaxCalculationListeners(elements, options = {}) {
 
     let lastTaxInputField = null;
 
-    function calcFromExcluding() {
+    function updateFromExcluding() {
         const excludedInput = parseFloat(amountExcludingTax.value) || 0;
         const rate = parseFloat(taxRate.value) || 0;
         lastTaxInputField = 'excluding';
@@ -124,7 +124,7 @@ export function setupTaxCalculationListeners(elements, options = {}) {
         amountIncludingTax.value = included || '';
     }
 
-    function calcFromIncluding() {
+    function updateFromIncluding() {
         const includedInput = parseFloat(amountIncludingTax.value) || 0;
         const rate = parseFloat(taxRate.value) || 0;
         lastTaxInputField = 'including';
@@ -147,18 +147,18 @@ export function setupTaxCalculationListeners(elements, options = {}) {
 
     function recalculateUsingLastField() {
         if (lastTaxInputField === 'including' && amountIncludingTax.value) {
-            calcFromIncluding();
+            updateFromIncluding();
         } else if (lastTaxInputField === 'excluding' && amountExcludingTax.value) {
-            calcFromExcluding();
+            updateFromExcluding();
         } else if (amountExcludingTax.value) {
-            calcFromExcluding();
+            updateFromExcluding();
         } else if (amountIncludingTax.value) {
-            calcFromIncluding();
+            updateFromIncluding();
         }
     }
 
-    amountExcludingTax.addEventListener('input', calcFromExcluding);
-    amountIncludingTax.addEventListener('input', calcFromIncluding);
+    amountExcludingTax.addEventListener('input', updateFromExcluding);
+    amountIncludingTax.addEventListener('input', updateFromIncluding);
     taxRate.addEventListener('change', recalculateUsingLastField);
 
     return {

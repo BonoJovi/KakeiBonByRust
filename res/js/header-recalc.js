@@ -45,7 +45,7 @@ export async function applyHeaderRecalculationPrompt(transactionId, currentTotal
         return { applied: true, recommended };
     }
 
-    const choice = await showRecalcDialog(currentTotal, recommended);
+    const choice = await showRecalculationDialog(currentTotal, recommended);
     if (choice !== 'apply') {
         // 'keep' or dismissed via ESC / backdrop — leave the header alone.
         return { applied: false, recommended };
@@ -72,8 +72,8 @@ export async function applyHeaderRecalculationPrompt(transactionId, currentTotal
  *
  * @returns {Promise<'keep'|'apply'>}
  */
-function showRecalcDialog(currentTotal, recommended) {
-    const modal = ensureRecalcModal();
+function showRecalculationDialog(currentTotal, recommended) {
+    const modal = ensureRecalculationModal();
     const titleEl = modal.querySelector('#header-recalc-title');
     const bodyEl = modal.querySelector('#header-recalc-body');
     const keepBtn = modal.querySelector('#header-recalc-keep');
@@ -114,7 +114,7 @@ function showRecalcDialog(currentTotal, recommended) {
     });
 }
 
-function ensureRecalcModal() {
+function ensureRecalculationModal() {
     let modal = document.getElementById('header-recalc-modal');
     if (modal) return modal;
 

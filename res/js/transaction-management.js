@@ -270,16 +270,16 @@ async function loadCategoriesForFilter() {
         
         category1Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
         
-        categoryTree.forEach((cat1) => {
+        categoryTree.forEach((category1) => {
             const option = document.createElement('option');
-            option.value = cat1.category1.category1_code;
-            option.textContent = cat1.category1.category1_name_i18n;
+            option.value = category1.category1.category1_code;
+            option.textContent = category1.category1.category1_name_i18n;
             category1Select.appendChild(option);
         });
         
         // Handle Category1 change to populate Category2
         category1Select.addEventListener('change', () => {
-            const selectedCat1 = category1Select.value;
+            const selectedCategory1 = category1Select.value;
             const category2Select = document.getElementById('filter-category2');
             const category3Select = document.getElementById('filter-category3');
             
@@ -287,13 +287,13 @@ async function loadCategoriesForFilter() {
             category2Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
             category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
             
-            if (selectedCat1) {
-                const cat1Data = categoryTree.find(c => c.category1.category1_code === selectedCat1);
-                if (cat1Data && cat1Data.children) {
-                    cat1Data.children.forEach(cat2 => {
+            if (selectedCategory1) {
+                const category1Data = categoryTree.find(c => c.category1.category1_code === selectedCategory1);
+                if (category1Data && category1Data.children) {
+                    category1Data.children.forEach(category2 => {
                         const option = document.createElement('option');
-                        option.value = cat2.category2.category2_code;
-                        option.textContent = filterLabel(cat2.category2.category2_name_i18n, cat2.category2.is_disabled);
+                        option.value = category2.category2.category2_code;
+                        option.textContent = filterLabel(category2.category2.category2_name_i18n, category2.category2.is_disabled);
                         category2Select.appendChild(option);
                     });
                 }
@@ -303,22 +303,22 @@ async function loadCategoriesForFilter() {
         // Handle Category2 change to populate Category3
         const category2Select = document.getElementById('filter-category2');
         category2Select.addEventListener('change', () => {
-            const selectedCat1 = category1Select.value;
-            const selectedCat2 = category2Select.value;
+            const selectedCategory1 = category1Select.value;
+            const selectedCategory2 = category2Select.value;
             const category3Select = document.getElementById('filter-category3');
             
             // Reset Category3
             category3Select.innerHTML = '<option value="">' + i18n.t('common.all') + '</option>';
             
-            if (selectedCat1 && selectedCat2) {
-                const cat1Data = categoryTree.find(c => c.category1.category1_code === selectedCat1);
-                if (cat1Data && cat1Data.children) {
-                    const cat2Data = cat1Data.children.find(c => c.category2.category2_code === selectedCat2);
-                    if (cat2Data && cat2Data.children) {
-                        cat2Data.children.forEach(cat3 => {
+            if (selectedCategory1 && selectedCategory2) {
+                const category1Data = categoryTree.find(c => c.category1.category1_code === selectedCategory1);
+                if (category1Data && category1Data.children) {
+                    const category2Data = category1Data.children.find(c => c.category2.category2_code === selectedCategory2);
+                    if (category2Data && category2Data.children) {
+                        category2Data.children.forEach(category3 => {
                             const option = document.createElement('option');
-                            option.value = cat3.category3_code;
-                            option.textContent = filterLabel(cat3.category3_name_i18n, cat3.is_disabled);
+                            option.value = category3.category3_code;
+                            option.textContent = filterLabel(category3.category3_name_i18n, category3.is_disabled);
                             category3Select.appendChild(option);
                         });
                     }

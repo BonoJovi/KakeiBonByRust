@@ -41,7 +41,7 @@ impl std::fmt::Display for RecurringError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             RecurringError::Database(e) => write!(f, "Database error: {}", e),
-            RecurringError::Validation(msg) => write!(f, "Validation error: {}", msg),
+            RecurringError::Validation(message) => write!(f, "Validation error: {}", message),
             RecurringError::NotFound => write!(f, "Recurring rule not found"),
             RecurringError::TransferSameAccount => {
                 write!(f, "Transfer source and destination accounts must differ")
@@ -76,7 +76,7 @@ impl From<sqlx::Error> for RecurringError {
 ///
 /// Codes:
 ///   - `NotFound`        → `not_found` (entity="recurring rule")
-///   - `Validation(msg)` → `validation` (message preserved so the recurring
+///   - `Validation(message)` → `validation` (message preserved so the recurring
 ///                         screen can still dispatch bounded-field errors to
 ///                         the right inline input)
 ///   - `Database(e)`     → `database`
@@ -84,7 +84,7 @@ impl From<RecurringError> for ApiError {
     fn from(err: RecurringError) -> Self {
         match err {
             RecurringError::NotFound => ApiError::not_found(RECURRING_RULE_ENTITY_LABEL),
-            RecurringError::Validation(msg) => ApiError::validation(msg),
+            RecurringError::Validation(message) => ApiError::validation(message),
             RecurringError::TransferSameAccount => ApiError::transfer_same_account(),
             RecurringError::AccountRequired => ApiError::account_required(),
             RecurringError::PeriodOutOfRange { first, last } => {
@@ -412,7 +412,7 @@ fn validate_rule_request(
     // A typed total defaulted to 0 and was never checked against the
     // detail, which generated 0-yen occurrences.
     let total_amount = crate::services::transaction::calculate_recommended_total_with_settings(
-        &[crate::services::transaction::DetailForRecalc {
+        &[crate::services::transaction::DetailForRecalculation {
             amount: request.detail.amount,
             amount_including_tax: request.detail.amount_including_tax,
             tax_rate: i64::from(request.detail.tax_rate),

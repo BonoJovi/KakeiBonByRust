@@ -72,11 +72,11 @@ export function initializeTransactionModal(reloadTransactions) {
             now.setSeconds(0);
             now.setMilliseconds(0);
             // Format: YYYY-MM-DDTHH:mm (datetime-local format)
-            const dateTimeStr = now.getFullYear() + '-' 
+            const dateTimeString = now.getFullYear() + '-' 
                 + String(now.getMonth() + 1).padStart(2, '0') + '-'
                 + String(now.getDate()).padStart(2, '0') + 'T'
                 + String(now.getHours()).padStart(2, '0') + ':00';
-            document.getElementById('transaction-date').value = dateTimeStr;
+            document.getElementById('transaction-date').value = dateTimeString;
             
             // Reset detail count for new transaction
             const countElement = document.getElementById('detail-count-info');
@@ -379,11 +379,11 @@ async function loadCategoriesForModal() {
             category1Select.remove(1);
         }
         
-        categoryTree.forEach(cat1 => {
-            console.log('Category1:', cat1);
+        categoryTree.forEach(category1 => {
+            console.log('Category1:', category1);
             const option = document.createElement('option');
-            option.value = cat1.category1.category1_code;
-            option.textContent = cat1.category1.category1_name_i18n;
+            option.value = category1.category1.category1_code;
+            option.textContent = category1.category1.category1_name_i18n;
             category1Select.appendChild(option);
         });
         
@@ -600,10 +600,10 @@ function handleCategory1Change(event) {
         category2Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.select')) + '</option>';
         
         if (category1.children && category1.children.length > 0) {
-            category1.children.forEach(cat2 => {
+            category1.children.forEach(category2 => {
                 const option = document.createElement('option');
-                option.value = cat2.category2.category2_code;
-                option.textContent = cat2.category2.category2_name_i18n;
+                option.value = category2.category2.category2_code;
+                option.textContent = category2.category2.category2_name_i18n;
                 category2Select.appendChild(option);
             });
         }
@@ -917,8 +917,8 @@ async function saveModalState() {
 // empty rather than skipped.
 function applyModalDraft(modalData, { allowDisabled }) {
     const setValue = (id, value) => {
-        const el = document.getElementById(id);
-        if (el && value !== undefined && value !== null) el.value = value;
+        const element = document.getElementById(id);
+        if (element && value !== undefined && value !== null) element.value = value;
     };
 
     setValue('transaction-date', modalData.transaction_date);

@@ -22,7 +22,7 @@ impl std::fmt::Display for UserManagementError {
                 f,
                 "The password cannot be reset because the user has encrypted data"
             ),
-            UserManagementError::Validation(msg) => write!(f, "{}", msg),
+            UserManagementError::Validation(message) => write!(f, "{}", message),
         }
     }
 }
@@ -80,7 +80,7 @@ impl From<UserManagementError> for ApiError {
             UserManagementError::InvalidRole => ApiError::validation("Invalid role"),
             UserManagementError::OldPasswordIncorrect => ApiError::old_password_incorrect(),
             UserManagementError::EncryptedDataPresent => ApiError::password_reset_encrypted_data(),
-            UserManagementError::Validation(msg) => ApiError::validation(msg),
+            UserManagementError::Validation(message) => ApiError::validation(message),
             UserManagementError::SecurityError(e) => ApiError::validation(e.to_string()),
             UserManagementError::DatabaseError(e) => ApiError::database(e.to_string()),
         }
@@ -364,8 +364,8 @@ impl UserManagementService {
         }
 
         match new_password {
-            Some(new_pwd) => {
-                self.change_password_in_tx(user_id, old_password, new_pwd, new_username).await
+            Some(new_password) => {
+                self.change_password_in_tx(user_id, old_password, new_password, new_username).await
             }
             None => {
                 // No password change — still verify the old password so
@@ -476,8 +476,8 @@ impl UserManagementService {
         }
 
         match new_password {
-            Some(new_pwd) => {
-                self.change_password_in_tx(user_id, old_password, new_pwd, new_username).await
+            Some(new_password) => {
+                self.change_password_in_tx(user_id, old_password, new_password, new_username).await
             }
             None => {
                 let row = sqlx::query(sql_queries::USER_GET_PASSWORD_BY_ID)

@@ -126,18 +126,18 @@ async function executeAggregation() {
         return;
     }
 
-    const startDateStr = document.getElementById('start-date').value;
-    const endDateStr = document.getElementById('end-date').value;
+    const startDateString = document.getElementById('start-date').value;
+    const endDateString = document.getElementById('end-date').value;
     const groupBy = document.getElementById('group-by').value;
 
-    if (!startDateStr || !endDateStr) {
+    if (!startDateString || !endDateString) {
         showMessage('error', i18n.t('aggregation.error_no_dates') || 'Please select start and end dates');
         return;
     }
 
     // Validate date range
-    const startDate = new Date(startDateStr);
-    const endDate = new Date(endDateStr);
+    const startDate = new Date(startDateString);
+    const endDate = new Date(endDateString);
     
     if (startDate > endDate) {
         showMessage('error', i18n.t('aggregation.error_invalid_date_range') || 'Start date must be before end date');
@@ -145,11 +145,11 @@ async function executeAggregation() {
     }
 
     const includeScheduled = document.getElementById('filter-include-scheduled').checked;
-    await runAggregation({ user, groupBy, startDateStr, endDateStr, includeScheduled });
+    await runAggregation({ user, groupBy, startDateString, endDateString, includeScheduled });
 }
 
 async function runAggregation(request) {
-    const { user, groupBy, startDateStr, endDateStr, includeScheduled } = request;
+    const { user, groupBy, startDateString, endDateString, includeScheduled } = request;
     lastRequest = request;
 
     const resultsContainer = document.getElementById('results-container');
@@ -166,11 +166,11 @@ async function runAggregation(request) {
     }
 
     try {
-        console.log(`Executing period aggregation: user_id=${user.user_id}, start=${startDateStr}, end=${endDateStr}, group_by=${groupBy}`);
+        console.log(`Executing period aggregation: user_id=${user.user_id}, start=${startDateString}, end=${endDateString}, group_by=${groupBy}`);
 
         const results = await invoke('get_period_aggregation', {
-            startDate: startDateStr,
-            endDate: endDateStr,
+            startDate: startDateString,
+            endDate: endDateString,
             groupBy: groupBy,
             includeScheduled: includeScheduled
         });

@@ -151,7 +151,7 @@ impl SettingsManager {
 
     /// Save settings to file.
     ///
-    /// Uses the classic write-tmp-then-rename pattern so a crash (or a
+    /// Uses the classic write-temporary-then-rename pattern so a crash (or a
     /// kill, or a disk-full) mid-write cannot leave a half-written JSON
     /// file at `path`. Before this change, `fs::write` truncated the
     /// target before streaming the new bytes; if the process died between
@@ -160,11 +160,11 @@ impl SettingsManager {
     /// error, which `lib.rs` `setup` propagates via `?` — the app then
     /// fails to launch until the user deletes the file by hand.
     ///
-    /// The tmp file is created in the *same directory* as `path` because
+    /// The temporary file is created in the *same directory* as `path` because
     /// `fs::rename` is only guaranteed to be atomic when source and
     /// destination share a filesystem (a rename across mounts fails with
-    /// `EXDEV` on Linux). On any error the tmp file is best-effort cleaned
-    /// up so we don't accumulate `.tmp` cruft next to the real settings.
+    /// `EXDEV` on Linux). On any error the temporary file is best-effort cleaned
+    /// up so we don't accumulate `.temporary` cruft next to the real settings.
     fn save_to_file(path: &PathBuf, settings: &UserSettings) -> Result<(), SettingsError> {
         // Ensure directory exists
         if let Some(parent) = path.parent() {
@@ -173,26 +173,26 @@ impl SettingsManager {
 
         let content = serde_json::to_string_pretty(settings)?;
 
-        // Build the sibling tmp path: same directory, filename + ".tmp".
+        // Build the sibling temporary path: same directory, filename + ".temporary".
         // `file_name()` returns None only for paths that end in `..`,
         // which settings paths never do, so an empty fallback is fine —
         // the ensuing rename would then fail loudly rather than silently
         // corrupting anything.
-        let mut tmp_path = path.clone();
-        let mut tmp_name = path
+        let mut temporary_path = path.clone();
+        let mut temporary_name = path
             .file_name()
             .unwrap_or_default()
             .to_os_string();
-        tmp_name.push(".tmp");
-        tmp_path.set_file_name(tmp_name);
+        temporary_name.push(".tmp");
+        temporary_path.set_file_name(temporary_name);
 
-        if let Err(e) = fs::write(&tmp_path, &content) {
-            let _ = fs::remove_file(&tmp_path);
+        if let Err(e) = fs::write(&temporary_path, &content) {
+            let _ = fs::remove_file(&temporary_path);
             return Err(SettingsError::IoError(e));
         }
 
-        if let Err(e) = fs::rename(&tmp_path, path) {
-            let _ = fs::remove_file(&tmp_path);
+        if let Err(e) = fs::rename(&temporary_path, path) {
+            let _ = fs::remove_file(&temporary_path);
             return Err(SettingsError::IoError(e));
         }
 

@@ -153,7 +153,7 @@ pub async fn update_transaction_header_total(
 #[tauri::command]
 pub async fn recalculate_all_transaction_totals(
     state: tauri::State<'_, AppState>,
-) -> Result<services::transaction::RecalcSummary, api_error::ApiError> {
+) -> Result<services::transaction::RecalculationSummary, api_error::ApiError> {
     let transaction = state.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 

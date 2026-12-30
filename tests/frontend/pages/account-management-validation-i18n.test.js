@@ -62,8 +62,8 @@ async function submitAccount({ code, name, template, balance }) {
 
 // The inline message next to an input (showValidationError).
 function inlineError(id) {
-    const el = document.getElementById(id).parentElement.querySelector('.validation-error');
-    return el ? el.textContent : '';
+    const element = document.getElementById(id).parentElement.querySelector('.validation-error');
+    return element ? element.textContent : '';
 }
 
 describe('account master input checks use i18n', () => {

@@ -36,7 +36,7 @@ impl TransactionService {
         // — without this guard, an unknown value (e.g. 99) can be
         // written to `TAX_INCLUDED_TYPE` and later handed to
         // `find_matching_pattern` as `preferred`; the preferred-first
-        // check would then preserve the bogus value across bulk recalc
+        // check would then preserve the bogus value across bulk recalculation
         // instead of correcting it.
         if request.tax_included_type != consts::TAX_INCLUDED
             && request.tax_included_type != consts::TAX_EXCLUDED
@@ -372,7 +372,7 @@ impl TransactionService {
         // — without this guard, an unknown value (e.g. 99) can be
         // written to `TAX_INCLUDED_TYPE` and later handed to
         // `find_matching_pattern` as `preferred`; the preferred-first
-        // check would then preserve the bogus value across bulk recalc
+        // check would then preserve the bogus value across bulk recalculation
         // instead of correcting it.
         if request.tax_included_type != consts::TAX_INCLUDED
             && request.tax_included_type != consts::TAX_EXCLUDED

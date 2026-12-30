@@ -158,8 +158,8 @@ describe('transaction management screen — regression (latent audit 2026-09)', 
         // The header save itself must carry the unchanged total, not 0.
         expect(headerUpdates[0].totalAmount).toBe(5000);
 
-        const recalcModal = document.getElementById('header-recalc-modal');
-        const promptShown = !!recalcModal && !recalcModal.classList.contains('hidden');
+        const recalculationModal = document.getElementById('header-recalc-modal');
+        const promptShown = !!recalculationModal && !recalculationModal.classList.contains('hidden');
 
         // Clean up a pending prompt so the save flow can settle.
         if (promptShown) {

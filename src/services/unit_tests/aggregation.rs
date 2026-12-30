@@ -245,8 +245,8 @@ fn test_build_query_category2_uses_subquery_shape() {
         sql
     );
     assert!(
-        sql.contains("COUNT(DISTINCT sub.txn_id)"),
-        "count must be COUNT(DISTINCT txn_id), not row count: {}",
+        sql.contains("COUNT(DISTINCT sub.transaction_id)"),
+        "count must be COUNT(DISTINCT transaction_id), not row count: {}",
         sql
     );
     assert!(
@@ -282,7 +282,7 @@ fn test_build_query_category2_uses_subquery_shape() {
         sql.contains("td.TAX_RATE")
             && sql.contains("th.TAX_ROUNDING_TYPE")
             && sql.contains("th.TRANSACTION_ID"),
-        "inner GROUP BY must include txn / tax_rate / rounding_type: {}",
+        "inner GROUP BY must include transaction / tax_rate / rounding_type: {}",
         sql
     );
 }
@@ -310,7 +310,7 @@ fn test_build_query_category3_extends_group_key() {
     );
     // Same subquery contract as Category2.
     assert!(sql.contains("SUM(sub.signed_amount)"));
-    assert!(sql.contains("COUNT(DISTINCT sub.txn_id)"));
+    assert!(sql.contains("COUNT(DISTINCT sub.transaction_id)"));
 }
 
 #[test]
@@ -333,7 +333,7 @@ fn test_build_query_product_uses_product_id_grouping() {
     );
     // Same subquery contract.
     assert!(sql.contains("SUM(sub.signed_amount)"));
-    assert!(sql.contains("COUNT(DISTINCT sub.txn_id)"));
+    assert!(sql.contains("COUNT(DISTINCT sub.transaction_id)"));
 }
 
 // Fable-5 review #22 — pins the "no hardcoded 指定なし in the
@@ -699,7 +699,7 @@ fn test_weekly_by_date_account_include_scheduled_sql() {
 async fn setup_aggregation_test_db() -> sqlx::SqlitePool {
     let pool = sqlx::SqlitePool::connect(":memory:").await.unwrap();
 
-    let create_stmts = [
+    let create_statements = [
         "CREATE TABLE USERS (
             USER_ID INTEGER PRIMARY KEY AUTOINCREMENT,
             NAME TEXT NOT NULL UNIQUE,
@@ -768,8 +768,8 @@ async fn setup_aggregation_test_db() -> sqlx::SqlitePool {
         )",
     ];
 
-    for stmt in create_stmts {
-        sqlx::query(stmt).execute(&pool).await.unwrap();
+    for statement in create_statements {
+        sqlx::query(statement).execute(&pool).await.unwrap();
     }
 
     sqlx::query(
@@ -826,7 +826,7 @@ async fn insert_test_header(
 async fn insert_detail(
     pool: &sqlx::SqlitePool,
     user_id: i64,
-    txn_id: i64,
+    transaction_id: i64,
     detail_id: i64,
     category2: &str,
     amount: i64,
@@ -840,7 +840,7 @@ async fn insert_detail(
          VALUES (?, ?, ?, 'EXPENSE', ?, 'item', ?, ?, ?)",
     )
     .bind(user_id)
-    .bind(txn_id)
+    .bind(transaction_id)
     .bind(detail_id)
     .bind(category2)
     .bind(amount)
@@ -868,10 +868,10 @@ async fn test_detail_query_no_row_multiplication() {
 
     // One EXPENSE header (TOTAL_AMOUNT is irrelevant to the new shape but
     // we set it to a misleading value to make sure we are NOT reading it).
-    let txn = insert_test_header(&pool, 1, /*round_down*/ 0, /*tax_excluded*/ 1, 9999).await;
+    let transaction = insert_test_header(&pool, 1, /*round_down*/ 0, /*tax_excluded*/ 1, 9999).await;
     // Two details on FOOD: 500 + 300 (pre-tax), 8%, tax-excluded input.
-    insert_detail(&pool, 1, txn, 1, "FOOD", 500, 8, Some(540)).await;
-    insert_detail(&pool, 1, txn, 2, "FOOD", 300, 8, Some(324)).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 500, 8, Some(540)).await;
+    insert_detail(&pool, 1, transaction, 2, "FOOD", 300, 8, Some(324)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -892,7 +892,7 @@ async fn test_detail_query_no_row_multiplication() {
         row.total_amount, -864,
         "unexpected total_amount; row-multiplication regression?"
     );
-    // count is COUNT(DISTINCT txn_id), so 1 transaction → 1.
+    // count is COUNT(DISTINCT transaction_id), so 1 transaction → 1.
     assert_eq!(row.count, 1, "count must be transaction count, not detail rows");
 }
 
@@ -904,9 +904,9 @@ async fn test_detail_query_no_row_multiplication() {
 async fn test_detail_query_no_per_detail_rounding_accumulation() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 999, 8, Some(1078)).await;
-    insert_detail(&pool, 1, txn, 2, "FOOD", 999, 8, Some(1078)).await;
+    let transaction = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 999, 8, Some(1078)).await;
+    insert_detail(&pool, 1, transaction, 2, "FOOD", 999, 8, Some(1078)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -923,7 +923,7 @@ async fn test_detail_query_no_per_detail_rounding_accumulation() {
     // The new shape rounds once over the per-rate sum, giving -2157.
     assert_eq!(
         results[0].total_amount, -2157,
-        "rounding must happen on the per-(txn,group,rate) sum, not per detail"
+        "rounding must happen on the per-(transaction,group,rate) sum, not per detail"
     );
 }
 
@@ -943,8 +943,8 @@ async fn test_detail_query_ceil_rounds_up_correctly() {
 
     // Single header, ceil rounding, one detail at 16,654 / 10%.
     // 16,654 × 1.10 = 18,319.4 → ceil → 18,320.
-    let txn = insert_test_header(&pool, 1, /*ceil*/ 2, /*tax_excluded*/ 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 16654, 10, Some(18320)).await;
+    let transaction = insert_test_header(&pool, 1, /*ceil*/ 2, /*tax_excluded*/ 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 16654, 10, Some(18320)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -973,9 +973,9 @@ async fn test_detail_query_ceil_rounds_up_correctly() {
 async fn test_detail_query_passes_tax_included_input_through() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
+    let transaction = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
     // AMOUNT 200 (tax-excluded), tax-included price 216.
-    insert_detail(&pool, 1, txn, 1, "FOOD", 200, 8, Some(216)).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 200, 8, Some(216)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1010,8 +1010,8 @@ async fn test_detail_query_passes_tax_included_input_through() {
 async fn test_detail_query_grosses_up_null_tax_included_row() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_excluded*/ 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 8, /*NULL*/ None).await;
+    let transaction = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_excluded*/ 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 1000, 8, /*NULL*/ None).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1039,8 +1039,8 @@ async fn test_detail_query_grosses_up_null_tax_included_row() {
 async fn test_detail_query_grosses_up_zero_tax_included_row() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 10, Some(0)).await;
+    let transaction = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 1000, 10, Some(0)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1073,8 +1073,8 @@ async fn test_detail_query_included_header_derives_null_tax_included_row() {
 
     // TAX_INCLUDED_TYPE = 0 (INCLUDED) header. TOTAL_AMOUNT is 0 so the
     // detail-side computation has to stand on its own.
-    let txn = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_included*/ 0, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 100, 10, /*NULL*/ None).await;
+    let transaction = insert_test_header(&pool, 1, /*floor*/ 0, /*tax_included*/ 0, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 100, 10, /*NULL*/ None).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1100,8 +1100,8 @@ async fn test_detail_query_included_header_derives_null_tax_included_row() {
 async fn test_detail_query_included_header_derives_zero_tax_included_row() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 100, 8, Some(0)).await;
+    let transaction = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 100, 8, Some(0)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1137,8 +1137,8 @@ async fn test_detail_query_matches_header_query_for_included_ledger() {
 
     // TOTAL_AMOUNT = 110 = SUM(AMOUNT_INCLUDING_TAX) under a
     // tax-included header; AMOUNT is the tax-excluded 100.
-    let txn = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 110).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 100, 10, Some(110)).await;
+    let transaction = insert_test_header(&pool, 1, 0, /*tax_included*/ 0, 110).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 100, 10, Some(110)).await;
 
     let header_request = june_2024_request(GroupBy::Date);
     let (header_sql, header_binds) = build_query(&header_request, "ja");
@@ -1171,13 +1171,13 @@ async fn test_detail_query_matches_header_query_for_included_ledger() {
 
 /// Fable-5 review #4 — `avg_amount` used to come from
 /// `AVG(sub.signed_amount)`, where `sub` had one row per
-/// (txn × group × tax_rate × rounding_type) slice. A transaction with
+/// (transaction × group × tax_rate × rounding_type) slice. A transaction with
 /// details at both 8 % and 10 % produced two `sub` rows but only one
-/// distinct `txn_id`, so the average was computed over 2 slices while
+/// distinct `transaction_id`, so the average was computed over 2 slices while
 /// `count` remained 1 — giving `avg × count ≠ total` and roughly halving
 /// the displayed average.
 ///
-/// After the fix, `avg_amount = total_amount / txn_count` by construction,
+/// After the fix, `avg_amount = total_amount / transaction_count` by construction,
 /// so the equality always holds.
 #[tokio::test]
 async fn test_detail_query_avg_matches_total_over_count_with_mixed_rates() {
@@ -1185,9 +1185,9 @@ async fn test_detail_query_avg_matches_total_over_count_with_mixed_rates() {
 
     // One transaction, two details on FOOD at different tax rates.
     // Pre-fix would put them in two `sub` rows → AVG halved.
-    let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 1000, 8, Some(1080)).await;
-    insert_detail(&pool, 1, txn, 2, "FOOD", 500, 10, Some(550)).await;
+    let transaction = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 1000, 8, Some(1080)).await;
+    insert_detail(&pool, 1, transaction, 2, "FOOD", 500, 10, Some(550)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1220,10 +1220,10 @@ async fn test_detail_query_avg_matches_total_over_count_with_mixed_rates() {
 async fn test_detail_query_avg_multi_transaction_arithmetic() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn1 = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn1, 1, "FOOD", 1000, 8, Some(1080)).await;
-    let txn2 = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn2, 1, "FOOD", 500, 10, Some(550)).await;
+    let reduced_rate_transaction_id = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, reduced_rate_transaction_id, 1, "FOOD", 1000, 8, Some(1080)).await;
+    let standard_rate_transaction_id = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, standard_rate_transaction_id, 1, "FOOD", 500, 10, Some(550)).await;
 
     let request = june_2024_request(GroupBy::Category2);
     let (sql, binds) = build_query(&request, "ja");
@@ -1255,8 +1255,8 @@ async fn test_detail_query_avg_multi_transaction_arithmetic() {
 async fn test_detail_query_binds_category_filter_no_injection() {
     let pool = setup_aggregation_test_db().await;
 
-    let txn = insert_test_header(&pool, 1, 0, 1, 0).await;
-    insert_detail(&pool, 1, txn, 1, "FOOD", 100, 8, Some(108)).await;
+    let transaction = insert_test_header(&pool, 1, 0, 1, 0).await;
+    insert_detail(&pool, 1, transaction, 1, "FOOD", 100, 8, Some(108)).await;
 
     let from = NaiveDate::from_ymd_opt(2024, 6, 1).unwrap();
     let to = NaiveDate::from_ymd_opt(2024, 6, 30).unwrap();

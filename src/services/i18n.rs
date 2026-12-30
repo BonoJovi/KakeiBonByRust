@@ -54,7 +54,7 @@ impl I18nService {
     }
     
     /// Get a resource value with parameter substitution
-    /// Example: get_with_params("msg.lang_changed", "ja", &["日本語"]) 
+    /// Example: get_with_params("message.lang_changed", "ja", &["日本語"]) 
     /// -> "言語を日本語に変更しました。"
     pub async fn get_with_params(&self, key: &str, lang_code: &str, params: &[&str]) -> Result<String, I18nError> {
         let mut template = self.get(key, lang_code).await?;

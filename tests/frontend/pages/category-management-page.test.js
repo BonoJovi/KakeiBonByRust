@@ -19,7 +19,7 @@ import {
 
 const NOT_FOUND = { code: 'not_found', message: 'Category not found', entity: 'category' };
 
-const cat2 = (code, name, isDisabled = 0) => ({
+const category2 = (code, name, isDisabled = 0) => ({
     category2: {
         category1_code: 'EXPENSE',
         category2_code: code,
@@ -30,11 +30,11 @@ const cat2 = (code, name, isDisabled = 0) => ({
     children: [],
 });
 
-const ALL_CAT2 = [cat2('C2_E_1', 'Food'), cat2('C2_E_2', 'Daily'), cat2('C2_E_3', 'Hidden', 1)];
+const ALL_CATEGORY2 = [category2('C2_E_1', 'Food'), category2('C2_E_2', 'Daily'), category2('C2_E_3', 'Hidden', 1)];
 const treeWithout = (...missingCodes) => [
     {
         category1: { category1_code: 'EXPENSE', category1_name: '支出', category1_name_i18n: 'Expense' },
-        children: ALL_CAT2.filter((c) => !missingCodes.includes(c.category2.category2_code)),
+        children: ALL_CATEGORY2.filter((c) => !missingCodes.includes(c.category2.category2_code)),
     },
 ];
 

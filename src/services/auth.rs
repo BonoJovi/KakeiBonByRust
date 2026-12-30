@@ -12,7 +12,7 @@ impl std::fmt::Display for AuthError {
             AuthError::DatabaseError(e) => write!(f, "Database error: {}", e),
             AuthError::SecurityError(e) => write!(f, "Security error: {}", e),
             AuthError::InvalidCredentials => write!(f, "Invalid credentials"),
-            AuthError::Validation(msg) => write!(f, "{}", msg),
+            AuthError::Validation(message) => write!(f, "{}", message),
             AuthError::DuplicateUsername => write!(f, "Username already exists"),
         }
     }
@@ -47,7 +47,7 @@ impl From<AuthError> for crate::api_error::ApiError {
             AuthError::InvalidCredentials => ApiError::auth_invalid_credentials(),
             AuthError::DatabaseError(e) => ApiError::database(e.to_string()),
             AuthError::SecurityError(e) => ApiError::validation(e.to_string()),
-            AuthError::Validation(msg) => ApiError::validation(msg),
+            AuthError::Validation(message) => ApiError::validation(message),
             AuthError::DuplicateUsername => ApiError::duplicate_name("User"),
         }
     }

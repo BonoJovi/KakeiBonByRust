@@ -18,8 +18,8 @@ import { mockPageModules, loadPageBody, bootPage } from './_page-harness.js';
 
 const charts = [];
 class FakeChart {
-    constructor(ctx, config) {
-        this.ctx = ctx;
+    constructor(context, config) {
+        this.ctx = context;
         this.config = config;
         charts.push(this);
     }

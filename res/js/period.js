@@ -141,7 +141,7 @@ export function findYearlyPeriodContaining(date, startMonth, startDay) {
     return date.getFullYear();
 }
 
-function fmtMonthDay(date, lang) {
+function formatMonthDay(date, lang) {
     const m = date.getMonth() + 1;
     const d = date.getDate();
     return lang === 'en' ? `${m}/${d}` : `${m}/${d}`;
@@ -174,7 +174,7 @@ export async function formatMonthlyPeriodLabel(year, month, startDay, lang) {
     const rangeOpen = lang === 'ja' ? '（' : ' (';
     const rangeClose = lang === 'ja' ? '）' : ')';
     const separator = lang === 'ja' ? '〜' : ' – ';
-    return `${baseLabel}${rangeOpen}${fmtMonthDay(start, lang)}${separator}${fmtMonthDay(end, lang)}${rangeClose}`;
+    return `${baseLabel}${rangeOpen}${formatMonthDay(start, lang)}${separator}${formatMonthDay(end, lang)}${rangeClose}`;
 }
 
 export function formatYearlyPeriodLabel(year, startMonth, startDay, lang) {
@@ -184,8 +184,8 @@ export function formatYearlyPeriodLabel(year, startMonth, startDay, lang) {
     const rangeOpen = lang === 'ja' ? '（' : ' (';
     const rangeClose = lang === 'ja' ? '）' : ')';
     const separator = lang === 'ja' ? '〜' : ' – ';
-    const fmtDate = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
-    return `${baseLabel}${rangeOpen}${fmtDate(start)}${separator}${fmtDate(end)}${rangeClose}`;
+    const formatDate = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+    return `${baseLabel}${rangeOpen}${formatDate(start)}${separator}${formatDate(end)}${rangeClose}`;
 }
 
 function monthName(month, lang) {

@@ -28,8 +28,8 @@ pub mod validation {
                 message: format!("Password '{}' correctly validated", password),
             },
             (Err(err), false) => {
-                if let Some(expected_msg) = expected_message {
-                    if err == expected_msg {
+                if let Some(expected_message) = expected_message {
+                    if err == expected_message {
                         ValidationTestResult {
                             passed: true,
                             message: format!("Password '{}' correctly rejected with expected message", password),
@@ -39,7 +39,7 @@ pub mod validation {
                             passed: false,
                             message: format!(
                                 "Expected message '{}', got '{}'",
-                                expected_msg, err
+                                expected_message, err
                             ),
                         }
                     }
@@ -135,12 +135,12 @@ pub mod database {
             
             // If line ends with semicolon, execute the statement
             if line_without_comment.trim().ends_with(';') {
-                let stmt = current_statement.trim().trim_end_matches(';').trim();
-                if !stmt.is_empty() {
-                    sqlx::query(stmt)
+                let statement = current_statement.trim().trim_end_matches(';').trim();
+                if !statement.is_empty() {
+                    sqlx::query(statement)
                         .execute(&pool)
                         .await
-                        .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", stmt, e));
+                        .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", statement, e));
                 }
                 current_statement.clear();
             }

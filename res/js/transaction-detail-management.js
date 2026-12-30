@@ -396,7 +396,7 @@ async function loadCategoryDropdowns(keepCategory2Code = null) {
         console.log('Looking for category1Code:', category1Code, 'type:', typeof category1Code);
         
         // Find the category1 node matching our category1Code
-        const category1Node = categoryTree.find(cat1 => cat1.category1?.category1_code === category1Code);
+        const category1Node = categoryTree.find(category1 => category1.category1?.category1_code === category1Code);
         
         if (!category1Node) {
             console.error('Category1 not found:', category1Code);
@@ -411,14 +411,14 @@ async function loadCategoryDropdowns(keepCategory2Code = null) {
             category2Select.innerHTML = '<option value="">' + i18n.t('common.select') + '</option>';
             
             if (category1Node.children && category1Node.children.length > 0) {
-                category1Node.children.forEach(cat2Item => {
-                    const cat2 = cat2Item.category2;
-                    if (!isOfferedCategory(cat2.category2_code, cat2.is_disabled, keepCategory2Code)) {
+                category1Node.children.forEach(category2Item => {
+                    const category2 = category2Item.category2;
+                    if (!isOfferedCategory(category2.category2_code, category2.is_disabled, keepCategory2Code)) {
                         return;
                     }
                     const option = document.createElement('option');
-                    option.value = cat2.category2_code;
-                    option.textContent = categoryOptionLabel(cat2.category2_name_i18n, cat2.is_disabled);
+                    option.value = category2.category2_code;
+                    option.textContent = categoryOptionLabel(category2.category2_name_i18n, category2.is_disabled);
                     category2Select.appendChild(option);
                 });
             }
@@ -454,10 +454,10 @@ async function loadCategory3Options(category2Code, keepCategory3Code = null) {
         });
         
         // Find the category1 and category2 nodes
-        const category1Node = categoryTree.find(cat1 => cat1.category1?.category1_code === category1Code);
+        const category1Node = categoryTree.find(category1 => category1.category1?.category1_code === category1Code);
         if (!category1Node) return;
         
-        const category2Node = category1Node.children?.find(cat2Item => cat2Item.category2?.category2_code === category2Code);
+        const category2Node = category1Node.children?.find(category2Item => category2Item.category2?.category2_code === category2Code);
         if (!category2Node) return;
         
         // Populate CATEGORY3 dropdown
@@ -466,13 +466,13 @@ async function loadCategory3Options(category2Code, keepCategory3Code = null) {
             category3Select.innerHTML = '<option value="">' + i18n.t('common.select') + '</option>';
             
             if (category2Node.children && category2Node.children.length > 0) {
-                category2Node.children.forEach(cat3 => {
-                    if (!isOfferedCategory(cat3.category3_code, cat3.is_disabled, keepCategory3Code)) {
+                category2Node.children.forEach(category3 => {
+                    if (!isOfferedCategory(category3.category3_code, category3.is_disabled, keepCategory3Code)) {
                         return;
                     }
                     const option = document.createElement('option');
-                    option.value = cat3.category3_code;
-                    option.textContent = categoryOptionLabel(cat3.category3_name_i18n, cat3.is_disabled);
+                    option.value = category3.category3_code;
+                    option.textContent = categoryOptionLabel(category3.category3_name_i18n, category3.is_disabled);
                     category3Select.appendChild(option);
                 });
             }
@@ -603,15 +603,15 @@ async function loadDetails() {
         `).join('');
         
         // Add event listeners to dynamically created buttons
-        document.querySelectorAll('.edit-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.edit-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 editDetail(detailId);
             });
         });
         
-        document.querySelectorAll('.delete-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.delete-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 confirmDeleteDetail(detailId);
             });
@@ -773,7 +773,7 @@ async function handleDetailFormSubmit(event) {
     const category2Code = document.getElementById('category2-code').value;
     const category3Code = document.getElementById('category3-code').value;
     // Fable-5 review #10 — money fields used to be read with
-    // `parseInt(el.value) || 0`, which silently truncated decimals
+    // `parseInt(element.value) || 0`, which silently truncated decimals
     // (`"1099.5"` → 1099, half-yen loss) and locale-comma inputs
     // (`"1,099"` → 1, 99% off). `parseAmountStrict` returns null on
     // any non-integer shape; each field is checked below so the user
@@ -868,9 +868,9 @@ async function handleDetailFormSubmit(event) {
         // Reconcile cached header total with the new detail set. Prompts the
         // user if a drift was introduced; either way, the subsequent
         // loadTransactionHeader() refreshes the display.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDetailModal();
@@ -1002,9 +1002,9 @@ async function handleDeleteConfirm() {
 
         // Same recalculation handshake the save flow uses — a delete can also
         // change the recommended header total.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDeleteModal();

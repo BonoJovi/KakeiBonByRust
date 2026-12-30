@@ -701,16 +701,16 @@ async fn test_migrate_survives_orphaned_memo_reference() {
     // them via the pool would distribute across connections and
     // the INSERT would arrive on a fresh (FK-on-by-default) one.
     {
-        let mut seed_conn = pool.acquire().await.unwrap();
+        let mut seed_connection = pool.acquire().await.unwrap();
         sqlx::query("PRAGMA foreign_keys = OFF")
-            .execute(&mut *seed_conn).await.unwrap();
+            .execute(&mut *seed_connection).await.unwrap();
         sqlx::query(
             "INSERT INTO TRANSACTIONS_DETAIL \
                  (DETAIL_ID, TRANSACTION_ID, CATEGORY2_CODE, CATEGORY3_CODE, ITEM_NAME, AMOUNT, MEMO_ID) \
                  VALUES (1, 1, 'SALARY', 'MONTHLY', 'Test Item', 1000, 9999)"
-        ).execute(&mut *seed_conn).await.unwrap();
+        ).execute(&mut *seed_connection).await.unwrap();
         sqlx::query("PRAGMA foreign_keys = ON")
-            .execute(&mut *seed_conn).await.unwrap();
+            .execute(&mut *seed_connection).await.unwrap();
     }
 
     let db = Database { pool };
@@ -901,13 +901,13 @@ async fn migrate_shops_unique_dedupes_and_repoints_references() {
     assert_eq!(shop_ids(&db).await, vec![1, 3]);
 
     // References previously on 2 now sit on the surviving 1.
-    let hdr_shop: Vec<i64> = sqlx::query_scalar(
+    let header_shop: Vec<i64> = sqlx::query_scalar(
         "SELECT SHOP_ID FROM TRANSACTIONS_HEADER ORDER BY TRANSACTION_ID",
     )
     .fetch_all(db.pool())
     .await
     .unwrap();
-    assert_eq!(hdr_shop, vec![1, 1], "duplicate ref must be repointed: {:?}", hdr_shop);
+    assert_eq!(header_shop, vec![1, 1], "duplicate ref must be repointed: {:?}", header_shop);
 
     let rule_shop: Vec<i64> = sqlx::query_scalar("SELECT SHOP_ID FROM RECURRING_RULES")
         .fetch_all(db.pool()).await.unwrap();
@@ -983,13 +983,13 @@ async fn migrate_shops_unique_keeps_active_row_over_soft_deleted_older_id() {
 
     // Every reference now points at the active survivor — nothing
     // is left pointing at the deleted (disabled) 1.
-    let hdr_shop: Vec<i64> = sqlx::query_scalar(
+    let header_shop: Vec<i64> = sqlx::query_scalar(
         "SELECT SHOP_ID FROM TRANSACTIONS_HEADER ORDER BY TRANSACTION_ID",
     )
     .fetch_all(db.pool())
     .await
     .unwrap();
-    assert_eq!(hdr_shop, vec![42, 42], "old txn must be repointed to the active row: {:?}", hdr_shop);
+    assert_eq!(header_shop, vec![42, 42], "old transaction must be repointed to the active row: {:?}", header_shop);
 
     // And the surviving row is active — future `get_shops` (which
     // filters IS_DISABLED=0) will still show it.
@@ -1255,13 +1255,13 @@ async fn seed_unrelated_fk_violation(db: &Database) {
     .execute(db.pool()).await.unwrap();
     // FK enforcement is per-connection, so the toggle and the
     // INSERT must share one connection.
-    let mut conn = db.pool().acquire().await.unwrap();
+    let mut connection = db.pool().acquire().await.unwrap();
     sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_OFF)
-        .execute(&mut *conn).await.unwrap();
+        .execute(&mut *connection).await.unwrap();
     sqlx::query("INSERT INTO CHILDREN (CHILD_ID, PARENT_ID) VALUES (1, 999)")
-        .execute(&mut *conn).await.unwrap();
+        .execute(&mut *connection).await.unwrap();
     sqlx::query(sql_queries::PRAGMA_FOREIGN_KEYS_ON)
-        .execute(&mut *conn).await.unwrap();
+        .execute(&mut *connection).await.unwrap();
 }
 
 #[tokio::test]

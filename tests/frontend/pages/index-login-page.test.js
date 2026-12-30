@@ -64,10 +64,10 @@ function fillLogin(username, password) {
 }
 
 async function submitLogin() {
-    const ev = new Event('submit', { cancelable: true, bubbles: true });
-    document.getElementById('login-form-element').dispatchEvent(ev);
+    const event = new Event('submit', { cancelable: true, bubbles: true });
+    document.getElementById('login-form-element').dispatchEvent(event);
     await flush(10);
-    return ev;
+    return event;
 }
 
 // Log out the way the user does: click Logout in the File menu.
@@ -108,8 +108,8 @@ describe('login screen — logging in and out', () => {
 
     test('should cancel the browser form submission when the login form is submitted', async () => {
         fillLogin('admin', 'admin_password123456');
-        const ev = await submitLogin();
-        expect(ev.defaultPrevented).toBe(true);
+        const event = await submitLogin();
+        expect(event.defaultPrevented).toBe(true);
     });
 
     test('should send the user name and password as typed when they have surrounding spaces', async () => {

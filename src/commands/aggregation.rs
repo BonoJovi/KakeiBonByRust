@@ -255,11 +255,11 @@ pub async fn get_monthly_aggregation_by_category(
 
     // Build category filter based on provided codes
     let category_filter = match (category2_code, category3_code) {
-        (Some(cat2), Some(cat3)) => {
-            services::aggregation::CategoryFilter::Category3(category1_code, cat2, cat3)
+        (Some(category2), Some(category3)) => {
+            services::aggregation::CategoryFilter::Category3(category1_code, category2, category3)
         }
-        (Some(cat2), None) => {
-            services::aggregation::CategoryFilter::Category2(category1_code, cat2)
+        (Some(category2), None) => {
+            services::aggregation::CategoryFilter::Category2(category1_code, category2)
         }
         (None, _) => {
             services::aggregation::CategoryFilter::Category1(category1_code)

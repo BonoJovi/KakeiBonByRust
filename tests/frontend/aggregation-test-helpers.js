@@ -401,9 +401,9 @@ export function setupYearlyAggregationDOM() {
  */
 export function setupPeriodAggregationDOM() {
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayString = today.toISOString().split('T')[0];
     const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    const firstDayStr = firstDayOfMonth.toISOString().split('T')[0];
+    const firstDayString = firstDayOfMonth.toISOString().split('T')[0];
     
     document.body.innerHTML = `
         <div class="aggregation-container">
@@ -417,11 +417,11 @@ export function setupPeriodAggregationDOM() {
                     <div class="filter-row">
                         <div class="form-group">
                             <label for="start-date">Start Date:</label>
-                            <input type="date" id="start-date" name="start-date" value="${firstDayStr}" />
+                            <input type="date" id="start-date" name="start-date" value="${firstDayString}" />
                         </div>
                         <div class="form-group">
                             <label for="end-date">End Date:</label>
-                            <input type="date" id="end-date" name="end-date" value="${todayStr}" />
+                            <input type="date" id="end-date" name="end-date" value="${todayString}" />
                         </div>
                         <div class="form-group">
                             <label for="group-by">Group By:</label>
@@ -474,10 +474,10 @@ function setupAggregationEventListeners() {
             const groupBy = groupBySelect.value;
             
             // Validation
-            const errorMsg = document.querySelector('#error-message');
+            const errorMessage = document.querySelector('#error-message');
             if (year < 1900 || year > 2100) {
-                errorMsg.textContent = 'Invalid year';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Invalid year';
+                errorMessage.style.display = 'block';
                 return;
             }
             
@@ -485,12 +485,12 @@ function setupAggregationEventListeners() {
             const now = new Date();
             const inputDate = new Date(year, month - 1);
             if (inputDate > now) {
-                errorMsg.textContent = 'Cannot aggregate future dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Cannot aggregate future dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
-            errorMsg.style.display = 'none';
+            errorMessage.style.display = 'none';
             
             // Show loading
             const loadingIndicator = document.querySelector('#loading-indicator');
@@ -517,8 +517,8 @@ function setupAggregationEventListeners() {
                 if (loadingIndicator) {
                     loadingIndicator.style.display = 'none';
                 }
-                errorMsg.textContent = error.message || 'An error occurred';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = error.message || 'An error occurred';
+                errorMessage.style.display = 'block';
             }
         });
     }
@@ -617,10 +617,10 @@ function setupDailyEventListeners() {
             const date = dateInput.value;
             const groupBy = groupBySelect.value;
             
-            const errorMsg = document.querySelector('#error-message');
+            const errorMessage = document.querySelector('#error-message');
             if (!date) {
-                errorMsg.textContent = 'Please select a date';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Please select a date';
+                errorMessage.style.display = 'block';
                 return;
             }
             
@@ -628,12 +628,12 @@ function setupDailyEventListeners() {
             const now = new Date();
             const inputDate = new Date(date);
             if (inputDate > now) {
-                errorMsg.textContent = 'Cannot aggregate future dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Cannot aggregate future dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
-            errorMsg.style.display = 'none';
+            errorMessage.style.display = 'none';
             
             const loadingIndicator = document.querySelector('#loading-indicator');
             if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -648,8 +648,8 @@ function setupDailyEventListeners() {
                 displayResults(results, groupBy);
             } catch (error) {
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
-                errorMsg.textContent = error.message || 'An error occurred';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = error.message || 'An error occurred';
+                errorMessage.style.display = 'block';
             }
         });
     }
@@ -696,10 +696,10 @@ function setupWeeklyEventListeners() {
             const weekStart = parseInt(weekStartSelect.value);
             const groupBy = groupBySelect.value;
             
-            const errorMsg = document.querySelector('#error-message');
+            const errorMessage = document.querySelector('#error-message');
             if (!referenceDate) {
-                errorMsg.textContent = 'Please select a reference date';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Please select a reference date';
+                errorMessage.style.display = 'block';
                 return;
             }
             
@@ -707,12 +707,12 @@ function setupWeeklyEventListeners() {
             const now = new Date();
             const inputDate = new Date(referenceDate);
             if (inputDate > now) {
-                errorMsg.textContent = 'Cannot aggregate future dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Cannot aggregate future dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
-            errorMsg.style.display = 'none';
+            errorMessage.style.display = 'none';
             
             const loadingIndicator = document.querySelector('#loading-indicator');
             if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -728,8 +728,8 @@ function setupWeeklyEventListeners() {
                 displayResults(results, groupBy);
             } catch (error) {
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
-                errorMsg.textContent = error.message || 'An error occurred';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = error.message || 'An error occurred';
+                errorMessage.style.display = 'block';
             }
         });
     }
@@ -778,10 +778,10 @@ function setupYearlyEventListeners() {
             const yearStart = parseInt(yearStartSelect.value);
             const groupBy = groupBySelect.value;
             
-            const errorMsg = document.querySelector('#error-message');
+            const errorMessage = document.querySelector('#error-message');
             if (year < 1900 || year > 2100) {
-                errorMsg.textContent = 'Invalid year';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Invalid year';
+                errorMessage.style.display = 'block';
                 return;
             }
             
@@ -789,12 +789,12 @@ function setupYearlyEventListeners() {
             const now = new Date();
             const inputDate = new Date(year, yearStart - 1);
             if (inputDate > now) {
-                errorMsg.textContent = 'Cannot aggregate future dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Cannot aggregate future dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
-            errorMsg.style.display = 'none';
+            errorMessage.style.display = 'none';
             
             const loadingIndicator = document.querySelector('#loading-indicator');
             if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -810,8 +810,8 @@ function setupYearlyEventListeners() {
                 displayResults(results, groupBy);
             } catch (error) {
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
-                errorMsg.textContent = error.message || 'An error occurred';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = error.message || 'An error occurred';
+                errorMessage.style.display = 'block';
             }
         });
     }
@@ -877,16 +877,16 @@ function setupPeriodEventListeners() {
             const endDate = endDateInput.value;
             const groupBy = groupBySelect.value;
             
-            const errorMsg = document.querySelector('#error-message');
+            const errorMessage = document.querySelector('#error-message');
             if (!startDate || !endDate) {
-                errorMsg.textContent = 'Please select start and end dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Please select start and end dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
             if (new Date(startDate) > new Date(endDate)) {
-                errorMsg.textContent = 'Start date must be before end date';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Start date must be before end date';
+                errorMessage.style.display = 'block';
                 return;
             }
             
@@ -894,12 +894,12 @@ function setupPeriodEventListeners() {
             const now = new Date();
             const inputEndDate = new Date(endDate);
             if (inputEndDate > now) {
-                errorMsg.textContent = 'Cannot aggregate future dates';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = 'Cannot aggregate future dates';
+                errorMessage.style.display = 'block';
                 return;
             }
             
-            errorMsg.style.display = 'none';
+            errorMessage.style.display = 'none';
             
             const loadingIndicator = document.querySelector('#loading-indicator');
             if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -915,8 +915,8 @@ function setupPeriodEventListeners() {
                 displayResults(results, groupBy);
             } catch (error) {
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
-                errorMsg.textContent = error.message || 'An error occurred';
-                errorMsg.style.display = 'block';
+                errorMessage.textContent = error.message || 'An error occurred';
+                errorMessage.style.display = 'block';
             }
         });
     }

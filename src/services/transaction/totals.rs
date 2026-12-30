@@ -29,15 +29,15 @@ impl TransactionService {
             return Ok(None);
         }
 
-        let detail_rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_FOR_RECALC)
+        let detail_rows = sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_FOR_RECALCULATION)
             .bind(transaction_id)
             .bind(user_id)
             .fetch_all(&self.pool)
             .await?;
 
-        let details: Vec<DetailForRecalc> = detail_rows
+        let details: Vec<DetailForRecalculation> = detail_rows
             .iter()
-            .map(|r| DetailForRecalc {
+            .map(|r| DetailForRecalculation {
                 amount: r.get("AMOUNT"),
                 amount_including_tax: r.get("AMOUNT_INCLUDING_TAX"),
                 tax_rate: r.get("TAX_RATE"),
@@ -64,14 +64,14 @@ impl TransactionService {
     pub async fn recalculate_all_transaction_totals(
         &self,
         user_id: i64,
-    ) -> Result<RecalcSummary, TransactionError> {
-        let backup_path = self.backup_db_before_recalc().await?;
+    ) -> Result<RecalculationSummary, TransactionError> {
+        let backup_path = self.backup_db_before_recalculation().await?;
 
         let mut tx = self.pool.begin().await?;
 
-        let header_rows = load_headers_for_recalc(&mut tx, user_id).await?;
+        let header_rows = load_headers_for_recalculation(&mut tx, user_id).await?;
 
-        let mut details_by_txn = load_details_by_transaction(&mut tx, user_id).await?;
+        let mut details_by_transaction = load_details_by_transaction(&mut tx, user_id).await?;
 
         let cancelled_ids = load_cancelled_transaction_ids(&mut tx, user_id).await?;
 
@@ -79,12 +79,12 @@ impl TransactionService {
         let mut settings_corrected = 0i64;
         let mut total_overwritten = 0i64;
         let mut skipped = 0i64;
-        let mut changes: Vec<RecalcChangeEntry> = Vec::new();
-        let mut journal: Vec<RecalcJournalEntry> = Vec::new();
+        let mut changes: Vec<RecalculationChangeEntry> = Vec::new();
+        let mut journal: Vec<RecalculationJournalEntry> = Vec::new();
 
         for header_row in header_rows {
-            let txn_id: i64 = header_row.get("TRANSACTION_ID");
-            let txn_date: String = header_row.get("TRANSACTION_DATE");
+            let transaction_id: i64 = header_row.get("TRANSACTION_ID");
+            let transaction_date: String = header_row.get("TRANSACTION_DATE");
             let rounding_before: i64 = header_row.get("TAX_ROUNDING_TYPE");
             let included_before: i64 = header_row.get("TAX_INCLUDED_TYPE");
             let total_before: i64 = header_row.get("TOTAL_AMOUNT");
@@ -92,13 +92,13 @@ impl TransactionService {
             // Take the pre-loaded details for this header (removing to
             // release memory as we go); a header with no detail rows
             // yields an empty Vec, matching the prior fetch behaviour.
-            let details = details_by_txn.remove(&txn_id).unwrap_or_default();
+            let details = details_by_transaction.remove(&transaction_id).unwrap_or_default();
 
             // A header without details (e.g. a salary entered as a bare
             // total) has nothing to recompute from: every pattern yields 0,
             // which would overwrite the user's TOTAL_AMOUNT with 0
             // (latent-audit H4). Leave it untouched, like a cancelled pair.
-            if cancelled_ids.contains(&txn_id) || details.is_empty() {
+            if cancelled_ids.contains(&transaction_id) || details.is_empty() {
                 skipped += 1;
                 continue;
             }
@@ -126,17 +126,17 @@ impl TransactionService {
                     sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TAX_SETTINGS_ONLY)
                         .bind(rounding_after)
                         .bind(included_after)
-                        .bind(txn_id)
+                        .bind(transaction_id)
                         .bind(user_id)
                         .execute(&mut *tx)
                         .await?;
                     settings_corrected += 1;
-                    let (change, entry) = recalc_change_records(
-                        txn_id,
-                        &txn_date,
+                    let (change, entry) = get_recalculation_change_records(
+                        transaction_id,
+                        &transaction_date,
                         &detail_amounts,
-                        RecalcHeaderState { total_amount: total_before, tax_rounding_type: rounding_before, tax_included_type: included_before },
-                        RecalcHeaderState { total_amount: total_before, tax_rounding_type: rounding_after, tax_included_type: included_after },
+                        RecalculationHeaderState { total_amount: total_before, tax_rounding_type: rounding_before, tax_included_type: included_before },
+                        RecalculationHeaderState { total_amount: total_before, tax_rounding_type: rounding_after, tax_included_type: included_after },
                         "settings_corrected",
                     );
                     changes.push(change);
@@ -155,17 +155,17 @@ impl TransactionService {
                     } else {
                         sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE_TOTAL_ONLY)
                             .bind(total_after)
-                            .bind(txn_id)
+                            .bind(transaction_id)
                             .bind(user_id)
                             .execute(&mut *tx)
                             .await?;
                         total_overwritten += 1;
-                        let (change, entry) = recalc_change_records(
-                            txn_id,
-                            &txn_date,
+                        let (change, entry) = get_recalculation_change_records(
+                            transaction_id,
+                            &transaction_date,
                             &detail_amounts,
-                            RecalcHeaderState { total_amount: total_before, tax_rounding_type: rounding_before, tax_included_type: included_before },
-                            RecalcHeaderState { total_amount: total_after, tax_rounding_type: rounding_before, tax_included_type: included_before },
+                            RecalculationHeaderState { total_amount: total_before, tax_rounding_type: rounding_before, tax_included_type: included_before },
+                            RecalculationHeaderState { total_amount: total_after, tax_rounding_type: rounding_before, tax_included_type: included_before },
                             "total_overwritten",
                         );
                         changes.push(change);
@@ -175,11 +175,11 @@ impl TransactionService {
             }
         }
 
-        write_recalc_journal(&backup_path, user_id, journal)?;
+        write_recalculation_journal(&backup_path, user_id, journal)?;
 
         tx.commit().await?;
 
-        Ok(RecalcSummary {
+        Ok(RecalculationSummary {
             total_headers,
             settings_corrected,
             total_overwritten,
@@ -191,7 +191,7 @@ impl TransactionService {
 
     /// Checkpoint the WAL and copy the DB file to a new timestamped backup
     /// next to it. Returns the backup's path.
-    async fn backup_db_before_recalc(&self) -> Result<std::path::PathBuf, TransactionError> {
+    async fn backup_db_before_recalculation(&self) -> Result<std::path::PathBuf, TransactionError> {
         // Force the WAL log into the main DB file before we copy it; otherwise
         // the backup would miss any writes that have not been checkpointed yet.
         sqlx::query("PRAGMA wal_checkpoint(FULL)")
@@ -213,7 +213,7 @@ impl TransactionService {
         let base_name = format!("KakeiBonDB.sqlite3.backup_before_recalc_{}", timestamp);
         let mut backup_path = dir.join(&base_name);
         let mut suffix = 2;
-        while backup_path.exists() || recalc_journal_path(&backup_path).exists() {
+        while backup_path.exists() || get_recalculation_journal_path(&backup_path).exists() {
             backup_path = dir.join(format!("{}_{}", base_name, suffix));
             suffix += 1;
         }
@@ -229,10 +229,10 @@ impl TransactionService {
     /// Roll back a `recalculate_all_transaction_totals` run, using the change
     /// journal written next to its backup (`<backup>.changes.json`).
     ///
-    /// Only the headers the recalc changed are touched, and for each of them
+    /// Only the headers the recalculation changed are touched, and for each of them
     /// the three columns it may have changed (`TOTAL_AMOUNT`,
     /// `TAX_ROUNDING_TYPE`, `TAX_INCLUDED_TYPE`) are reverted together — and
-    /// only while the row still holds exactly what the recalc wrote, so a
+    /// only while the row still holds exactly what the recalculation wrote, so a
     /// rollback never erases an edit made after the recalculation ran
     /// (latent-audit M9). The backup DB file itself stays untouched as a
     /// full copy for manual recovery.
@@ -275,14 +275,14 @@ impl TransactionService {
             )));
         }
 
-        let journal_path = recalc_journal_path(backup);
+        let journal_path = get_recalculation_journal_path(backup);
         let journal_json = std::fs::read_to_string(&journal_path).map_err(|_| {
             TransactionError::ValidationError(format!(
                 "Recalc change journal not found for backup: {}",
                 backup_path
             ))
         })?;
-        let journal: RecalcJournal = serde_json::from_str(&journal_json).map_err(|e| {
+        let journal: RecalculationJournal = serde_json::from_str(&journal_json).map_err(|e| {
             TransactionError::ValidationError(format!("Invalid recalc change journal: {}", e))
         })?;
         if journal.user_id != user_id {
@@ -291,13 +291,13 @@ impl TransactionService {
             ));
         }
 
-        // Revert only the headers the recalc changed, all three columns, and
-        // only while each still holds exactly what the recalc wrote. A header
-        // edited after the recalc keeps the user's edit (latent-audit M9).
+        // Revert only the headers the recalculation changed, all three columns, and
+        // only while each still holds exactly what the recalculation wrote. A header
+        // edited after the recalculation keeps the user's edit (latent-audit M9).
         let mut tx = self.pool.begin().await?;
         let mut restored = 0i64;
         for entry in &journal.changes {
-            let result = sqlx::query(sql_queries::TRANSACTION_HEADER_REVERT_RECALC)
+            let result = sqlx::query(sql_queries::TRANSACTION_HEADER_REVERT_RECALCULATION)
                 .bind(entry.before.total_amount)
                 .bind(entry.before.tax_rounding_type)
                 .bind(entry.before.tax_included_type)
@@ -353,9 +353,9 @@ impl TransactionService {
     }
 }
 
-/// Every header of `user_id`, oldest first, with the columns the recalc
+/// Every header of `user_id`, oldest first, with the columns the recalculation
 /// reads.
-async fn load_headers_for_recalc(
+async fn load_headers_for_recalculation(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: i64,
 ) -> Result<Vec<sqlx::sqlite::SqliteRow>, TransactionError> {
@@ -378,7 +378,7 @@ async fn load_cancelled_transaction_ids(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: i64,
 ) -> Result<std::collections::HashSet<i64>, TransactionError> {
-    // A cancelled pair keeps equal totals on both sides, so the recalc
+    // A cancelled pair keeps equal totals on both sides, so the recalculation
     // leaves both of its headers as they are.
     let cancelled_ids: std::collections::HashSet<i64> =
         sqlx::query_scalar(sql_queries::TRANSACTION_CANCELLATION_IDS_FOR_USER)
@@ -395,7 +395,7 @@ async fn load_cancelled_transaction_ids(
 async fn load_details_by_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     user_id: i64,
-) -> Result<std::collections::HashMap<i64, Vec<DetailForRecalc>>, TransactionError> {
+) -> Result<std::collections::HashMap<i64, Vec<DetailForRecalculation>>, TransactionError> {
     // PR12 (Fable-5 #32): fetch every detail row for the user in
     // one query and bucket by TRANSACTION_ID before the loop below,
     // instead of running one SELECT per header. On a database with
@@ -404,33 +404,33 @@ async fn load_details_by_transaction(
     // ordering the single-transaction query used to give us, so
     // `detail_amounts` and the tax-recompute inputs are identical.
     let all_detail_rows =
-        sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALC)
+        sqlx::query(sql_queries::TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALCULATION)
             .bind(user_id)
             .fetch_all(&mut **tx)
             .await?;
-    let mut details_by_txn: std::collections::HashMap<i64, Vec<DetailForRecalc>> =
+    let mut details_by_transaction: std::collections::HashMap<i64, Vec<DetailForRecalculation>> =
         std::collections::HashMap::new();
     for row in all_detail_rows {
-        let txn_id: i64 = row.get("TRANSACTION_ID");
-        details_by_txn.entry(txn_id).or_default().push(DetailForRecalc {
+        let transaction_id: i64 = row.get("TRANSACTION_ID");
+        details_by_transaction.entry(transaction_id).or_default().push(DetailForRecalculation {
             amount: row.get("AMOUNT"),
             amount_including_tax: row.get("AMOUNT_INCLUDING_TAX"),
             tax_rate: row.get("TAX_RATE"),
         });
     }
-    Ok(details_by_txn)
+    Ok(details_by_transaction)
 }
 
-/// The list entry and the journal entry for one header the recalc changed.
-fn recalc_change_records(
+/// The list entry and the journal entry for one header the recalculation changed.
+fn get_recalculation_change_records(
     transaction_id: i64,
     transaction_date: &str,
     detail_amounts: &[i64],
-    before: RecalcHeaderState,
-    after: RecalcHeaderState,
+    before: RecalculationHeaderState,
+    after: RecalculationHeaderState,
     change_type: &str,
-) -> (RecalcChangeEntry, RecalcJournalEntry) {
-    let change = RecalcChangeEntry {
+) -> (RecalculationChangeEntry, RecalculationJournalEntry) {
+    let change = RecalculationChangeEntry {
         transaction_date: transaction_date.to_string(),
         detail_amounts: detail_amounts.to_vec(),
         total_amount_before: before.total_amount,
@@ -441,23 +441,23 @@ fn recalc_change_records(
         tax_included_type_after: after.tax_included_type,
         change_type: change_type.to_string(),
     };
-    (change, RecalcJournalEntry { transaction_id, before, after })
+    (change, RecalculationJournalEntry { transaction_id, before, after })
 }
 
 /// Write the change journal next to the backup.
-fn write_recalc_journal(
+fn write_recalculation_journal(
     backup_path: &std::path::Path,
     user_id: i64,
-    journal: Vec<RecalcJournalEntry>,
+    journal: Vec<RecalculationJournalEntry>,
 ) -> Result<(), TransactionError> {
     // Write the change journal before committing: if the commit then
     // fails, the journal is stale but harmless (restore only reverts
     // rows that still hold the journaled "after" state).
-    let journal = RecalcJournal { user_id, changes: journal };
+    let journal = RecalculationJournal { user_id, changes: journal };
     let journal_json = serde_json::to_string(&journal).map_err(|e| {
         TransactionError::DatabaseError(format!("Failed to serialize recalc journal: {}", e))
     })?;
-    std::fs::write(recalc_journal_path(backup_path), journal_json).map_err(|e| {
+    std::fs::write(get_recalculation_journal_path(backup_path), journal_json).map_err(|e| {
         TransactionError::DatabaseError(format!("Failed to write recalc journal: {}", e))
     })?;
     Ok(())

@@ -17,7 +17,7 @@ import {
     mockPageModules, loadPageBody, bootPage, flush,
 } from './_page-harness.js';
 
-const cat3 = (code, name, isDisabled) => ({
+const category3 = (code, name, isDisabled) => ({
     category3_code: code, category3_name_i18n: name, display_order: 1, is_disabled: isDisabled,
 });
 
@@ -27,11 +27,11 @@ const TREE_ALL = [{
     children: [
         {
             category2: { category2_code: 'C2_E_1', category2_name_i18n: '食費', display_order: 1, is_disabled: 0 },
-            children: [cat3('C3_E_1_1', '米', 0)],
+            children: [category3('C3_E_1_1', '米', 0)],
         },
         {
             category2: { category2_code: 'C2_E_2', category2_name_i18n: '外食', display_order: 2, is_disabled: 1 },
-            children: [cat3('C3_E_2_1', 'ランチ', 1)],
+            children: [category3('C3_E_2_1', 'ランチ', 1)],
         },
     ],
 }];
@@ -89,15 +89,15 @@ describe('transaction-list filter and hidden categories (scan2-M7)', () => {
         // Precondition / unchanged: the enabled sibling is offered unlabelled.
         expect(optionFor('filter-category2', 'C2_E_1')?.textContent).toBe('食費');
 
-        const hiddenCat2 = optionFor('filter-category2', 'C2_E_2');
-        expect(hiddenCat2).toBeDefined();
-        expect(hiddenCat2.textContent).toContain('外食');
-        expect(hiddenCat2.textContent).not.toBe('外食'); // carries the "(hidden)" label
+        const hiddenCategory2 = optionFor('filter-category2', 'C2_E_2');
+        expect(hiddenCategory2).toBeDefined();
+        expect(hiddenCategory2.textContent).toContain('外食');
+        expect(hiddenCategory2.textContent).not.toBe('外食'); // carries the "(hidden)" label
 
         choose('filter-category2', 'C2_E_2');
         await flush(3);
-        const hiddenCat3 = optionFor('filter-category3', 'C3_E_2_1');
-        expect(hiddenCat3).toBeDefined();
-        expect(hiddenCat3.textContent).toContain('ランチ');
+        const hiddenCategory3 = optionFor('filter-category3', 'C3_E_2_1');
+        expect(hiddenCategory3).toBeDefined();
+        expect(hiddenCategory3.textContent).toContain('ランチ');
     });
 });
