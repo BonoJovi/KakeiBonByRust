@@ -19,7 +19,6 @@ console.log('=== PRODUCT-MANAGEMENT.JS LOADED ===');
 let currentUserId = null;
 let currentUserRole = null;
 
-let currentLanguage = 'ja';
 let products = [];
 let manufacturers = [];
 let editingProductId = null;
@@ -59,7 +58,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         await i18n.init();
         console.log('i18n initialized:', i18n.initialized);
-        currentLanguage = i18n.getCurrentLanguage();
         i18n.updateUI();
 
         // Setup menu handlers
