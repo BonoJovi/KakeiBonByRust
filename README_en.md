@@ -294,7 +294,7 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details
 ### [Man]‍[PC] For Developers
 
 #### Design Documents
-- [Build]️ **[Architecture](docs/design/ARCHITECTURE.md)** - System architecture overview (Japanese only)
+- [Build]️ **[Architecture](docs/developer/en/design/ARCHITECTURE_en.md)** - System architecture overview
 - [Lock] **[Security Design](docs/design/SECURITY_DESIGN_en.md)** - Security implementation
 - [Cabinet]️ **[Database Design](docs/developer/en/design/DATABASE_DESIGN_en.md)** - DB schema and ER diagrams
 - [Art] **[UI Design](docs/design/en/UI_DESIGN_en.md)** - User interface design

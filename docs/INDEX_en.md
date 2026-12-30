@@ -154,7 +154,7 @@ Highlights of recent feature additions and bug fixes. See [CHANGELOG_en](../CHAN
 ### Architecture Design
 | Document | Description |
 |----------|-------------|
-| [Architecture Design](developer/ja/design/ARCHITECTURE.md) | Overall system architecture (Japanese only) |
+| [Architecture Design](developer/en/design/ARCHITECTURE_en.md) | Overall system architecture |
 | [Database Design](developer/en/design/DATABASE_DESIGN_en.md) | ERD, Table definitions, Indexes |
 | [Security Design](design/SECURITY_DESIGN_en.md) | Authentication, Encryption, Password hashing |
 | [UI Design](design/en/UI_DESIGN_en.md) | UI/UX design principles |
@@ -230,7 +230,7 @@ Highlights of recent feature additions and bug fixes. See [CHANGELOG_en](../CHAN
 - **Account**: [Account Management API](developer/en/api/API_ACCOUNT.md), [Account Management UI](developer/en/guides/ACCOUNT_MANAGEMENT_UI.md)
 - **Aggregation**: [Aggregation API](developer/en/api/API_AGGREGATION.md), [Aggregation User Guide](user/en/AGGREGATION_USER_GUIDE.md)
 - **API**: See [API Reference](#books-api-reference) section
-- **Architecture**: [Architecture Design](developer/ja/design/ARCHITECTURE.md) (Japanese only)
+- **Architecture**: [Architecture Design](developer/en/design/ARCHITECTURE_en.md)
 - **Authentication**: [Auth & Setup API](developer/en/api/API_AUTH.md)
 
 ### C
