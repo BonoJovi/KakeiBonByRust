@@ -127,7 +127,9 @@ class Checker:
         self.repo = repo
         self.config = config
         self.problems = []
-        excluded = set(repo.match(config.get("exclude", [])))
+        history = config.get("history", {})
+        self.history = set(repo.match(history.get("files", [])))
+        excluded = set(repo.match(config.get("exclude", []))) | self.history
         self.docs = [f for f in repo.match(config.get("docs", ["**/*.md"]))
                      if f not in excluded]
 
@@ -302,9 +304,38 @@ class Checker:
                 if doc not in linked and doc != page and doc not in rule.get("ignore", {}):
                     self.report("index", page, f"does not link to {doc}")
 
+    # -- mentions ----------------------------------------------------------
+    def check_mentions(self):
+        """A structure page must name every file of a kind, so a new file is noticed."""
+        for rule in self.config.get("mentions", []):
+            page = rule["page"]
+            if page not in self.repo.file_set:
+                self.report("mentions", page, "the page does not exist")
+                continue
+            text = self.repo.text(page)
+            skip = [glob_re(p) for p in as_list(rule.get("exclude", []))]
+            for path in self.repo.match(as_list(rule["files"])):
+                if any(r.match(path) for r in skip):
+                    continue
+                name = posixpath.basename(path) if rule.get("match", "basename") == "basename" else path
+                if not re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text):
+                    self.report("mentions", page, f"does not mention {path}")
+
+    # -- history -----------------------------------------------------------
+    def check_history(self):
+        """Records of past work are not kept in sync, so they must say so at the top."""
+        banner = self.config.get("history", {}).get("banner")
+        if not banner:
+            return
+        for doc in sorted(self.history):
+            head = "\n".join(self.repo.text(doc).split("\n")[:15])
+            if not re.search(banner, head):
+                self.report("history", doc, "no history banner in the first 15 lines")
+
     def run(self):
-        for check in (self.check_links, self.check_paths, self.check_symbols,
-                      self.check_values, self.check_pairs, self.check_index):
+        for check in (self.check_history, self.check_links, self.check_paths, self.check_symbols,
+                      self.check_values, self.check_pairs, self.check_index,
+                      self.check_mentions):
             check()
         return self.problems
 

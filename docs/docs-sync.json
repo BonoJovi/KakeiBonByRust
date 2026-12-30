@@ -14,6 +14,31 @@
     ".claude/**",
     "res/vendor/**"
   ],
+  "history": {
+    "banner": "履歴資料|Historical record",
+    "files": [
+      "docs/developer/*/guides/ACCOUNT_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/CATEGORY_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/USER_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/TRANSACTION_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/TRANSACTION_MANAGEMENT_UI_V2.md",
+      "docs/developer/*/guides/IS_DISABLED_IMPLEMENTATION_GUIDE.md",
+      "docs/developer/*/guides/DYNAMIC_LANGUAGE_MENU.md",
+      "docs/developer/*/guides/font-size-implementation.md",
+      "docs/developer/*/guides/I18N_IMPLEMENTATION.md",
+      "docs/developer/*/guides/SETTINGS_MANAGEMENT.md",
+      "docs/developer/*/guides/USER_MANAGEMENT.md",
+      "docs/developer/*/guides/ENCRYPTION_MANAGEMENT.md",
+      "docs/developer/*/guides/DATABASE_CONFIGURATION.md",
+      "docs/developer/*/guides/I18N_RESOURCES.md",
+      "docs/developer/*/guides/FRONTEND_DESIGN_PHASE4.md",
+      "docs/developer/*/guides/INPUT_SCREENS_IMPLEMENTATION.md",
+      "docs/design/architecture/*.md",
+      "docs/testing/*/TEST_RESULTS.md",
+      "docs/testing/en/session-management-test-report.md",
+      "docs/security/alerts/*.md"
+    ]
+  },
   "paths": {
     "prefixes": [
       "src/",
@@ -93,6 +118,22 @@
         "en": "docs/developer/en/design/DATABASE_DESIGN_en.md"
       },
       "ignore": {}
+    }
+  ],
+  "mentions": [
+    {
+      "page": ".ai-context/architecture/PROJECT_STRUCTURE.md",
+      "files": [
+        "src/**/*.rs",
+        "res/*.html",
+        "res/js/*.js",
+        "res/sql/*.sql"
+      ],
+      "exclude": [
+        "**/unit_tests/**",
+        "src/latent_audit/**",
+        "src/services/latent_audit/**"
+      ]
     }
   ]
 }
