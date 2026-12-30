@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         setupMenuHandlers();
         
         // Setup language and font size menus
-        await setupLanguageMenu();
+        await setupLanguageMenu(handleLanguageChanged);
         setupLanguageMenuHandlers();
         
         setupFontSizeMenuHandlers();
@@ -170,6 +170,13 @@ document.addEventListener('DOMContentLoaded', async function() {
         showMessage('error', `${prefix}: ${formatApiError(error)}`);
     }
 });
+
+// After a language change: the header's account label and the detail
+// list's category names come in the current language, so load them again
+async function handleLanguageChanged() {
+    await loadTransactionHeader();
+    await loadDetails();
+}
 
 function setupMenuHandlers() {
     // File menu handlers

@@ -19,7 +19,6 @@ console.log('=== MANUFACTURER-MANAGEMENT.JS LOADED ===');
 let currentUserId = null;
 let currentUserRole = null;
 
-let currentLanguage = 'ja';
 let manufacturers = [];
 let editingManufacturerId = null;
 let manufacturerModal = null;
@@ -57,7 +56,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         await i18n.init();
         console.log('i18n initialized:', i18n.initialized);
-        currentLanguage = i18n.getCurrentLanguage();
         i18n.updateUI();
 
         // Setup menu handlers

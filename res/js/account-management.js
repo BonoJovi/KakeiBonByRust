@@ -22,7 +22,6 @@ console.log('i18n:', i18n);
 let currentUserId = null;
 let currentUserRole = null;
 
-let currentLanguage = 'ja';
 let templates = [];
 let accounts = [];
 let editingAccountCode = null;
@@ -60,14 +59,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         await i18n.init();
         console.log('i18n initialized:', i18n.initialized);
-        currentLanguage = i18n.getCurrentLanguage();
         i18n.updateUI();
         
         // Setup menu handlers
         setupMenuHandlers();
         
         // Setup language and font size menus
-        await setupLanguageMenu(loadAccounts);
+        await setupLanguageMenu(handleLanguageChanged);
         setupLanguageMenuHandlers();
         
         setupFontSizeMenuHandlers();
@@ -190,9 +188,19 @@ async function loadTemplates() {
     }
 }
 
+// Template names are master data with one column per language
+// (TEMPLATE_NAME_JA / TEMPLATE_NAME_EN). Read the language at draw time: it
+// can change from the language menu while this screen is open.
+function getTemplateName(template) {
+    return i18n.getCurrentLanguage() === 'ja'
+        ? template.template_name_ja
+        : template.template_name_en;
+}
+
 function populateTemplateDropdown() {
     const select = document.getElementById('template-code');
-    
+    const selectedTemplateCode = select.value;
+
     // Clear existing options except the first one
     while (select.options.length > 1) {
         select.remove(1);
@@ -202,15 +210,18 @@ function populateTemplateDropdown() {
     templates.forEach(template => {
         const option = document.createElement('option');
         option.value = template.template_code;
-        
-        // Use language-specific template name
-        const templateName = currentLanguage === 'ja' 
-            ? template.template_name_ja 
-            : template.template_name_en;
-        
-        option.textContent = templateName;
+        option.textContent = getTemplateName(template);
         select.appendChild(option);
     });
+
+    // Redrawing must not lose the choice in an open Add / Edit dialog
+    select.value = selectedTemplateCode;
+}
+
+// After a language change: redraw what is not covered by data-i18n
+async function handleLanguageChanged() {
+    populateTemplateDropdown();
+    await loadAccounts();
 }
 
 function updateToggleButton() {
@@ -266,8 +277,8 @@ function createAccountRow(account) {
     
     // Find template name
     const template = templates.find(t => t.template_code === account.template_code);
-    const templateName = template 
-        ? (currentLanguage === 'ja' ? template.template_name_ja : template.template_name_en)
+    const templateName = template
+        ? getTemplateName(template)
         : account.template_code;
 
     // NONE account cannot be deleted
