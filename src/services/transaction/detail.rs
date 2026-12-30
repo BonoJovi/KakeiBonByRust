@@ -227,53 +227,9 @@ impl TransactionService {
                 .ok_or(TransactionError::NotFound)?;
         ensure_detail_category1_matches(&request.category1_code, &header_category1)?;
 
-        // Handle memo update. The old code mutated / deleted the referenced
-        // memo row directly, which corrupts any header or sibling detail that
-        // shared the same MEMO_ID via MEMO_FIND_BY_TEXT reuse. Gate every
-        // destructive step on a share check.
-        //
-        // Note: `deferred_memo_delete` carries the old MEMO_ID out to *after*
-        // the DETAIL update. Deleting a memo row while the detail still
-        // references it violates the MEMOS FK under production settings
-        // (PRAGMA foreign_keys = ON), so the delete must run only once the
-        // reference has been released.
-        let (memo_id, deferred_memo_delete) = if let Some(text) = &request.memo {
-            // Stored trimmed, like every other memo write: MEMO_FIND_BY_TEXT
-            // dedups on the trimmed text, so an untrimmed in-place update
-            // could create duplicate memo rows (latent-audit L3).
-            let text = text.trim();
-            if !text.is_empty() {
-                validate_memo_length(text)?;
-
-                let resolved = if let Some(old_memo_id) = existing_detail.memo_id {
-                    let shared = Self::memo_usage_count_on(&mut *tx, old_memo_id).await? > 1;
-                    if shared {
-                        // Old memo has other references — must not mutate it.
-                        // Point this detail at a fresh/reused memo instead.
-                        Self::get_or_create_memo_id_in_tx(&mut tx, user_id, Some(text)).await?
-                    } else {
-                        // Only this detail uses the old memo — safe in place.
-                        sqlx::query(sql_queries::MEMO_UPDATE)
-                            .bind(text)
-                            .bind(old_memo_id)
-                            .execute(&mut *tx)
-                            .await?;
-                        Some(old_memo_id)
-                    }
-                } else {
-                    // No prior memo — find-or-create to avoid duplicate rows
-                    // when the same text already lives in MEMOS.
-                    Self::get_or_create_memo_id_in_tx(&mut tx, user_id, Some(text)).await?
-                };
-                (resolved, None)
-            } else {
-                // Text cleared — defer the old memo's cleanup until after
-                // the DETAIL update has released its reference.
-                (None, existing_detail.memo_id)
-            }
-        } else {
-            (existing_detail.memo_id, None)
-        };
+        let (memo_id, deferred_memo_delete) =
+            Self::resolve_detail_memo_in_tx(&mut tx, user_id, request.memo.as_deref(), existing_detail.memo_id)
+                .await?;
 
         // Update detail
         let result = sqlx::query(sql_queries::TRANSACTION_DETAIL_UPDATE_FULL)
@@ -311,6 +267,65 @@ impl TransactionService {
         tx.commit().await?;
 
         Ok(())
+    }
+
+    /// The detail's new MEMO_ID, and the old MEMO_ID to delete once the
+    /// detail no longer refers to it.
+    ///
+    /// Handle memo update. The old code mutated / deleted the referenced
+    /// memo row directly, which corrupts any header or sibling detail that
+    /// shared the same MEMO_ID via MEMO_FIND_BY_TEXT reuse. Gate every
+    /// destructive step on a share check.
+    ///
+    /// Note: `deferred_memo_delete` carries the old MEMO_ID out to *after*
+    /// the DETAIL update. Deleting a memo row while the detail still
+    /// references it violates the MEMOS FK under production settings
+    /// (PRAGMA foreign_keys = ON), so the delete must run only once the
+    /// reference has been released.
+    async fn resolve_detail_memo_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        user_id: i64,
+        memo: Option<&str>,
+        old_memo_id_of_detail: Option<i64>,
+    ) -> Result<(Option<i64>, Option<i64>), TransactionError> {
+        let resolved_pair = if let Some(text) = memo {
+            // Stored trimmed, like every other memo write: MEMO_FIND_BY_TEXT
+            // dedups on the trimmed text, so an untrimmed in-place update
+            // could create duplicate memo rows (latent-audit L3).
+            let text = text.trim();
+            if !text.is_empty() {
+                validate_memo_length(text)?;
+
+                let resolved = if let Some(old_memo_id) = old_memo_id_of_detail {
+                    let shared = Self::memo_usage_count_on(&mut **tx, old_memo_id).await? > 1;
+                    if shared {
+                        // Old memo has other references — must not mutate it.
+                        // Point this detail at a fresh/reused memo instead.
+                        Self::get_or_create_memo_id_in_tx(tx, user_id, Some(text)).await?
+                    } else {
+                        // Only this detail uses the old memo — safe in place.
+                        sqlx::query(sql_queries::MEMO_UPDATE)
+                            .bind(text)
+                            .bind(old_memo_id)
+                            .execute(&mut **tx)
+                            .await?;
+                        Some(old_memo_id)
+                    }
+                } else {
+                    // No prior memo — find-or-create to avoid duplicate rows
+                    // when the same text already lives in MEMOS.
+                    Self::get_or_create_memo_id_in_tx(tx, user_id, Some(text)).await?
+                };
+                (resolved, None)
+            } else {
+                // Text cleared — defer the old memo's cleanup until after
+                // the DETAIL update has released its reference.
+                (None, old_memo_id_of_detail)
+            }
+        } else {
+            (old_memo_id_of_detail, None)
+        };
+        Ok(resolved_pair)
     }
 
     /// Delete a transaction detail
