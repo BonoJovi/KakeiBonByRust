@@ -56,20 +56,20 @@ fn is_not_found(result: Result<(), CategoryError>) -> (bool, String) {
 }
 
 /// Find `is_disabled` of a CATEGORY3 node in `get_category_tree_all`.
-fn cat3_is_disabled(tree: &serde_json::Value, cat1: &str, cat2: &str, cat3: &str) -> Option<i64> {
+fn category3_is_disabled(tree: &serde_json::Value, category1: &str, category2: &str, category3: &str) -> Option<i64> {
     let expense = tree
         .as_array()?
         .iter()
-        .find(|n| n["category1"]["category1_code"] == cat1)?;
-    let cat2_node = expense["children"]
+        .find(|n| n["category1"]["category1_code"] == category1)?;
+    let category2_node = expense["children"]
         .as_array()?
         .iter()
-        .find(|n| n["category2"]["category2_code"] == cat2)?;
-    let cat3_node = cat2_node["children"]
+        .find(|n| n["category2"]["category2_code"] == category2)?;
+    let category3_node = category2_node["children"]
         .as_array()?
         .iter()
-        .find(|n| n["category3_code"] == cat3)?;
-    cat3_node["is_disabled"].as_i64()
+        .find(|n| n["category3_code"] == category3)?;
+    category3_node["is_disabled"].as_i64()
 }
 
 // ---------------------------------------------------------------------------
@@ -91,7 +91,7 @@ async fn latent_m8_enable_category2_restores_cascaded_category3() {
     service.disable_category2(user_id, "EXPENSE", &food).await.unwrap();
     let tree = service.get_category_tree_all(user_id, "ja").await.unwrap();
     assert_eq!(
-        cat3_is_disabled(&tree, "EXPENSE", &food, &rice),
+        category3_is_disabled(&tree, "EXPENSE", &food, &rice),
         Some(1),
         "precondition: disable_category2 cascades to the child (tree: {})",
         tree
@@ -100,7 +100,7 @@ async fn latent_m8_enable_category2_restores_cascaded_category3() {
     service.enable_category2(user_id, "EXPENSE", &food).await.unwrap();
     let tree = service.get_category_tree_all(user_id, "ja").await.unwrap();
     assert_eq!(
-        cat3_is_disabled(&tree, "EXPENSE", &food, &rice),
+        category3_is_disabled(&tree, "EXPENSE", &food, &rice),
         Some(0),
         "enable_category2 must re-enable the CATEGORY3 child the disable cascaded to"
     );
@@ -124,7 +124,7 @@ async fn latent_m8_enable_already_enabled_category2_keeps_hidden_children() {
         .expect("enabling an already enabled CATEGORY2 must succeed");
     let tree = service.get_category_tree_all(user_id, "ja").await.unwrap();
     assert_eq!(
-        cat3_is_disabled(&tree, "EXPENSE", &food, &rice),
+        category3_is_disabled(&tree, "EXPENSE", &food, &rice),
         Some(1),
         "a CATEGORY3 hidden on its own must stay hidden (tree: {})",
         tree
@@ -147,7 +147,7 @@ async fn latent_scan2_m6_enable_category2_restores_individually_hidden_category3
 
     let tree = service.get_category_tree_all(user_id, "ja").await.unwrap();
     assert_eq!(
-        cat3_is_disabled(&tree, "EXPENSE", &food, &rice),
+        category3_is_disabled(&tree, "EXPENSE", &food, &rice),
         Some(0),
         "showing the CATEGORY2 again shows every child, including one hidden on its own (tree: {})",
         tree
@@ -292,7 +292,7 @@ async fn latent_l19_enable_missing_category3_returns_not_found() {
 // ---------------------------------------------------------------------------
 
 /// L20: CATEGORY3 codes are generated as
-/// `C3_{cat1[0]}_{last char of cat2 code}_{count+1}`. Two CATEGORY2 parents
+/// `C3_{category1[0]}_{last char of category2 code}_{count+1}`. Two CATEGORY2 parents
 /// whose codes end in the same digit (C2_E_1 and C2_E_11) therefore produce
 /// the same CATEGORY3 code (C3_E_1_1), and category3 lookups keyed on the
 /// code (transaction.rs search) hit the wrong row.
@@ -302,16 +302,16 @@ async fn latent_l19_enable_missing_category3_returns_not_found() {
 async fn latent_l20_category3_code_unique_across_category2_parents() {
     let (_pool, service, user_id) = setup().await;
 
-    let mut cat2_codes = Vec::new();
+    let mut category2_codes = Vec::new();
     for i in 1..=11 {
         let code = service
             .add_category2(user_id, "EXPENSE", &format!("中分類{}", i), &format!("Mid {}", i))
             .await
             .unwrap();
-        cat2_codes.push(code);
+        category2_codes.push(code);
     }
-    let first = cat2_codes[0].clone();
-    let eleventh = cat2_codes[10].clone();
+    let first = category2_codes[0].clone();
+    let eleventh = category2_codes[10].clone();
     assert_ne!(first, eleventh, "precondition: distinct CATEGORY2 parents");
 
     let a = service
@@ -368,10 +368,10 @@ async fn latent_l20_add_category3_multibyte_category1_code_does_not_panic() {
 // scan2 (2026-09-29 latent scan) — masters
 // ---------------------------------------------------------------------------
 
-/// CATEGORY2 codes under `cat1`, in the order `get_category_tree` lists them.
-fn cat2_codes_in_tree(tree: &serde_json::Value, cat1: &str) -> Vec<String> {
+/// CATEGORY2 codes under `category1`, in the order `get_category_tree` lists them.
+fn category2_codes_in_tree(tree: &serde_json::Value, category1: &str) -> Vec<String> {
     tree.as_array()
-        .and_then(|a| a.iter().find(|n| n["category1"]["category1_code"] == cat1))
+        .and_then(|a| a.iter().find(|n| n["category1"]["category1_code"] == category1))
         .and_then(|n| n["children"].as_array())
         .map(|children| {
             children
@@ -397,12 +397,12 @@ async fn latent_scan2_m5_move_up_skips_hidden_sibling() {
     let c = service.add_category2(user_id, "EXPENSE", "日用品", "Daily goods").await.unwrap();
     service.disable_category2(user_id, "EXPENSE", &b).await.unwrap();
 
-    let before = cat2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
+    let before = category2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
     assert_eq!(before, vec![a.clone(), c.clone()], "precondition: visible order is A, C");
 
     service.move_category2_up(user_id, "EXPENSE", &c).await.unwrap();
 
-    let after = cat2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
+    let after = category2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
     assert_eq!(
         after,
         vec![c.clone(), a.clone()],
@@ -422,7 +422,7 @@ async fn latent_scan2_m5_move_down_skips_hidden_sibling() {
 
     service.move_category2_down(user_id, "EXPENSE", &a).await.unwrap();
 
-    let after = cat2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
+    let after = category2_codes_in_tree(&service.get_category_tree(user_id, "ja").await.unwrap(), "EXPENSE");
     assert_eq!(
         after,
         vec![c.clone(), a.clone()],
@@ -444,7 +444,7 @@ async fn latent_scan2_m5_move_down_past_only_hidden_siblings_is_noop() {
     service.move_category2_down(user_id, "EXPENSE", &c).await.unwrap();
 
     let tree = service.get_category_tree_all(user_id, "ja").await.unwrap();
-    assert_eq!(cat2_codes_in_tree(&tree, "EXPENSE"), vec![a, c.clone(), b]);
+    assert_eq!(category2_codes_in_tree(&tree, "EXPENSE"), vec![a, c.clone(), b]);
     let c_order = tree[0]["children"]
         .as_array()
         .and_then(|ch| ch.iter().find(|n| n["category2"]["category2_code"] == c.as_str()))
@@ -456,12 +456,12 @@ async fn latent_scan2_m5_move_down_past_only_hidden_siblings_is_noop() {
     );
 }
 
-/// CATEGORY3 codes under `cat1` / `cat2`, in the order the tree lists them.
-fn cat3_codes_in_tree(tree: &serde_json::Value, cat1: &str, cat2: &str) -> Vec<String> {
+/// CATEGORY3 codes under `category1` / `category2`, in the order the tree lists them.
+fn category3_codes_in_tree(tree: &serde_json::Value, category1: &str, category2: &str) -> Vec<String> {
     tree.as_array()
-        .and_then(|a| a.iter().find(|n| n["category1"]["category1_code"] == cat1))
+        .and_then(|a| a.iter().find(|n| n["category1"]["category1_code"] == category1))
         .and_then(|n| n["children"].as_array())
-        .and_then(|c| c.iter().find(|n| n["category2"]["category2_code"] == cat2))
+        .and_then(|c| c.iter().find(|n| n["category2"]["category2_code"] == category2))
         .and_then(|n| n["children"].as_array())
         .map(|children| {
             children
@@ -482,7 +482,7 @@ async fn latent_scan2_m5_category3_moves_skip_hidden_sibling() {
     let c = service.add_category3(user_id, "EXPENSE", &parent, "麺", "Noodles").await.unwrap();
     service.disable_category3(user_id, "EXPENSE", &parent, &b).await.unwrap();
 
-    let visible = |tree: serde_json::Value| cat3_codes_in_tree(&tree, "EXPENSE", &parent);
+    let visible = |tree: serde_json::Value| category3_codes_in_tree(&tree, "EXPENSE", &parent);
     assert_eq!(
         visible(service.get_category_tree(user_id, "ja").await.unwrap()),
         vec![a.clone(), c.clone()],
@@ -644,7 +644,7 @@ async fn latent_scan2_m3_detail_list_shows_renamed_category_names() {
 
     // "fr" has no i18n rows: the base names (支出 / 食費 / 食料品) are shown;
     // a rename only touches the i18n rows.
-    for (lang, cat1, cat2, cat3) in [
+    for (lang, category1, category2, category3) in [
         ("ja", "支出", "食材", "生鮮食品"),
         ("en", "Expense", "Ingredients", "Fresh food"),
         ("fr", "支出", "食費", "食料品"),
@@ -653,19 +653,19 @@ async fn latent_scan2_m3_detail_list_shows_renamed_category_names() {
         assert_eq!(details.len(), 1, "precondition: one detail");
         assert_eq!(
             details[0].category1_name.as_deref(),
-            Some(cat1),
+            Some(category1),
             "detail list must show the CATEGORY1 name in {}",
             lang
         );
         assert_eq!(
             details[0].category2_name.as_deref(),
-            Some(cat2),
+            Some(category2),
             "detail list must show the CATEGORY2 name in {}",
             lang
         );
         assert_eq!(
             details[0].category3_name.as_deref(),
-            Some(cat3),
+            Some(category3),
             "detail list must show the CATEGORY3 name in {}",
             lang
         );

@@ -379,11 +379,11 @@ async function loadCategoriesForModal() {
             category1Select.remove(1);
         }
         
-        categoryTree.forEach(cat1 => {
-            console.log('Category1:', cat1);
+        categoryTree.forEach(category1 => {
+            console.log('Category1:', category1);
             const option = document.createElement('option');
-            option.value = cat1.category1.category1_code;
-            option.textContent = cat1.category1.category1_name_i18n;
+            option.value = category1.category1.category1_code;
+            option.textContent = category1.category1.category1_name_i18n;
             category1Select.appendChild(option);
         });
         
@@ -600,10 +600,10 @@ function handleCategory1Change(event) {
         category2Select.innerHTML = '<option value="">' + escapeHtml(i18n.t('common.select')) + '</option>';
         
         if (category1.children && category1.children.length > 0) {
-            category1.children.forEach(cat2 => {
+            category1.children.forEach(category2 => {
                 const option = document.createElement('option');
-                option.value = cat2.category2.category2_code;
-                option.textContent = cat2.category2.category2_name_i18n;
+                option.value = category2.category2.category2_code;
+                option.textContent = category2.category2.category2_name_i18n;
                 category2Select.appendChild(option);
             });
         }

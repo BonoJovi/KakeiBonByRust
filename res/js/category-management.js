@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 function initModals() {
     // Wire bounded-field counters + live error clearing for all 6 i18n name
-    // inputs (cat1/cat2/cat3 × ja/en). Counters survive multiple modal
+    // inputs (category1/category2/category3 × ja/en). Counters survive multiple modal
     // open/close cycles thanks to attachCharCounter's idempotent guard.
     setupCategoryNameCounters();
 
@@ -345,8 +345,8 @@ function renderCategoryTree() {
         return;
     }
     
-    categories.forEach((cat1, index) => {
-        const element = renderCategory1(cat1, index, categories.length);
+    categories.forEach((category1, index) => {
+        const element = renderCategory1(category1, index, categories.length);
         treeContainer.appendChild(element);
     });
 }
@@ -399,8 +399,8 @@ function renderCategory1(categoryTree, index, total) {
         childrenDiv.id = `cat1-${category.category1_code}-children`;
         
         const visible = visibleSiblings(categoryTree.children, (c) => c.category2);
-        categoryTree.children.forEach((cat2Tree) => {
-            const childElement = renderCategory2(cat2Tree, category.category1_code, visible.indexOf(cat2Tree), visible.length);
+        categoryTree.children.forEach((category2Tree) => {
+            const childElement = renderCategory2(category2Tree, category.category1_code, visible.indexOf(category2Tree), visible.length);
             childrenDiv.appendChild(childElement);
         });
         
@@ -416,10 +416,10 @@ function visibleSiblings(children, categoryOf) {
     return children.filter((c) => categoryOf(c).is_disabled !== 1);
 }
 
-function renderCategory2(cat2Tree, parent1Code, index, total) {
-    const category = cat2Tree.category2;
+function renderCategory2(category2Tree, parent1Code, index, total) {
+    const category = category2Tree.category2;
     const isExpanded = expandedCategories.has(`cat2-${category.category2_code}`);
-    const hasChildren = cat2Tree.children && cat2Tree.children.length > 0;
+    const hasChildren = category2Tree.children && category2Tree.children.length > 0;
     const isDisabled = category.is_disabled === 1;
 
     const div = document.createElement('div');
@@ -490,9 +490,9 @@ function renderCategory2(cat2Tree, parent1Code, index, total) {
         childrenDiv.className = `category-children ${isExpanded ? '' : 'collapsed'}`;
         childrenDiv.id = `cat2-${category.category2_code}-children`;
 
-        const visible = visibleSiblings(cat2Tree.children, (c) => c);
-        cat2Tree.children.forEach((cat3) => {
-            const childElement = renderCategory3(cat3, parent1Code, category.category2_code, visible.indexOf(cat3), visible.length);
+        const visible = visibleSiblings(category2Tree.children, (c) => c);
+        category2Tree.children.forEach((category3) => {
+            const childElement = renderCategory3(category3, parent1Code, category.category2_code, visible.indexOf(category3), visible.length);
             childrenDiv.appendChild(childElement);
         });
 
@@ -716,7 +716,7 @@ async function handleCategory1Save() {
 }
 
 /**
- * Route a backend save error from cat2/cat3 modals into inline field
+ * Route a backend save error from category2/category3 modals into inline field
  * messages or a toast. Tree view has TWO name inputs (ja + en), so
  * classifier `nameMessage` output is shown on BOTH fields — matching
  * the pre-existing "both empty" pattern (single-field targeting is

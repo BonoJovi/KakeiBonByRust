@@ -58,10 +58,10 @@ impl TransactionService {
             params.push(normalized);
         }
 
-        if let Some(cat1) = category1_code {
-            if !cat1.is_empty() {
+        if let Some(category1) = category1_code {
+            if !category1.is_empty() {
                 where_clauses.push("t.CATEGORY1_CODE = ?".to_string());
-                params.push(cat1.to_string());
+                params.push(category1.to_string());
             }
         }
 
@@ -131,8 +131,8 @@ fn push_detail_category_filters(
 ) {
     // CATEGORY2_CODE / CATEGORY3_CODE live on TRANSACTIONS_DETAIL, so filter
     // via EXISTS to keep the header row count stable (no DISTINCT needed).
-    if let Some(cat2) = category2_code {
-        if !cat2.is_empty() {
+    if let Some(category2) = category2_code {
+        if !category2.is_empty() {
             where_clauses.push(
                 "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
                  WHERE td.USER_ID = t.USER_ID \
@@ -140,12 +140,12 @@ fn push_detail_category_filters(
                    AND td.CATEGORY2_CODE = ?)"
                     .to_string(),
             );
-            params.push(cat2.to_string());
+            params.push(category2.to_string());
         }
     }
 
-    if let Some(cat3) = category3_code {
-        if !cat3.is_empty() {
+    if let Some(category3) = category3_code {
+        if !category3.is_empty() {
             where_clauses.push(
                 "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
                  WHERE td.USER_ID = t.USER_ID \
@@ -153,7 +153,7 @@ fn push_detail_category_filters(
                    AND td.CATEGORY3_CODE = ?)"
                     .to_string(),
             );
-            params.push(cat3.to_string());
+            params.push(category3.to_string());
         }
     }
 }

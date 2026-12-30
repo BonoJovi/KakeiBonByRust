@@ -204,7 +204,7 @@ FROM (
         agg.txn_id,
         agg.group_key,
         agg.group_name,
-        CASE agg.cat1
+        CASE agg.category1
             WHEN 'EXPENSE' THEN -1
             WHEN 'TRANSFER' THEN 0
             ELSE 1
@@ -236,7 +236,7 @@ FROM (
             th.TRANSACTION_ID AS txn_id,
             {gk} AS group_key,
             {gn} AS group_name,
-            th.CATEGORY1_CODE AS cat1,
+            th.CATEGORY1_CODE AS category1,
             COALESCE(td.TAX_RATE, 0) AS tax_rate,
             th.TAX_ROUNDING_TYPE AS rounding_type,
             -- AMOUNT is always tax-excluded (owner decision 2026-09-26).

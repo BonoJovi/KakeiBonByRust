@@ -150,58 +150,58 @@ async fn test_populate_default_categories() {
     assert!(result.is_ok(), "Failed to populate categories: {:?}", result.err());
     
     // Verify CATEGORY2 records were created
-    let cat2_count: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_COUNT)
+    let category2_count: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_COUNT)
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert!(cat2_count > 0, "No CATEGORY2 records created");
-    assert_eq!(cat2_count, 20, "Expected 20 CATEGORY2 records");
+    assert!(category2_count > 0, "No CATEGORY2 records created");
+    assert_eq!(category2_count, 20, "Expected 20 CATEGORY2 records");
     
     // Verify CATEGORY3 records were created
-    let cat3_count: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_COUNT)
+    let category3_count: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_COUNT)
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert!(cat3_count > 0, "No CATEGORY3 records created");
-    assert_eq!(cat3_count, 126, "Expected 126 CATEGORY3 records");
+    assert!(category3_count > 0, "No CATEGORY3 records created");
+    assert_eq!(category3_count, 126, "Expected 126 CATEGORY3 records");
     
     // Verify I18N records were created (both Japanese and English)
-    let cat2_i18n_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY2_I18N WHERE USER_ID = ?")
+    let category2_i18n_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY2_I18N WHERE USER_ID = ?")
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert!(cat2_i18n_count > 0, "No CATEGORY2_I18N records created");
-    assert_eq!(cat2_i18n_count, 40, "Expected 40 CATEGORY2_I18N records (20 Japanese + 20 English)");
+    assert!(category2_i18n_count > 0, "No CATEGORY2_I18N records created");
+    assert_eq!(category2_i18n_count, 40, "Expected 40 CATEGORY2_I18N records (20 Japanese + 20 English)");
     
-    let cat3_i18n_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY3_I18N WHERE USER_ID = ?")
+    let category3_i18n_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY3_I18N WHERE USER_ID = ?")
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert!(cat3_i18n_count > 0, "No CATEGORY3_I18N records created");
-    assert_eq!(cat3_i18n_count, 252, "Expected 252 CATEGORY3_I18N records (126 Japanese + 126 English)");
+    assert!(category3_i18n_count > 0, "No CATEGORY3_I18N records created");
+    assert_eq!(category3_i18n_count, 252, "Expected 252 CATEGORY3_I18N records (126 Japanese + 126 English)");
     
     // Verify all English I18N records are present
-    let cat3_i18n_en: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY3_I18N WHERE USER_ID = ? AND LANG_CODE = 'en'")
+    let category3_i18n_en: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM CATEGORY3_I18N WHERE USER_ID = ? AND LANG_CODE = 'en'")
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(cat3_i18n_en, 126, "Expected 126 English CATEGORY3_I18N records");
+    assert_eq!(category3_i18n_en, 126, "Expected 126 English CATEGORY3_I18N records");
     
     // Verify it doesn't re-populate if called again
     let result2 = service.populate_default_categories(user_id).await;
     assert!(result2.is_ok());
     
-    let cat2_count_after: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_COUNT)
+    let category2_count_after: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_COUNT)
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(cat2_count, cat2_count_after, "Categories should not be re-initialized");
+    assert_eq!(category2_count, category2_count_after, "Categories should not be re-initialized");
 }
 
 #[tokio::test]
@@ -327,12 +327,12 @@ async fn test_add_category3() {
     service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
     
     // Get the category2_code
-    let cat2_row = sqlx::query(sql_queries::TEST_CATEGORY_GET_FIRST_CATEGORY2_CODE)
+    let category2_row = sqlx::query(sql_queries::TEST_CATEGORY_GET_FIRST_CATEGORY2_CODE)
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    let category2_code: String = cat2_row.get(0);
+    let category2_code: String = category2_row.get(0);
     
     // Add category3
     let result = service.add_category3(user_id, "EXPENSE", &category2_code, "食料品", "Groceries").await;
@@ -360,12 +360,12 @@ async fn test_add_category3_duplicate_name() {
     setup_category1(&pool, user_id).await;
     service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
     
-    let cat2_row = sqlx::query(sql_queries::TEST_CATEGORY_GET_FIRST_CATEGORY2_CODE)
+    let category2_row = sqlx::query(sql_queries::TEST_CATEGORY_GET_FIRST_CATEGORY2_CODE)
         .bind(user_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    let category2_code: String = cat2_row.get(0);
+    let category2_code: String = category2_row.get(0);
     
     // Add first category3
     service.add_category3(user_id, "EXPENSE", &category2_code, "食料品", "Groceries").await.unwrap();
@@ -401,72 +401,72 @@ async fn test_move_category2_order() {
     setup_category1(&pool, user_id).await;
     
     // Add three CATEGORY2 entries
-    let cat2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
-    let cat2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
-    let cat2_code3 = service.add_category2(user_id, "EXPENSE", "娯楽費", "Entertainment").await.unwrap();
+    let category2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
+    let category2_code3 = service.add_category2(user_id, "EXPENSE", "娯楽費", "Entertainment").await.unwrap();
     
     // Get initial orders
     let order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code1)
+        .bind(&category2_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code2)
+        .bind(&category2_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let order3: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code3)
+        .bind(&category2_code3)
         .fetch_one(&pool)
         .await
         .unwrap();
     
-    // Verify initial order: cat1 < cat2 < cat3
+    // Verify initial order: category1 < category2 < category3
     assert!(order1 < order2);
     assert!(order2 < order3);
     
-    // Move cat2 up (swap with cat1)
-    service.move_category2_up(user_id, "EXPENSE", &cat2_code2).await.unwrap();
+    // Move category2 up (swap with category1)
+    service.move_category2_up(user_id, "EXPENSE", &category2_code2).await.unwrap();
     
     // Check new orders
     let new_order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code1)
+        .bind(&category2_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let new_order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code2)
+        .bind(&category2_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
     
-    // cat2 should now be before cat1
+    // category2 should now be before category1
     assert_eq!(new_order2, order1);
     assert_eq!(new_order1, order2);
     
-    // Move cat2 down (swap back with cat1)
-    service.move_category2_down(user_id, "EXPENSE", &cat2_code2).await.unwrap();
+    // Move category2 down (swap back with category1)
+    service.move_category2_down(user_id, "EXPENSE", &category2_code2).await.unwrap();
     
     // Check orders are back to original
     let final_order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code1)
+        .bind(&category2_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let final_order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code2)
+        .bind(&category2_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -483,24 +483,24 @@ async fn test_move_category3_order() {
     
     // Setup CATEGORY1 and CATEGORY2
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
     
     // Add three CATEGORY3 entries
-    let cat3_code1 = service.add_category3(user_id, "EXPENSE", &cat2_code, "米", "Rice").await.unwrap();
-    let cat3_code2 = service.add_category3(user_id, "EXPENSE", &cat2_code, "野菜", "Vegetables").await.unwrap();
-    let _cat3_code3 = service.add_category3(user_id, "EXPENSE", &cat2_code, "肉", "Meat").await.unwrap();
+    let category3_code1 = service.add_category3(user_id, "EXPENSE", &category2_code, "米", "Rice").await.unwrap();
+    let category3_code2 = service.add_category3(user_id, "EXPENSE", &category2_code, "野菜", "Vegetables").await.unwrap();
+    let _category3_code3 = service.add_category3(user_id, "EXPENSE", &category2_code, "肉", "Meat").await.unwrap();
     
     // Get initial orders
     let order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code1)
+        .bind(&category3_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code2)
+        .bind(&category3_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -508,42 +508,42 @@ async fn test_move_category3_order() {
     // Verify initial order
     assert!(order1 < order2);
     
-    // Move cat3_code2 up
-    service.move_category3_up(user_id, "EXPENSE", &cat2_code, &cat3_code2).await.unwrap();
+    // Move category3_code2 up
+    service.move_category3_up(user_id, "EXPENSE", &category2_code, &category3_code2).await.unwrap();
     
     // Check new orders
     let new_order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code1)
+        .bind(&category3_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let new_order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code2)
+        .bind(&category3_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
     
-    // cat3_code2 should now be before cat3_code1
+    // category3_code2 should now be before category3_code1
     assert_eq!(new_order2, order1);
     assert_eq!(new_order1, order2);
     
-    // Move cat3_code2 down
-    service.move_category3_down(user_id, "EXPENSE", &cat2_code, &cat3_code2).await.unwrap();
+    // Move category3_code2 down
+    service.move_category3_down(user_id, "EXPENSE", &category2_code, &category3_code2).await.unwrap();
     
     // Check orders are back
     let final_order1: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code1)
+        .bind(&category3_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     let final_order2: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY3_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat3_code2)
+        .bind(&category3_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -560,15 +560,15 @@ async fn test_update_category2() {
     
     // Setup
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
     
     // Update both names
-    service.update_category2_i18n(user_id, "EXPENSE", &cat2_code, "食費更新", "Food Updated")
+    service.update_category2_i18n(user_id, "EXPENSE", &category2_code, "食費更新", "Food Updated")
         .await
         .unwrap();
     
     // Verify update
-    let updated = service.get_category2_for_edit(user_id, "EXPENSE", &cat2_code)
+    let updated = service.get_category2_for_edit(user_id, "EXPENSE", &category2_code)
         .await
         .unwrap();
     
@@ -584,16 +584,16 @@ async fn test_update_category3() {
     
     // Setup
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
-    let cat3_code = service.add_category3(user_id, "EXPENSE", &cat2_code, "米", "Rice").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category3_code = service.add_category3(user_id, "EXPENSE", &category2_code, "米", "Rice").await.unwrap();
     
     // Update both names
-    service.update_category3_i18n(user_id, "EXPENSE", &cat2_code, &cat3_code, "米更新", "Rice Updated")
+    service.update_category3_i18n(user_id, "EXPENSE", &category2_code, &category3_code, "米更新", "Rice Updated")
         .await
         .unwrap();
     
     // Verify update
-    let updated = service.get_category3_for_edit(user_id, "EXPENSE", &cat2_code, &cat3_code)
+    let updated = service.get_category3_for_edit(user_id, "EXPENSE", &category2_code, &category3_code)
         .await
         .unwrap();
     
@@ -609,11 +609,11 @@ async fn test_update_category2_duplicate_name() {
     
     // Setup
     setup_category1(&pool, user_id).await;
-    let _cat2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
-    let cat2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
+    let _category2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
     
-    // Try to update cat2_code2 with cat2_code1's name (should fail)
-    let result = service.update_category2_i18n(user_id, "EXPENSE", &cat2_code2, "食費", "Food Updated").await;
+    // Try to update category2_code2 with category2_code1's name (should fail)
+    let result = service.update_category2_i18n(user_id, "EXPENSE", &category2_code2, "食費", "Food Updated").await;
     assert!(result.is_err());
     let err_msg = result.unwrap_err().to_string();
     println!("Error message: {}", err_msg);
@@ -628,22 +628,22 @@ async fn test_move_category2_boundary() {
     
     // Setup
     setup_category1(&pool, user_id).await;
-    let cat2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
-    let cat2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
+    let category2_code1 = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code2 = service.add_category2(user_id, "EXPENSE", "交通費", "Transportation").await.unwrap();
     
     let order1_before: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code1)
+        .bind(&category2_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     // Try to move first item up (should be no-op)
-    service.move_category2_up(user_id, "EXPENSE", &cat2_code1).await.unwrap();
+    service.move_category2_up(user_id, "EXPENSE", &category2_code1).await.unwrap();
     
     let order1_after: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code1)
+        .bind(&category2_code1)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -653,17 +653,17 @@ async fn test_move_category2_boundary() {
     
     let order2_before: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code2)
+        .bind(&category2_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
     
     // Try to move last item down (should be no-op)
-    service.move_category2_down(user_id, "EXPENSE", &cat2_code2).await.unwrap();
+    service.move_category2_down(user_id, "EXPENSE", &category2_code2).await.unwrap();
     
     let order2_after: i64 = sqlx::query_scalar(sql_queries::TEST_CATEGORY2_GET_DISPLAY_ORDER)
         .bind(user_id)
-        .bind(&cat2_code2)
+        .bind(&category2_code2)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -680,26 +680,26 @@ async fn test_get_category_for_edit() {
     
     // Setup
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
-    let cat3_code = service.add_category3(user_id, "EXPENSE", &cat2_code, "米", "Rice").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category3_code = service.add_category3(user_id, "EXPENSE", &category2_code, "米", "Rice").await.unwrap();
     
     // Get category2 for edit
-    let cat2_edit = service.get_category2_for_edit(user_id, "EXPENSE", &cat2_code)
+    let category2_edit = service.get_category2_for_edit(user_id, "EXPENSE", &category2_code)
         .await
         .unwrap();
     
-    assert_eq!(cat2_edit.code, cat2_code);
-    assert_eq!(cat2_edit.name_ja, "食費");
-    assert_eq!(cat2_edit.name_en, "Food");
+    assert_eq!(category2_edit.code, category2_code);
+    assert_eq!(category2_edit.name_ja, "食費");
+    assert_eq!(category2_edit.name_en, "Food");
     
     // Get category3 for edit
-    let cat3_edit = service.get_category3_for_edit(user_id, "EXPENSE", &cat2_code, &cat3_code)
+    let category3_edit = service.get_category3_for_edit(user_id, "EXPENSE", &category2_code, &category3_code)
         .await
         .unwrap();
     
-    assert_eq!(cat3_edit.code, cat3_code);
-    assert_eq!(cat3_edit.name_ja, "米");
-    assert_eq!(cat3_edit.name_en, "Rice");
+    assert_eq!(category3_edit.code, category3_code);
+    assert_eq!(category3_edit.name_ja, "米");
+    assert_eq!(category3_edit.name_en, "Rice");
 }
 
 // Fable-5 review #6 — a stale edit target (row removed from another
@@ -723,9 +723,9 @@ async fn test_get_category3_for_edit_returns_not_found_for_missing() {
     let service = CategoryService::new(pool.clone());
     let user_id: i64 = 1;
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
 
-    let result = service.get_category3_for_edit(user_id, "EXPENSE", &cat2_code, "NONEXISTENT").await;
+    let result = service.get_category3_for_edit(user_id, "EXPENSE", &category2_code, "NONEXISTENT").await;
     assert!(matches!(result.unwrap_err(), CategoryError::NotFound));
 }
 
@@ -749,9 +749,9 @@ async fn test_disable_category3_returns_not_found_for_missing() {
     let service = CategoryService::new(pool.clone());
     let user_id: i64 = 1;
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
 
-    let result = service.disable_category3(user_id, "EXPENSE", &cat2_code, "NONEXISTENT").await;
+    let result = service.disable_category3(user_id, "EXPENSE", &category2_code, "NONEXISTENT").await;
     assert!(matches!(result.unwrap_err(), CategoryError::NotFound));
 }
 
@@ -765,9 +765,9 @@ async fn test_disable_category2_succeeds_with_no_children() {
     let service = CategoryService::new(pool.clone());
     let user_id: i64 = 1;
     setup_category1(&pool, user_id).await;
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food").await.unwrap();
 
-    let result = service.disable_category2(user_id, "EXPENSE", &cat2_code).await;
+    let result = service.disable_category2(user_id, "EXPENSE", &category2_code).await;
     assert!(result.is_ok(), "leaf CATEGORY2 disable should succeed: {:?}", result.err());
 }
 
@@ -835,13 +835,13 @@ async fn test_add_category3_rejects_over_max_chars_of_multibyte_ja_name() {
     let user_id = 2;
     setup_category1(&pool, user_id).await;
 
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
         .await.unwrap();
 
     let result = service.add_category3(
         user_id,
         "EXPENSE",
-        &cat2_code,
+        &category2_code,
         &"あ".repeat(consts::MAX_I18N_NAME_LEN + 1),
         "Rice",
     ).await;
@@ -858,13 +858,13 @@ async fn test_update_category2_i18n_rejects_over_max_chars() {
     let user_id = 2;
     setup_category1(&pool, user_id).await;
 
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
         .await.unwrap();
 
     let result = service.update_category2_i18n(
         user_id,
         "EXPENSE",
-        &cat2_code,
+        &category2_code,
         &"あ".repeat(consts::MAX_I18N_NAME_LEN + 1),
         "Food",
     ).await;
@@ -881,16 +881,16 @@ async fn test_update_category3_i18n_rejects_over_max_chars() {
     let user_id = 2;
     setup_category1(&pool, user_id).await;
 
-    let cat2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
+    let category2_code = service.add_category2(user_id, "EXPENSE", "食費", "Food")
         .await.unwrap();
-    let cat3_code = service.add_category3(user_id, "EXPENSE", &cat2_code, "米", "Rice")
+    let category3_code = service.add_category3(user_id, "EXPENSE", &category2_code, "米", "Rice")
         .await.unwrap();
 
     let result = service.update_category3_i18n(
         user_id,
         "EXPENSE",
-        &cat2_code,
-        &cat3_code,
+        &category2_code,
+        &category3_code,
         "米",
         &"a".repeat(consts::MAX_I18N_NAME_LEN + 1),
     ).await;
@@ -941,7 +941,7 @@ fn database_error_maps_to_database_code() {
 // PR11 (Fable-5 #31) — regression pins for the get_category_tree
 // and get_category_tree_all refactor from 1+N+N×M queries to a
 // 3-flat-queries + Rust HashMap grouping. Assert the JSON shape
-// preserves the (cat1 → cat2 → cat3) parent/child pairing and
+// preserves the (category1 → category2 → category3) parent/child pairing and
 // per-parent display order.
 
 #[tokio::test]
@@ -953,7 +953,7 @@ async fn test_get_category_tree_groups_children_under_parent() {
 
     // Two CATEGORY2 rows under EXPENSE, each with its own CATEGORY3
     // child. If the HashMap grouping ever confused parent scope, a
-    // child would land on the wrong cat2.
+    // child would land on the wrong category2.
     let food = service
         .add_category2(user_id, "EXPENSE", "食費", "Food")
         .await
@@ -978,24 +978,24 @@ async fn test_get_category_tree_groups_children_under_parent() {
     let expense = root
         .iter()
         .find(|n| n["category1"]["category1_code"] == "EXPENSE")
-        .expect("EXPENSE cat1 node missing");
-    let cat2 = expense["children"].as_array().expect("cat2 children array");
-    assert_eq!(cat2.len(), 2, "two cat2 rows expected: {:?}", cat2);
+        .expect("EXPENSE category1 node missing");
+    let category2 = expense["children"].as_array().expect("cat2 children array");
+    assert_eq!(category2.len(), 2, "two category2 rows expected: {:?}", category2);
 
-    let food_node = cat2
+    let food_node = category2
         .iter()
         .find(|n| n["category2"]["category2_code"] == food.as_str())
-        .expect("food cat2 node missing");
+        .expect("food category2 node missing");
     let food_children = food_node["children"].as_array().unwrap();
-    assert_eq!(food_children.len(), 1, "food should have 1 cat3");
+    assert_eq!(food_children.len(), 1, "food should have 1 category3");
     assert_eq!(food_children[0]["category3_code"], rice);
 
-    let transport_node = cat2
+    let transport_node = category2
         .iter()
         .find(|n| n["category2"]["category2_code"] == transport.as_str())
-        .expect("transport cat2 node missing");
+        .expect("transport category2 node missing");
     let transport_children = transport_node["children"].as_array().unwrap();
-    assert_eq!(transport_children.len(), 1, "transport should have 1 cat3");
+    assert_eq!(transport_children.len(), 1, "transport should have 1 category3");
     assert_eq!(transport_children[0]["category3_code"], train);
 }
 
@@ -1019,8 +1019,8 @@ async fn test_get_category_tree_preserves_display_order() {
         .iter()
         .find(|n| n["category1"]["category1_code"] == "EXPENSE")
         .unwrap();
-    let cat2 = expense["children"].as_array().unwrap();
-    let order: Vec<&str> = cat2
+    let category2 = expense["children"].as_array().unwrap();
+    let order: Vec<&str> = category2
         .iter()
         .map(|n| n["category2"]["category2_code"].as_str().unwrap())
         .collect();
@@ -1053,22 +1053,22 @@ async fn test_get_category_tree_all_includes_disabled_flags() {
         .iter()
         .find(|n| n["category1"]["category1_code"] == "EXPENSE")
         .unwrap();
-    let cat2 = expense_all["children"].as_array().unwrap();
-    let food_node = cat2
+    let category2 = expense_all["children"].as_array().unwrap();
+    let food_node = category2
         .iter()
         .find(|n| n["category2"]["category2_code"] == food.as_str())
-        .expect("disabled cat2 must still appear in _all");
+        .expect("disabled category2 must still appear in _all");
     assert_eq!(
         food_node["category2"]["is_disabled"].as_i64(),
         Some(1),
-        "disabled cat2 must carry is_disabled=1 in _all"
+        "disabled category2 must carry is_disabled=1 in _all"
     );
-    let cat3_children = food_node["children"].as_array().unwrap();
-    assert_eq!(cat3_children.len(), 1);
+    let category3_children = food_node["children"].as_array().unwrap();
+    assert_eq!(category3_children.len(), 1);
     assert_eq!(
-        cat3_children[0]["is_disabled"].as_i64(),
+        category3_children[0]["is_disabled"].as_i64(),
         Some(1),
-        "disabled cat3 must carry is_disabled=1 in _all"
+        "disabled category3 must carry is_disabled=1 in _all"
     );
 
     // Sanity: the visible-only tree filters them out.
@@ -1077,9 +1077,9 @@ async fn test_get_category_tree_all_includes_disabled_flags() {
         .iter()
         .find(|n| n["category1"]["category1_code"] == "EXPENSE")
         .unwrap();
-    let visible_cat2 = visible_expense["children"].as_array().unwrap();
+    let visible_category2 = visible_expense["children"].as_array().unwrap();
     assert!(
-        !visible_cat2.iter().any(|n| n["category2"]["category2_code"] == food.as_str()),
-        "disabled cat2 must NOT appear in get_category_tree"
+        !visible_category2.iter().any(|n| n["category2"]["category2_code"] == food.as_str()),
+        "disabled category2 must NOT appear in get_category_tree"
     );
 }

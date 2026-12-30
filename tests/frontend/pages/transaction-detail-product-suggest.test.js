@@ -36,10 +36,10 @@ const HEADER = {
     tax_rounding_type: 0,
 };
 
-const cat1 = { category1_code: 'EXPENSE', category1_name_i18n: 'Expense', is_disabled: 0 };
+const category1 = { category1_code: 'EXPENSE', category1_name_i18n: 'Expense', is_disabled: 0 };
 const food = { category2_code: 'C2_E_1', category2_name_i18n: 'Food', is_disabled: 0 };
 const snack = { category3_code: 'C3_SNACK', category3_name_i18n: 'Snack', is_disabled: 0 };
-const TREE = [{ category1: cat1, children: [{ category2: food, children: [snack] }] }];
+const TREE = [{ category1: category1, children: [{ category2: food, children: [snack] }] }];
 
 const SUGGESTIONS = [
     { product_id: 1, product_name: 'Dried mango', manufacturer_name: null },
@@ -113,13 +113,13 @@ describe('detail item-name product suggestions', () => {
     test('should list suggestions with the chosen categories when the empty item name field gets focus', async () => {
         await openAddDetail();
 
-        const c2 = document.getElementById('category2-code');
-        c2.value = 'C2_E_1';
-        c2.dispatchEvent(new Event('change'));
+        const category2Select = document.getElementById('category2-code');
+        category2Select.value = 'C2_E_1';
+        category2Select.dispatchEvent(new Event('change'));
         await flush(5);
-        const c3 = document.getElementById('category3-code');
-        c3.value = 'C3_SNACK';
-        c3.dispatchEvent(new Event('change'));
+        const category3Select = document.getElementById('category3-code');
+        category3Select.value = 'C3_SNACK';
+        category3Select.dispatchEvent(new Event('change'));
         await flush(5);
 
         itemName().value = '';

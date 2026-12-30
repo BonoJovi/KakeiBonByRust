@@ -145,21 +145,21 @@ impl CategoryFilter {
     /// than silently returning the wrong rows.
     pub fn to_sql_parts(&self) -> (String, Vec<BindValue>) {
         match self {
-            CategoryFilter::Category1(cat1) => (
+            CategoryFilter::Category1(category1) => (
                 "th.CATEGORY1_CODE = ?".to_string(),
-                vec![BindValue::Str(cat1.clone())],
+                vec![BindValue::Str(category1.clone())],
             ),
-            CategoryFilter::Category2(cat1, cat2) => (
+            CategoryFilter::Category2(category1, category2) => (
                 "td.CATEGORY1_CODE = ? AND td.CATEGORY2_CODE = ?".to_string(),
-                vec![BindValue::Str(cat1.clone()), BindValue::Str(cat2.clone())],
+                vec![BindValue::Str(category1.clone()), BindValue::Str(category2.clone())],
             ),
-            CategoryFilter::Category3(cat1, cat2, cat3) => (
+            CategoryFilter::Category3(category1, category2, category3) => (
                 "td.CATEGORY1_CODE = ? AND td.CATEGORY2_CODE = ? AND td.CATEGORY3_CODE = ?"
                     .to_string(),
                 vec![
-                    BindValue::Str(cat1.clone()),
-                    BindValue::Str(cat2.clone()),
-                    BindValue::Str(cat3.clone()),
+                    BindValue::Str(category1.clone()),
+                    BindValue::Str(category2.clone()),
+                    BindValue::Str(category3.clone()),
                 ],
             ),
             CategoryFilter::None => (String::new(), Vec::new()),

@@ -306,16 +306,16 @@ async fn latent_m10_detailless_header_counted_in_detail_groupings() {
     // Header-only txn (no details): 500.
     let _t2 = insert_header(&pool, 0, 1, 500).await;
 
-    let cat1 = run(&pool, GroupBy::Category1).await.expect("Category1");
-    let cat1_total = sum_total(&cat1);
-    assert_eq!(cat1_total, -1600, "sanity: Category1 sees both headers: {:?}", cat1);
+    let category1 = run(&pool, GroupBy::Category1).await.expect("Category1");
+    let category1_total = sum_total(&category1);
+    assert_eq!(category1_total, -1600, "sanity: Category1 sees both headers: {:?}", category1);
 
     for gb in [GroupBy::Category2, GroupBy::Category3, GroupBy::Product] {
         let label = format!("{:?}", gb);
         let rows = run(&pool, gb).await.unwrap_or_else(|e| panic!("{}: {}", label, e));
         assert_eq!(
             sum_total(&rows),
-            cat1_total,
+            category1_total,
             "{} total must equal Category1 total (detail-less header dropped?): {:?}",
             label,
             rows
@@ -378,18 +378,18 @@ async fn latent_l9_category2_rounding_drift_is_bounded() {
     insert_detail_full(&pool, t, 1, Some("FOOD"), Some("RICE"), Some(1), 999, 8, Some(1078)).await;
     insert_detail_full(&pool, t, 2, Some("DAILY"), Some("RICE"), Some(1), 999, 8, Some(1078)).await;
 
-    let cat1 = run(&pool, GroupBy::Category1).await.expect("Category1");
-    assert_eq!(sum_total(&cat1), -2157, "sanity: {:?}", cat1);
+    let category1 = run(&pool, GroupBy::Category1).await.expect("Category1");
+    assert_eq!(sum_total(&category1), -2157, "sanity: {:?}", category1);
 
-    let cat2 = run(&pool, GroupBy::Category2).await.expect("Category2");
-    assert_eq!(cat2.len(), 2, "{:?}", cat2);
-    assert_eq!(sum_total(&cat2), -2156, "per-group rounding: {:?}", cat2);
-    let drift = (sum_total(&cat2) - sum_total(&cat1)).abs();
+    let category2 = run(&pool, GroupBy::Category2).await.expect("Category2");
+    assert_eq!(category2.len(), 2, "{:?}", category2);
+    assert_eq!(sum_total(&category2), -2156, "per-group rounding: {:?}", category2);
+    let drift = (sum_total(&category2) - sum_total(&category1)).abs();
     assert!(
-        drift <= cat2.len() as i64 - 1,
+        drift <= category2.len() as i64 - 1,
         "drift must stay within (groups − 1) yen for a single tax rate: {} for {:?}",
         drift,
-        cat2
+        category2
     );
 }
 

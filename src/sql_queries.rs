@@ -241,7 +241,7 @@ ORDER BY LANG_CODE
 
 // PR4 (Fable-5 #24): category.rs count queries used for either a
 // "already populated?" guard or as the incremental suffix for the next
-// CATEGORY{2,3}_CODE (`C2_{USER}_{CAT1}_{count+1}`).
+// CATEGORY{2,3}_CODE (`C2_{USER}_{CATEGORY1}_{count+1}`).
 pub const CATEGORY2_COUNT_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY2 WHERE USER_ID = ?";
 
 pub const CATEGORY2_COUNT_BY_USER_AND_CATEGORY1: &str =

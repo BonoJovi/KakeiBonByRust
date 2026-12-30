@@ -130,7 +130,7 @@ pub(crate) async fn populate_default_categories_in_tx(
     }
     
     // Insert CATEGORY1_I18N records
-    let cat1_i18n = [
+    let category1_i18n = [
         ("EXPENSE", "en", "Expense"),
         ("EXPENSE", "ja", "支出"),
         ("INCOME", "en", "Income"),
@@ -139,7 +139,7 @@ pub(crate) async fn populate_default_categories_in_tx(
         ("TRANSFER", "ja", "振替"),
     ];
     
-    for (code, lang, name) in cat1_i18n.iter() {
+    for (code, lang, name) in category1_i18n.iter() {
         sqlx::query(sql_queries::CATEGORY_INSERT_CATEGORY1_I18N)
             .bind(user_id)
             .bind(code)
