@@ -7,7 +7,8 @@ import { setupLanguageMenuHandlers, setupLanguageMenu } from './language-menu.js
 import * as session from './session.js';
 import { showToast } from './toast.js';
 import { HTML_FILES } from './html-files.js';
-import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { formatApiError } from './master-crud.js';
+import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, API_ERROR_CODES } from './consts.js';
 
 // PR14 (Fable-5 #21): map an auth-error object from the backend to a
 // localised toast. Auth commands return structured `ApiError { code,
@@ -17,9 +18,6 @@ import { formatApiError, API_ERROR_CODES } from './master-crud.js';
 // working for the two check paths in `validate_password`. Returns
 // `null` for unclassified errors so the caller can fall back to a
 // generic prefix + `formatApiError(err)`.
-const AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS = 'auth_invalid_credentials';
-const AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED = 'auth_setup_completed';
-
 function mapAuthErrorCode(err) {
     if (!err || typeof err !== 'object') return null;
     switch (err.code) {

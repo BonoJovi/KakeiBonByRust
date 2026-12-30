@@ -121,9 +121,8 @@ impl SettingsManager {
     fn back_up_corrupt_file(path: &PathBuf, content: &str) -> Result<PathBuf, SettingsError> {
         use std::io::Write;
 
-        const MAX_BACKUPS: u32 = 100;
         let mut last_error = None;
-        for n in 1..=MAX_BACKUPS {
+        for n in 1..=crate::consts::MAX_CORRUPT_SETTINGS_BACKUPS {
             let mut name = path.clone().into_os_string();
             name.push(if n == 1 { ".corrupt".to_string() } else { format!(".corrupt.{}", n) });
             let candidate = PathBuf::from(name);

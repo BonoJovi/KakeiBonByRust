@@ -12,14 +12,9 @@ import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar, handleLogout, handleQuit } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_I18N_NAME_LEN } from './consts.js';
+import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES } from './consts.js';
 import { escapeHtml } from './escape-html.js';
-import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
-
-// Category level constants
-const LEVEL_CATEGORY1 = 1;
-const LEVEL_CATEGORY2 = 2;
-const LEVEL_CATEGORY3 = 3;
+import { mapMasterErrorCode, formatApiError } from './master-crud.js';
 
 let categories = [];
 let expandedCategories = new Set();

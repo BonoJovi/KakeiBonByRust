@@ -10,6 +10,7 @@ import { createMenuBar } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
+import { CHART_COLORS } from './consts.js';
 
 console.log('dashboard.js loaded');
 
@@ -19,13 +20,6 @@ let charts = {
     categoryBar: null,
     monthlyTrend: null
 };
-
-// Color palette for charts
-const CHART_COLORS = [
-    '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0',
-    '#9966FF', '#FF9F40', '#E7E9ED', '#C9CBCF',
-    '#7CB342', '#F06292', '#4DD0E1', '#FFD54F'
-];
 
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('[DOMContentLoaded] DOM loaded');

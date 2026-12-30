@@ -7,6 +7,7 @@ use chrono::{Datelike, NaiveDate};
 use sqlx::SqlitePool;
 
 use crate::services::period::{monthly_period_bounds, yearly_period_bounds};
+use crate::consts::NO_DETAILS_GROUP_KEY;
 pub use crate::types::aggregation::{BindValue, DateFilter, AmountFilter, CategoryFilter, WeekStart, GroupBy, OrderField, SortOrder, AggregationFilter, AggregationRequest, AggregationResult, AggregationError};
 
 // =============================================================================
@@ -685,9 +686,6 @@ ORDER BY {} {}
 ///
 /// The two branches remain exhaustive complements so no row silently
 /// drops out of both sums.
-/// Group key of the Category2 / Category3 / Product group that holds headers
-/// without details (latent-audit M10).
-pub const NO_DETAILS_GROUP_KEY: &str = "__NO_DETAILS__";
 
 /// Category2 / Category3 / Product aggregation. Tax is rounded per
 /// (transaction × group × tax rate) slice, while the header total rounds once

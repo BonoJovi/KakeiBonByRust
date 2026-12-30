@@ -4,6 +4,23 @@
 #![allow(dead_code)]
 
 // ============================================================================
+// Embedded SQL Files
+// ============================================================================
+
+// Both files are embedded at compile time. Reading them via
+// std::fs::read_to_string with a CWD-relative path silently works under
+// `cargo tauri dev` (CWD = project root) but crashes the installed .msi/.exe,
+// because the installed app's CWD is the install directory and `res/sql/` is
+// not shipped there.
+
+/// The schema and seed data that `db.rs` runs at every startup.
+pub const INIT_SQL: &str = include_str!("../res/sql/dbaccess.sql");
+
+/// Default categories for a new user (`category.rs`); `:pUserID` is replaced
+/// with the user's id before it runs.
+pub const DEFAULT_CATEGORIES_SEED: &str = include_str!("../res/sql/default_categories_seed.sql");
+
+// ============================================================================
 // Authentication Service Queries
 // ============================================================================
 

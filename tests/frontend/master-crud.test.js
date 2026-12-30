@@ -55,8 +55,9 @@ jest.unstable_mockModule('../../res/js/validation-display.js', () => ({
 }));
 
 // Import under test AFTER the mocks are set up.
-const { mapMasterErrorCode, saveMasterEntry, formatApiError, API_ERROR_CODES } =
+const { mapMasterErrorCode, saveMasterEntry, formatApiError } =
     await import('../../res/js/master-crud.js');
+const { API_ERROR_CODES } = await import('../../res/js/consts.js');
 
 beforeEach(() => {
     toastSpy.mockClear();

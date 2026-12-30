@@ -6,21 +6,7 @@ use argon2::{
     Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
 pub use crate::types::security::SecurityError;
-
-/// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
-/// 16 bytes is the sweet spot: comfortably above the 8-byte lower bound
-/// `derive_encryption_key` enforces (and comfortably above the 4-byte
-/// `user_id` width the pre-fix code used), while still small enough to
-/// go into the row without ceremony.
-pub const ENCRYPTION_SALT_LEN: usize = 16;
-
-/// Argon2 associated data for the field-encryption key (Devin security
-/// review, round 3). It keeps the key apart from the password hash in
-/// `USERS.PAW`: both use the same Argon2id parameters, and without this
-/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
-/// could use the stored hash bytes as the key. Changing it changes every
-/// key, so bump the version only together with a re-encryption step.
-const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
+use crate::consts::{ENCRYPTION_KEY_CONTEXT, ENCRYPTION_SALT_LEN};
 
 impl std::fmt::Display for SecurityError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

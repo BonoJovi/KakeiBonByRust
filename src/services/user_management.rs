@@ -2,12 +2,10 @@ use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
 use crate::api_error::ApiError;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
-use crate::consts::{ROLE_ADMIN, ROLE_USER};
+use crate::consts::{ROLE_ADMIN, ROLE_USER, USER_ENTITY_LABEL, USERNAME_LABEL};
 use crate::sql_queries;
 use super::encryption::EncryptionService;
 pub use crate::types::user_management::{UserInfo, UserManagementError};
-
-const ENTITY_LABEL: &str = "User";
 
 impl std::fmt::Display for UserManagementError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -41,9 +39,6 @@ fn validate_username(username: &str) -> Result<(), UserManagementError> {
         .map_err(UserManagementError::Validation)
 }
 
-/// Field label shared with `services::auth` so both user-creation paths
-/// report the same "Username cannot be empty" / length messages.
-pub(crate) const USERNAME_LABEL: &str = "Username";
 
 impl std::error::Error for UserManagementError {}
 
@@ -78,10 +73,10 @@ impl From<SecurityError> for UserManagementError {
 impl From<UserManagementError> for ApiError {
     fn from(err: UserManagementError) -> Self {
         match err {
-            UserManagementError::UserNotFound => ApiError::not_found(ENTITY_LABEL),
-            UserManagementError::AdminUserCannotBeDeleted => ApiError::admin_protected(ENTITY_LABEL),
+            UserManagementError::UserNotFound => ApiError::not_found(USER_ENTITY_LABEL),
+            UserManagementError::AdminUserCannotBeDeleted => ApiError::admin_protected(USER_ENTITY_LABEL),
             UserManagementError::LastGeneralUser => ApiError::last_general_user(),
-            UserManagementError::DuplicateUsername => ApiError::duplicate_name(ENTITY_LABEL),
+            UserManagementError::DuplicateUsername => ApiError::duplicate_name(USER_ENTITY_LABEL),
             UserManagementError::InvalidRole => ApiError::validation("Invalid role"),
             UserManagementError::OldPasswordIncorrect => ApiError::old_password_incorrect(),
             UserManagementError::EncryptedDataPresent => ApiError::password_reset_encrypted_data(),

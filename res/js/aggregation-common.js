@@ -4,21 +4,7 @@
 import i18n from './i18n.js';
 import { formatApiError } from './master-crud.js';
 import { formatLocalDate } from './format-local-date.js';
-
-/**
- * Render aggregation results to table
- * @param {Array} results - Aggregation results
- * @param {HTMLElement} tbody - Table body element
- * @param {HTMLElement} tfoot - Table footer element
- */
-/**
- * Group-by axes where one transaction can appear in more than one result
- * row: a TRANSFER is in both its FROM and TO account rows, and a transaction
- * whose details span several categories / products is in each of those rows.
- * On these axes the rows' counts cannot be summed into a transaction count
- * (latent-audit M11), so the total row shows no count or average.
- */
-const MULTI_ROW_GROUP_BYS = new Set(['account', 'category2', 'category3', 'product']);
+import { MULTI_ROW_GROUP_BYS, NOT_APPLICABLE } from './consts.js';
 
 /**
  * Whether per-row `count` values can be summed into the total row's
@@ -30,9 +16,12 @@ export function isCountAdditive(groupBy) {
     return !MULTI_ROW_GROUP_BYS.has(groupBy);
 }
 
-/** Placeholder for total-row cells that have no meaningful value. */
-export const NOT_APPLICABLE = '—';
-
+/**
+ * Render aggregation results to table
+ * @param {Array} results - Aggregation results
+ * @param {HTMLElement} tbody - Table body element
+ * @param {HTMLElement} tfoot - Table footer element
+ */
 export function renderResults(results, tbody, tfoot, groupBy) {
     // Clear existing rows
     tbody.innerHTML = '';

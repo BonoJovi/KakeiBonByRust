@@ -10,9 +10,9 @@ import { getCurrentSessionUser } from './session.js';
 import { createMenuBar, handleLogout, handleQuit } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_NAME_LEN, MAX_MEMO_LEN } from './consts.js';
+import { MAX_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, PRODUCT_DRAFT_KEY, API_ERROR_CODES } from './consts.js';
 import { escapeHtml } from './escape-html.js';
-import { saveMasterEntry, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { saveMasterEntry, formatApiError } from './master-crud.js';
 
 console.log('=== PRODUCT-MANAGEMENT.JS LOADED ===');
 
@@ -37,17 +37,6 @@ let returnToTransactionId = null;
 // Side-trip return while a save is running (see the modal's onSave / onClose).
 let saveInFlight = false;
 let returnAfterSave = false;
-const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
-
-// Holds the in-flight product-modal state while the user side-jumps to
-// manufacturer-management to register a new manufacturer. The return trip
-// (manufacturer save → "Back to product entry") lands on
-// product-management.html?restore_product=1, which consumes this draft to
-// re-open the product modal in its original state — including the
-// just-registered manufacturer pre-selected and the original
-// "Back to detail entry" target if the user originally came from the
-// detail modal.
-const PRODUCT_DRAFT_KEY = 'kakeibon.product_draft.v1';
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async () => {

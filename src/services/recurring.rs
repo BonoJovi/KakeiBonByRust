@@ -9,11 +9,10 @@ use crate::api_error::ApiError;
 use crate::services::holiday::{is_non_business_day, shift_for_holidays, HolidayShift};
 use crate::services::period::end_of_month;
 use crate::{sql_queries, consts, validation};
+use crate::consts::RECURRING_RULE_ENTITY_LABEL;
 pub use crate::types::recurring::{Cycle, MonthlyDayRule, CyclicSpec, CycleColumns, RecurringError, SaveRecurringRuleRequest, CreateRecurringRuleResult, RecurringRuleSummary};
 #[cfg(test)]
 pub use crate::types::recurring::SaveRecurringRuleDetailRequest;
-
-const ENTITY_LABEL: &str = "Recurring rule";
 
 /// 周期仕様と期間（START_DATE, END_DATE; 両端含む）から発生日を列挙する。
 /// 起点（anchor / day_rule）は cycle 側に閉じ込め、`start..=end` は期間フィルタ専用。
@@ -25,7 +24,7 @@ const ENTITY_LABEL: &str = "Recurring rule";
 /// 逆に暦日が範囲のすぐ外でシフト後が範囲内（例：開始日 10/26(月) に対する
 /// 10/25(日) の翌営業日シフト）も採用する。以前は暦日だけで範囲を判定して
 /// いたため、この発生日が黙って落ちていた (latent-scan2 R1)。そのため候補は
-/// 範囲の前後 [`SHIFT_WINDOW_DAYS`] 日まで広げて作る。
+/// 範囲の前後 [`consts::HOLIDAY_SHIFT_WINDOW_DAYS`] 日まで広げて作る。
 /// シフト後にソートのみ行い、重複は除去しない（同日に複数発生は意味のある
 /// 情報として保持）。
 pub fn generate_dates(
@@ -38,7 +37,7 @@ pub fn generate_dates(
 }
 
 /// [`generate_dates`], refused when a holiday shift moves some date further
-/// than [`SHIFT_WINDOW_DAYS`]: candidates are generated only that far
+/// than [`consts::HOLIDAY_SHIFT_WINDOW_DAYS`]: candidates are generated only that far
 /// outside the period and holidays are loaded only that far, so a longer
 /// run of non-business days could silently drop or misplace an occurrence
 /// (CodeRabbit on #171). Returns the first such calendar date as the error.
@@ -66,7 +65,7 @@ fn generate_dates_inner(
 
     let shifting = !matches!(spec.holiday_shift, HolidayShift::None);
     let (lo, hi) = if shifting {
-        let pad = Days::new(SHIFT_WINDOW_DAYS);
+        let pad = Days::new(consts::HOLIDAY_SHIFT_WINDOW_DAYS);
         (
             start.checked_sub_days(pad).unwrap_or(start),
             end.checked_add_days(pad).unwrap_or(end),
@@ -118,7 +117,7 @@ fn generate_dates_inner(
         .into_iter()
         .filter_map(|d| {
             let s = shift_for_holidays(d, spec.holiday_shift, holidays);
-            if (s - d).num_days().unsigned_abs() > SHIFT_WINDOW_DAYS && too_far.is_none() {
+            if (s - d).num_days().unsigned_abs() > consts::HOLIDAY_SHIFT_WINDOW_DAYS && too_far.is_none() {
                 too_far = Some(d);
             }
             (in_period(d) || in_period(s)).then_some(s)
@@ -127,11 +126,6 @@ fn generate_dates_inner(
     shifted.sort();
     (shifted, too_far)
 }
-
-/// How far outside the rule's period a calendar date is still generated so
-/// that a holiday shift can bring it inside (latent-scan2 R1). Matches the
-/// ±14-day window `holiday::fetch_holidays` loads.
-const SHIFT_WINDOW_DAYS: u64 = 14;
 
 fn generate_daily(
     interval: u32,
@@ -644,7 +638,7 @@ impl From<sqlx::Error> for RecurringError {
 impl From<RecurringError> for ApiError {
     fn from(err: RecurringError) -> Self {
         match err {
-            RecurringError::NotFound => ApiError::not_found(ENTITY_LABEL),
+            RecurringError::NotFound => ApiError::not_found(RECURRING_RULE_ENTITY_LABEL),
             RecurringError::Validation(msg) => ApiError::validation(msg),
             RecurringError::TransferSameAccount => ApiError::transfer_same_account(),
             RecurringError::AccountRequired => ApiError::account_required(),

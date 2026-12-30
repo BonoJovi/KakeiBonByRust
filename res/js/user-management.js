@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { HTML_FILES } from './html-files.js';
@@ -14,7 +14,7 @@ import { invalidatePeriodSettingsCache } from './period.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { formatUtcAsLocalDateTime } from './format-local-date.js';
 import { showToast } from './toast.js';
-import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { mapMasterErrorCode, formatApiError } from './master-crud.js';
 
 let currentUsers = [];
 let editingUserId = null;

@@ -5,7 +5,7 @@ import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, MAX_ACCOUNT_CODE_LEN } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, MAX_ACCOUNT_CODE_LEN, API_ERROR_CODES } from './consts.js';
 import { Modal } from './modal.js';
 import { setupIndicators } from './indicators.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
@@ -13,7 +13,7 @@ import { createMenuBar, handleLogout, handleQuit } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
-import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { mapMasterErrorCode, formatApiError } from './master-crud.js';
 
 console.log('=== ACCOUNT-MANAGEMENT.JS LOADED - ALL imports enabled ===');
 console.log('invoke:', typeof invoke);

@@ -90,38 +90,15 @@ const CONSTANT_FILES = [
 
 test('should define constants in consts.rs when the production Rust sources are read', () => {
     const files = productionRustFiles.filter((f) => !CONSTANT_FILES.includes(f));
-    expect(countMatches(files, /^\s*(?:pub(?:\(\w+\))? )?const [A-Z]/gm, productionPart)).toEqual({
-        'src/db.rs': 2,
-        'src/security.rs': 2,
-        'src/services/account.rs': 3,
-        'src/services/aggregation.rs': 1,
-        'src/services/category.rs': 2,
-        'src/services/manufacturer.rs': 1,
-        'src/services/product.rs': 1,
-        'src/services/recurring.rs': 2,
-        'src/services/shop.rs': 1,
-        'src/services/transaction.rs': 3,
-        'src/services/user_management.rs': 2,
-        'src/settings.rs': 1,
-    });
+    expect(countMatches(files, /^\s*(?:pub(?:\(\w+\))? )?const [A-Z]/gm, productionPart)).toEqual({});
 });
 
 test('should define constants in consts.js when the screen scripts are read', () => {
     const files = jsFiles.filter((f) => !CONSTANT_FILES.includes(f));
     expect(countMatches(files, /^(?:export )?const [A-Z][A-Z0-9_]* =/gm)).toEqual({
-        'res/js/aggregation-common.js': 2,
-        'res/js/category-management.js': 3,
-        'res/js/confirm-dialog.js': 1,
-        'res/js/dashboard.js': 1,
-        'res/js/manufacturer-management.js': 1,
-        'res/js/master-crud.js': 1,
-        'res/js/menu.js': 2,
-        'res/js/period.js': 1,
-        'res/js/product-management.js': 2,
-        'res/js/toast.js': 8,
-        'res/js/transaction-detail-management.js': 2,
-        'res/js/transaction-management.js': 2,
-        'res/js/validation-display.js': 4,
+        // The toast's stylesheet template; it builds CSS from the toast
+        // constants in consts.js and belongs to the component that injects it.
+        'res/js/toast.js': 1,
     });
 });
 

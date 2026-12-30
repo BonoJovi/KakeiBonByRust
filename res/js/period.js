@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { formatLocalDate } from './format-local-date.js';
+import { MAX_PERIOD_STEPS } from './consts.js';
 
 let cachedSettings = null;
 
@@ -43,8 +44,6 @@ export async function fetchMonthlyPeriodBounds(year, month) {
 /// MAX_PERIOD_STEPS only guards against a backend that never answers with
 /// a matching period (latent-scan2 A3). Falls back to the calendar month
 /// when the backend cannot answer.
-const MAX_PERIOD_STEPS = 6;
-
 export async function findMonthlyPeriodContaining(date) {
     const day = formatLocalDate(date);
     const calendar = { year: date.getFullYear(), month: date.getMonth() + 1 };

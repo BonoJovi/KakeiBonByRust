@@ -1,14 +1,12 @@
 use sqlx::SqlitePool;
 use crate::api_error::ApiError;
 use crate::consts;
+use crate::consts::{ACCOUNT_CODE_LABEL, ACCOUNT_NAME_LABEL, ACCOUNT_ENTITY_LABEL};
 use crate::services::master_data;
 use crate::sql_queries;
 use crate::validation;
 pub use crate::types::account::{AccountTemplate, Account, AccountBalance, AddAccountRequest, UpdateAccountRequest};
 
-const CODE_LABEL: &str = "Account code";
-const NAME_LABEL: &str = "Account name";
-const ENTITY_LABEL: &str = "Account";
 // The per-user "unspecified" account must never be deleted, disabled or
 // edited: transactions and recurring rules point at it.
 use consts::NONE_ACCOUNT_CODE;
@@ -132,7 +130,7 @@ pub async fn add_account(
     // Checked on add only: the code cannot be changed after it is saved,
     // and update_account uses it just to find the row, so a code saved
     // before this limit existed stays editable.
-    validation::validate_max_chars(CODE_LABEL, &request.account_code, consts::MAX_ACCOUNT_CODE_LEN)
+    validation::validate_max_chars(ACCOUNT_CODE_LABEL, &request.account_code, consts::MAX_ACCOUNT_CODE_LEN)
         .map_err(ApiError::validation)?;
     reject_none_account(&request.account_code)?;
     let is_disabled = request.is_disabled.unwrap_or(0);
@@ -143,12 +141,12 @@ pub async fn add_account(
     // the bare `validate_max_chars`) closes a gap where a request coming in
     // through a direct `invoke` — bypassing the frontend guard at
     // account-management.js:286-288 — could persist an all-whitespace name.
-    validation::validate_master_name(NAME_LABEL, &request.account_name)
+    validation::validate_master_name(ACCOUNT_NAME_LABEL, &request.account_name)
         .map_err(ApiError::validation)?;
 
     // Check for duplicate code (only active accounts)
     if check_duplicate_code(pool, user_id, &request.account_code).await? {
-        return Err(ApiError::duplicate_code(ENTITY_LABEL));
+        return Err(ApiError::duplicate_code(ACCOUNT_ENTITY_LABEL));
     }
 
     // Get next display order
@@ -189,7 +187,7 @@ pub async fn update_account(
     // the bare `validate_max_chars`) closes a gap where a request coming in
     // through a direct `invoke` — bypassing the frontend guard at
     // account-management.js:286-288 — could persist an all-whitespace name.
-    validation::validate_master_name(NAME_LABEL, &request.account_name)
+    validation::validate_master_name(ACCOUNT_NAME_LABEL, &request.account_name)
         .map_err(ApiError::validation)?;
     master_data::validate_is_disabled(request.is_disabled)?;
 
@@ -211,7 +209,7 @@ pub async fn update_account(
         .await?
         .rows_affected();
     if affected == 0 {
-        return Err(ApiError::not_found(ENTITY_LABEL));
+        return Err(ApiError::not_found(ACCOUNT_ENTITY_LABEL));
     }
 
     Ok("Account updated successfully".to_string())
@@ -245,7 +243,7 @@ pub async fn delete_account(
         .bind(&account_code)
         .fetch_one(&mut *tx)
         .await?;
-    master_data::reject_if_in_use(ENTITY_LABEL, in_use)?;
+    master_data::reject_if_in_use(ACCOUNT_ENTITY_LABEL, in_use)?;
 
     // Same rows_affected treatment as delete_shop / delete_manufacturer /
     // delete_product (PR3, Fable-5 #26): 0 rows maps to NotFound instead of
@@ -257,7 +255,7 @@ pub async fn delete_account(
         .await?
         .rows_affected();
     if affected == 0 {
-        return Err(ApiError::not_found(ENTITY_LABEL));
+        return Err(ApiError::not_found(ACCOUNT_ENTITY_LABEL));
     }
     tx.commit().await?;
 

@@ -6,7 +6,7 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, ROLE_ADMIN, ROLE_USER, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT } from './consts.js';
+import { TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, ROLE_ADMIN, ROLE_USER, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT, SUMMARY_MAX_CHARS, CANCELLATION_LOCKED_FIELDS, API_ERROR_CODES } from './consts.js';
 import { Modal } from './modal.js';
 import { getCurrentSessionUser, isSessionAuthenticated, setSessionSourceScreen, getSessionModalState, setSessionModalState, clearSessionModalState } from './session.js';
 import { createMenuBar } from './menu.js';
@@ -16,7 +16,7 @@ import { showValidationError, clearValidationError, showMaxLengthError, attachCh
 import { showToast } from './toast.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
-import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { formatApiError } from './master-crud.js';
 import { missingRequiredAccounts } from './required-accounts.js';
 
 let currentUserId = null;
@@ -552,8 +552,6 @@ function createTransactionItem(transaction) {
     return item;
 }
 
-const SUMMARY_MAX_CHARS = 20;
-
 /**
  * The list row's description: the first detail's item name, followed by
  * " etc." when the transaction has more than one detail; the memo when it
@@ -727,10 +725,6 @@ let saveBeforeDetailsModal = null;
 let cancellationModal = null;
 // The header of the transaction being edited, as loaded (cancellation).
 let loadedTransaction = null;
-
-// Fields a cancelled expense and its refund cannot change (the backend
-// refuses them with cancellation_locked).
-const CANCELLATION_LOCKED_FIELDS = ['category1', 'from-account', 'to-account', 'total-amount', 'is-scheduled'];
 
 function initializeTransactionModal() {
     const category1Select = document.getElementById('category1');

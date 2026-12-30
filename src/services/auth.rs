@@ -57,7 +57,7 @@ impl From<AuthError> for crate::api_error::ApiError {
 /// management applies (latent-audit L25).
 fn validate_registration_username(username: &str) -> Result<(), AuthError> {
     crate::validation::validate_username(
-        crate::services::user_management::USERNAME_LABEL,
+        crate::consts::USERNAME_LABEL,
         username,
     )
     .map_err(AuthError::Validation)
