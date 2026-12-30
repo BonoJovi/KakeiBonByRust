@@ -49,8 +49,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.0-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - name: No unwrap() in production Rust
-        run: cargo clippy --quiet --lib -- -A warnings -D clippy::unwrap_used
+      - name: No unwrap() in production Rust, standard naming style
+        run: cargo clippy --quiet --lib -- -A warnings -D nonstandard_style -D clippy::unwrap_used
 
       - name: Run backend tests
         run: cargo test

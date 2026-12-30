@@ -29,11 +29,48 @@ Hooks in `.claude/settings.json` enforce these automatically:
 |------|------|
 | Before an edit or `git commit` | Blocked while `main` is checked out (rule 1). Files changed through the shell are only stopped at the commit |
 | After an edit | JS / JSON / shell syntax, duplicate RESOURCE_ID (rule 3) |
-| End of a turn | If related files changed: clippy `unwrap_used` (rule 6), `cargo test`, Jest (`project-rules.test.js`: rules 5 and 7, and ja/en text exists for every i18n key; hardcoded strings are not detected) |
+| End of a turn | If related files changed: clippy `unwrap_used` (rule 6) and Rust naming style, `cargo test`, Jest (`project-rules.test.js`: rules 5 and 7, ja/en text for every i18n key, JS naming style, no new constants, types or Rust tests outside their place). Hardcoded strings, abbreviations and magic numbers are not detected |
 
-- When a check fails, fix the cause. Never skip, delete or loosen a test, or raise a number in `project-rules.test.js`, to get past it
+- When a check fails, fix the cause. Never skip, delete or loosen a test, or raise a number in `project-rules.test.js`, to get past it. Lower the number when you move something to its place
 - Run them by hand: `.claude/hooks/run-checks.sh [rust|frontend]`
 - What runs is set in `.claude/checks.conf`; how the hooks work: `.claude/hooks/README.md`
+
+## Naming
+
+| What | Rust | JavaScript |
+|------|------|------------|
+| Function, variable, argument | `snake_case` | `camelCase` |
+| Struct, enum, class | `PascalCase` | `PascalCase` |
+| Constant | `UPPER_SNAKE_CASE` | `UPPER_SNAKE_CASE` |
+| File | `snake_case.rs` | `kebab-case.js` |
+
+- **Same thing, same word**: before naming something, search for the word already in use. Request and response fields match the DB column name
+- **No private abbreviations**: `category1_code`, not `cat1_code` or `c2`. Fine to shorten: `id`, `db`, `tx`, `i18n`, `lang`, `e` (caught error), `_dt` (timestamp column), JS `Btn` / `El` suffixes for DOM elements
+- **A digit in a name** is only for a domain term (`category1` to `category3` are the category levels). Never number variables to tell them apart (`data1`, `data2`): say what differs
+- **Functions start with a verb**: `get`, `add`, `update`, `delete`, `validate`; JS also `handle` (event), `setup` (attach listeners), `load` (fetch and show), `render` (draw), `init` (not `initialize`)
+- **Booleans** read as yes/no: `is_`, `has_`, `can_`, `should_`
+- **Units** go in the name when the type does not show them: `DEBOUNCE_MS`, `MAX_NAME_LEN`
+- **SQL constants**: `{TABLE_OR_SCOPE}_{ACTION}`, such as `CATEGORY2_UPDATE`; test-only ones start with `TEST_`
+- **Tests**: `should_{result}_when_{condition}` in Rust, `'should ... when ...'` in Jest
+
+## Where Definitions Live
+
+New definitions go here. Existing ones elsewhere move during refactoring, not as a side effect of other work.
+
+| What | Where |
+|------|-------|
+| SQL | `src/sql_queries.rs`, under its service's heading |
+| Constants | `src/consts.rs` / `res/js/consts.js`, under a heading per responsibility. A value both sides use has the same name in both. Error codes: `src/api_error.rs`; page names: `res/js/html-files.js` |
+| Enums and data structs | `src/types/<responsibility>.rs`, such as `types/transaction.rs` (create it when first needed) |
+| Rust tests | `unit_tests/<module>.rs` beside the module, attached with `#[cfg(test)] #[path = "unit_tests/<module>.rs"] mod tests;` so private functions stay testable. No new tests inside a production file |
+| JS tests | `tests/frontend/`, screens in `tests/frontend/pages/` |
+
+- **No magic numbers**: limits, codes, durations and positions get a named constant. Exempt: 0, 1 and arithmetic that explains itself (12 months, 7 days)
+- **No positions**: read DB columns by name (`row.get("ROLE")`, not `row.get(3)`) and find DOM elements by id, not `items[3]`
+- **Codes that form a set** (roles, rounding types) are an enum in Rust rather than loose numbers
+- **Long comments** about a value or field go on its definition, not where it is used
+- **Local variables stay in their function.** Never move one to a shared or global variable to tidy up. If it needs explaining, give it a better name or split the function
+- A service struct (`XxxService`) and its methods stay in the service file, and so does JS screen state
 
 ## Working Practices
 
