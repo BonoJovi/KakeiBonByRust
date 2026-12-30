@@ -9,7 +9,7 @@ import { createMenuBar } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
-import { MIN_YEAR, MAX_YEAR } from './consts.js';
+import { MIN_YEAR, MAX_YEAR, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
 import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart, formatAmount } from './dashboard-charts.js';
 
 console.log('dashboard.js loaded');
@@ -611,25 +611,22 @@ function showMaintenanceMessage(type, text) {
     div.textContent = text;
 }
 
-// Map rounding/included codes to short human-readable labels for the change
-// log textarea. Inlined here (rather than via i18n resources) because the
-// labels appear only in this one place and live with the rest of the
-// maintenance UI logic.
+// Name the tax rounding / tax-included codes (consts.js) for the change log
 function roundingLabel(value) {
-    const isJa = i18n.getCurrentLanguage && i18n.getCurrentLanguage() === 'ja';
-    const map = isJa
-        ? { 0: '切捨', 1: '四捨五入', 2: '切上' }
-        : { 0: 'Down', 1: 'Half-up', 2: 'Up' };
-    return map[value] ?? `?(${value})`;
+    switch (value) {
+        case TAX_ROUND_DOWN: return i18n.t('common.tax_round_down');
+        case TAX_ROUND_HALF_UP: return i18n.t('common.tax_round_half_up');
+        case TAX_ROUND_UP: return i18n.t('common.tax_round_up');
+        default: return `?(${value})`;
+    }
 }
 
 function includedLabel(value) {
-    const isJa = i18n.getCurrentLanguage && i18n.getCurrentLanguage() === 'ja';
-    // 0 = TAX_INCLUDED (税込), 1 = TAX_EXCLUDED (税抜)
-    const map = isJa
-        ? { 0: '税込', 1: '税抜' }
-        : { 0: 'Incl', 1: 'Excl' };
-    return map[value] ?? `?(${value})`;
+    switch (value) {
+        case TAX_INCLUDED: return i18n.t('common.tax_included');
+        case TAX_EXCLUDED: return i18n.t('common.tax_excluded');
+        default: return `?(${value})`;
+    }
 }
 
 function formatChangeEntry(entry) {
