@@ -10,6 +10,13 @@ body {
     padding: 0;
     font-family: Arial, sans-serif;
     font-size: var(--base-font-size);
+    /* Unitless, so every line is the same multiple of its font size in both
+       languages. With "normal" the line box follows the font, and Japanese falls
+       back from Arial to a CJK font whose ascent and descent are taller, so
+       lines, buttons and inputs grew when the language was switched to
+       Japanese. 1.45 is about what that CJK font gave, so Japanese screens
+       keep their height and English ones match them. */
+    line-height: 1.45;
     overflow: hidden;
     height: 100vh;
     display: flex;
@@ -506,4 +513,13 @@ button {
 select,
 textarea {
     font-size: 1em;
+}
+
+/* Form controls do not inherit line-height on their own: take body's, so a
+   button or input is as tall in English as in Japanese. */
+input,
+button,
+select,
+textarea {
+    line-height: inherit;
 }
