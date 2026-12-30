@@ -6,7 +6,7 @@ Claude remembering them.
 | File | Event | Does | Generic? |
 |------|-------|------|----------|
 | `../settings.json` | - | Connects the scripts to the events | yes |
-| `guard-branch.sh` | PreToolUse | Blocks edits and `git commit` on a protected branch | yes |
+| `guard-branch.sh` | PreToolUse | Blocks the Edit/Write tools and `git commit` on a protected branch; shell edits (`sed -i`) are only stopped at the commit | yes |
 | `check-edit.sh` | PostToolUse | Quick check of the edited file | yes |
 | `run-checks.sh` | Stop, SessionStart | Runs the tests for whatever changed | yes |
 | `lib.sh` | - | Loads the config | yes |

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse: block edits and `git commit` while a protected branch is checked out.
-# This catches slips; it is not a security boundary.
+# This catches slips; it is not a security boundary. Files changed through the
+# shell (sed -i) are not detected until the commit.
 set -u
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

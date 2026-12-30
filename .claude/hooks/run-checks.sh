@@ -8,7 +8,7 @@
 #                              so a session that changes nothing runs nothing
 #
 # Results are kept in .git/claude-checks: NAME.passed and NAME.failed hold a hash of
-# the suite's files, NAME.log the output. Hashing the files, rather than watching
+# the suite's files and definition, NAME.log the output. Hashing the files, rather than watching
 # the Edit tool, also catches changes made through shell commands.
 set -u
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -18,9 +18,13 @@ state=$(git rev-parse --absolute-git-dir)/claude-checks
 mkdir -p "$state"
 
 fingerprint() {
+    # The definition is part of the hash: a changed command has not passed yet.
     # shellcheck disable=SC2086  # paths are a space-separated list
-    git ls-files -z -co --exclude-standard -- ${suite_paths[$1]} | sort -zu |
-        xargs -0 -r sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1
+    {
+        printf '%s\n' "${suite_cmd[$1]}" "${suite_paths[$1]}"
+        git ls-files -z -co --exclude-standard -- ${suite_paths[$1]} | sort -zu |
+            xargs -0 -r sha256sum 2>/dev/null
+    } | sha256sum | cut -d' ' -f1
 }
 
 mode=manual

@@ -27,7 +27,7 @@ Hooks in `.claude/settings.json` enforce these automatically:
 
 | When | What |
 |------|------|
-| Before an edit or `git commit` | Blocked while `main` is checked out (rule 1) |
+| Before an edit or `git commit` | Blocked while `main` is checked out (rule 1). Files changed through the shell are only stopped at the commit |
 | After an edit | JS / JSON / shell syntax, duplicate RESOURCE_ID (rule 3) |
 | End of a turn | If related files changed: clippy `unwrap_used` (rule 6), `cargo test`, Jest (`project-rules.test.js`: rules 5 and 7, and ja/en text exists for every i18n key; hardcoded strings are not detected) |
 
