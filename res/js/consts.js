@@ -187,3 +187,28 @@ export const VALIDATION_ERROR_CLASS = 'validation-error';
 export const VALIDATION_ERROR_STYLE = 'color:#c0392b;font-size:12px;margin-top:4px;line-height:1.3;';
 export const CHAR_COUNTER_CLASS = 'char-counter';
 export const CHAR_COUNTER_STYLE = 'color:#888;font-size:11px;margin-top:2px;text-align:right;line-height:1.3;';
+
+// Menu bar items. Each item built by menu.js createMenuBar carries one of
+// these as its data-action, and handlers find the item by it
+// (menu.js getMenuItem), never by its position in the menu, so adding,
+// removing or reordering items cannot wire a click to the wrong page.
+export const MENU_ACTIONS = Object.freeze({
+    BACK_TO_MAIN: 'back-to-main',
+    BACK_TO_TRANSACTIONS: 'back-to-transactions',
+    LOGOUT: 'logout',
+    QUIT: 'quit',
+    USER_MANAGEMENT: 'user-management',
+    CATEGORY_MANAGEMENT: 'category-management',
+    ACCOUNT_MANAGEMENT: 'account-management',
+    SHOP_MANAGEMENT: 'shop-management',
+    MANUFACTURER_MANAGEMENT: 'manufacturer-management',
+    PRODUCT_MANAGEMENT: 'product-management',
+    TRANSACTION_MANAGEMENT: 'transaction-management',
+    RECURRING_RULE: 'recurring-rule',
+    DASHBOARD: 'dashboard',
+    AGGREGATION_DAILY: 'aggregation-daily',
+    AGGREGATION_WEEKLY: 'aggregation-weekly',
+    AGGREGATION_MONTHLY: 'aggregation-monthly',
+    AGGREGATION_YEARLY: 'aggregation-yearly',
+    AGGREGATION_PERIOD: 'aggregation-period',
+});

@@ -2,13 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { HTML_FILES } from './html-files.js';
 import { Modal } from './modal.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { invalidatePeriodSettingsCache } from './period.js';
 import { fitWindowToScreen } from './window-fit.js';
@@ -273,18 +273,17 @@ function setupMenuHandlers() {
         }
         fileDropdown.dataset.itemsInitialized = 'true';
 
-        const dropdownItems = fileDropdown.querySelectorAll('.dropdown-item');
-        dropdownItems[0]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', () => {
             console.log('[fileDropdown] Back to main clicked');
             window.location.href = HTML_FILES.INDEX;
             fileDropdown.classList.remove('show');
         });
-        dropdownItems[1]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
             console.log('[fileDropdown] Logout clicked');
             handleLogout();
             fileDropdown.classList.remove('show');
         });
-        dropdownItems[2]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
             console.log('[fileDropdown] Quit clicked');
             handleQuit();
             fileDropdown.classList.remove('show');
