@@ -65,33 +65,7 @@ impl TransactionService {
             }
         }
 
-        // CATEGORY2_CODE / CATEGORY3_CODE live on TRANSACTIONS_DETAIL, so filter
-        // via EXISTS to keep the header row count stable (no DISTINCT needed).
-        if let Some(cat2) = category2_code {
-            if !cat2.is_empty() {
-                where_clauses.push(
-                    "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
-                     WHERE td.USER_ID = t.USER_ID \
-                       AND td.TRANSACTION_ID = t.TRANSACTION_ID \
-                       AND td.CATEGORY2_CODE = ?)"
-                        .to_string(),
-                );
-                params.push(cat2.to_string());
-            }
-        }
-
-        if let Some(cat3) = category3_code {
-            if !cat3.is_empty() {
-                where_clauses.push(
-                    "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
-                     WHERE td.USER_ID = t.USER_ID \
-                       AND td.TRANSACTION_ID = t.TRANSACTION_ID \
-                       AND td.CATEGORY3_CODE = ?)"
-                        .to_string(),
-                );
-                params.push(cat3.to_string());
-            }
-        }
+        push_detail_category_filters(&mut where_clauses, &mut params, category2_code, category3_code);
 
         if let Some(min) = min_amount {
             where_clauses.push("t.TOTAL_AMOUNT >= ?".to_string());
@@ -103,18 +77,7 @@ impl TransactionService {
             params.push(max.to_string());
         }
 
-        // Keyword: substring match against memo text on the header row and on
-        // any detail row of the same header. MEMO_TEXT is user-supplied so we
-        // escape LIKE metacharacters and bind the same pattern twice.
-        if let Some(kw) = keyword {
-            let kw = kw.trim();
-            if !kw.is_empty() {
-                let pattern = format!("%{}%", escape_like_pattern(kw));
-                where_clauses.push(sql_queries::TRANSACTION_KEYWORD_MEMO_FILTER.to_string());
-                params.push(pattern.clone());
-                params.push(pattern);
-            }
-        }
+        push_keyword_filter(&mut where_clauses, &mut params, keyword);
 
         let where_clause = where_clauses.join(" AND ");
 
@@ -156,5 +119,57 @@ impl TransactionService {
             per_page,
             total_pages,
         })
+    }
+}
+
+/// Filter by CATEGORY2_CODE / CATEGORY3_CODE of any detail of the header.
+fn push_detail_category_filters(
+    where_clauses: &mut Vec<String>,
+    params: &mut Vec<String>,
+    category2_code: Option<&str>,
+    category3_code: Option<&str>,
+) {
+    // CATEGORY2_CODE / CATEGORY3_CODE live on TRANSACTIONS_DETAIL, so filter
+    // via EXISTS to keep the header row count stable (no DISTINCT needed).
+    if let Some(cat2) = category2_code {
+        if !cat2.is_empty() {
+            where_clauses.push(
+                "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
+                 WHERE td.USER_ID = t.USER_ID \
+                   AND td.TRANSACTION_ID = t.TRANSACTION_ID \
+                   AND td.CATEGORY2_CODE = ?)"
+                    .to_string(),
+            );
+            params.push(cat2.to_string());
+        }
+    }
+
+    if let Some(cat3) = category3_code {
+        if !cat3.is_empty() {
+            where_clauses.push(
+                "EXISTS (SELECT 1 FROM TRANSACTIONS_DETAIL td \
+                 WHERE td.USER_ID = t.USER_ID \
+                   AND td.TRANSACTION_ID = t.TRANSACTION_ID \
+                   AND td.CATEGORY3_CODE = ?)"
+                    .to_string(),
+            );
+            params.push(cat3.to_string());
+        }
+    }
+}
+
+/// Filter by a keyword in the header's or a detail's memo.
+fn push_keyword_filter(where_clauses: &mut Vec<String>, params: &mut Vec<String>, keyword: Option<&str>) {
+    // Keyword: substring match against memo text on the header row and on
+    // any detail row of the same header. MEMO_TEXT is user-supplied so we
+    // escape LIKE metacharacters and bind the same pattern twice.
+    if let Some(kw) = keyword {
+        let kw = kw.trim();
+        if !kw.is_empty() {
+            let pattern = format!("%{}%", escape_like_pattern(kw));
+            where_clauses.push(sql_queries::TRANSACTION_KEYWORD_MEMO_FILTER.to_string());
+            params.push(pattern.clone());
+            params.push(pattern);
+        }
     }
 }

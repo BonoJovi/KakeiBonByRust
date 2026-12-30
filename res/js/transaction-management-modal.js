@@ -119,31 +119,6 @@ export function initializeTransactionModal(reloadTransactions) {
     // Category1 change handler - control account field visibility
     category1Select.addEventListener('change', handleCategory1Change);
 
-    // Real-time recalculation of TOTAL_AMOUNT when the tax rounding mode or
-    // tax-included flag is changed on an existing transaction. Lets the user
-    // see what the header total would be under the new setting before they
-    // hit Save (after which the same applyHeaderRecalculationPrompt fires
-    // in case the cached value disagreed with the newly-saved one). For new
-    // transactions there are no details to base the calculation on yet, so
-    // the listener is a no-op until editingTransactionId is set.
-    const handleTaxSettingChange = async () => {
-        if (!editingTransactionId) return;
-        // A cancelled expense keeps its total (the refund is the whole
-        // amount); only the tax settings themselves change.
-        if (loadedTransaction?.cancel_role) return;
-        try {
-            const details = await invoke('get_transaction_details', {
-                transactionId: editingTransactionId
-            });
-            if (!details || details.length === 0) return;
-            const rounding = parseInt(document.getElementById('tax-rounding').value, 10);
-            const included = parseInt(document.getElementById('tax-included-type').value, 10);
-            const recommended = calculateRecommendedTotal(details, rounding, included);
-            document.getElementById('total-amount').value = recommended;
-        } catch (error) {
-            console.error('Failed to recompute total preview:', error);
-        }
-    };
     document.getElementById('tax-rounding').addEventListener('change', handleTaxSettingChange);
     document.getElementById('tax-included-type').addEventListener('change', handleTaxSettingChange);
 
@@ -180,6 +155,32 @@ export function initializeTransactionModal(reloadTransactions) {
 
     initializeSaveBeforeDetailsModal(reloadTransactions);
     initializeCancellationModal(reloadTransactions);
+}
+
+// Real-time recalculation of TOTAL_AMOUNT when the tax rounding mode or
+// tax-included flag is changed on an existing transaction. Lets the user
+// see what the header total would be under the new setting before they
+// hit Save (after which the same applyHeaderRecalculationPrompt fires
+// in case the cached value disagreed with the newly-saved one). For new
+// transactions there are no details to base the calculation on yet, so
+// the listener is a no-op until editingTransactionId is set.
+async function handleTaxSettingChange() {
+    if (!editingTransactionId) return;
+    // A cancelled expense keeps its total (the refund is the whole
+    // amount); only the tax settings themselves change.
+    if (loadedTransaction?.cancel_role) return;
+    try {
+        const details = await invoke('get_transaction_details', {
+            transactionId: editingTransactionId
+        });
+        if (!details || details.length === 0) return;
+        const rounding = parseInt(document.getElementById('tax-rounding').value, 10);
+        const included = parseInt(document.getElementById('tax-included-type').value, 10);
+        const recommended = calculateRecommendedTotal(details, rounding, included);
+        document.getElementById('total-amount').value = recommended;
+    } catch (error) {
+        console.error('Failed to recompute total preview:', error);
+    }
 }
 
 function openDetailScreen(transactionId) {
@@ -752,66 +753,71 @@ async function handleTransactionSubmit(event, reloadTransactions) {
         await reloadTransactions();
         
     } catch (error) {
-        console.error('Failed to save transaction:', error);
-
-        // Fable-5 #20 — the backend also enforces the FROM != TO
-        // guard for TRANSFER (frontend catches it first, but a
-        // caller that bypasses the frontend still lands here).
-        // Route the typed `transfer_same_account` code to the same
-        // localised toast the frontend guard uses so a ja-JP user
-        // never sees the English fallback message.
-        if (error && typeof error === 'object'
-            && error.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
-            showToast(i18n.t('transaction_mgmt.transfer_same_account'), { variant: 'error' });
-            throw error;
-        }
-
-        if (error && typeof error === 'object'
-            && error.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
-            showToast(i18n.t('transaction_mgmt.account_required'), { variant: 'error' });
-            throw error;
-        }
-
-        // A cancelled expense and its refund keep their amount, category,
-        // accounts and scheduled setting, and the refund stays after the
-        // expense.
-        if (error && typeof error === 'object'
-            && error.code === API_ERROR_CODES.CANCELLATION_LOCKED) {
-            showToast(i18n.t('transaction_mgmt.cancellation_locked'), { variant: 'error' });
-            throw error;
-        }
-
-        // Latent-audit M2 — the category1 of a transaction with details
-        // cannot change (their category2/3 belong to it).
-        if (error && typeof error === 'object'
-            && error.code === API_ERROR_CODES.CATEGORY1_HAS_DETAILS) {
-            showToast(i18n.t('transaction_mgmt.category1_has_details'), { variant: 'error' });
-            throw error;
-        }
-
-        // Route bounded-field validation errors to the offending input.
-        // Rust now emits a structured `ApiError { code: 'validation',
-        // message: '...' }` (PR2b); the `code === 'validation'` gate
-        // scopes the message-substring lookup so a generic database
-        // error can never accidentally match the memo needle.
-        const isValidation = error
-            && typeof error === 'object'
-            && error.code === API_ERROR_CODES.VALIDATION;
-        if (isValidation) {
-            const message = String(error.message || '');
-            if (message.startsWith('Memo must be')) {
-                showValidationError(memoInput, i18n.t('validation.max_length', {
-                    field: i18n.t('transaction_mgmt.memo'),
-                    max: MAX_MEMO_LEN,
-                    actual: [...memoRaw].length,
-                }));
-                throw error;
-            }
-        }
-
-        showToast(i18n.t('transaction_mgmt.failed_to_save') + ': ' + formatApiError(error), { variant: 'error' });
+        showTransactionSaveError(error, memoInput, memoRaw);
         throw error;
     }
+}
+
+// Show why the header save failed; the caller rethrows so the modal stays open.
+function showTransactionSaveError(error, memoInput, memoRaw) {
+    console.error('Failed to save transaction:', error);
+
+    // Fable-5 #20 — the backend also enforces the FROM != TO
+    // guard for TRANSFER (frontend catches it first, but a
+    // caller that bypasses the frontend still lands here).
+    // Route the typed `transfer_same_account` code to the same
+    // localised toast the frontend guard uses so a ja-JP user
+    // never sees the English fallback message.
+    if (error && typeof error === 'object'
+        && error.code === API_ERROR_CODES.TRANSFER_SAME_ACCOUNT) {
+        showToast(i18n.t('transaction_mgmt.transfer_same_account'), { variant: 'error' });
+        return;
+    }
+
+    if (error && typeof error === 'object'
+        && error.code === API_ERROR_CODES.ACCOUNT_REQUIRED) {
+        showToast(i18n.t('transaction_mgmt.account_required'), { variant: 'error' });
+        return;
+    }
+
+    // A cancelled expense and its refund keep their amount, category,
+    // accounts and scheduled setting, and the refund stays after the
+    // expense.
+    if (error && typeof error === 'object'
+        && error.code === API_ERROR_CODES.CANCELLATION_LOCKED) {
+        showToast(i18n.t('transaction_mgmt.cancellation_locked'), { variant: 'error' });
+        return;
+    }
+
+    // Latent-audit M2 — the category1 of a transaction with details
+    // cannot change (their category2/3 belong to it).
+    if (error && typeof error === 'object'
+        && error.code === API_ERROR_CODES.CATEGORY1_HAS_DETAILS) {
+        showToast(i18n.t('transaction_mgmt.category1_has_details'), { variant: 'error' });
+        return;
+    }
+
+    // Route bounded-field validation errors to the offending input.
+    // Rust now emits a structured `ApiError { code: 'validation',
+    // message: '...' }` (PR2b); the `code === 'validation'` gate
+    // scopes the message-substring lookup so a generic database
+    // error can never accidentally match the memo needle.
+    const isValidation = error
+        && typeof error === 'object'
+        && error.code === API_ERROR_CODES.VALIDATION;
+    if (isValidation) {
+        const message = String(error.message || '');
+        if (message.startsWith('Memo must be')) {
+            showValidationError(memoInput, i18n.t('validation.max_length', {
+                field: i18n.t('transaction_mgmt.memo'),
+                max: MAX_MEMO_LEN,
+                actual: [...memoRaw].length,
+            }));
+            return;
+        }
+    }
+
+    showToast(i18n.t('transaction_mgmt.failed_to_save') + ': ' + formatApiError(error), { variant: 'error' });
 }
 
 async function loadTransactionData(transactionId) {

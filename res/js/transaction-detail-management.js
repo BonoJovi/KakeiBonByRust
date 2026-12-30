@@ -844,36 +844,25 @@ async function handleDetailFormSubmit(event) {
     
     try {
         const productId = autocompleteState.selectedProductId;
+        // The same fields for an update and an add.
+        const detailFields = {
+            category1Code: category1Code,
+            category2Code: category2Code || null,
+            category3Code: category3Code || null,
+            itemName: itemName,
+            amount: amountExcludingTax,
+            amountIncludingTax: amountIncludingTax,
+            taxRate: taxRate,
+            taxAmount: taxAmount,
+            productId: productId,
+            memo: memo || null
+        };
         if (detailId) {
             // Update existing detail
-            await invoke('update_transaction_detail', {
-                detailId: parseInt(detailId),
-                category1Code: category1Code,
-                category2Code: category2Code || null,
-                category3Code: category3Code || null,
-                itemName: itemName,
-                amount: amountExcludingTax,
-                amountIncludingTax: amountIncludingTax,
-                taxRate: taxRate,
-                taxAmount: taxAmount,
-                productId: productId,
-                memo: memo || null
-            });
+            await invoke('update_transaction_detail', { detailId: parseInt(detailId), ...detailFields });
         } else {
             // Add new detail
-            await invoke('add_transaction_detail', {
-                transactionId: parseInt(transactionId),
-                category1Code: category1Code,
-                category2Code: category2Code || null,
-                category3Code: category3Code || null,
-                itemName: itemName,
-                amount: amountExcludingTax,
-                amountIncludingTax: amountIncludingTax,
-                taxRate: taxRate,
-                taxAmount: taxAmount,
-                productId: productId,
-                memo: memo || null
-            });
+            await invoke('add_transaction_detail', { transactionId: parseInt(transactionId), ...detailFields });
         }
 
         // Reconcile cached header total with the new detail set. Prompts the
@@ -890,38 +879,43 @@ async function handleDetailFormSubmit(event) {
         await loadTransactionHeader(); // Refresh total amount
         
     } catch (error) {
-        console.error('Failed to save detail:', error);
-
-        // Map bounded-field validation errors to the offending input.
-        // The Rust side now emits a structured `ApiError { code:
-        // 'validation', message: '...' }` (PR2b); the `code === 'validation'`
-        // gate scopes the message-substring lookup so a generic database
-        // error can never accidentally land on the wrong input.
-        const isValidation = error
-            && typeof error === 'object'
-            && error.code === API_ERROR_CODES.VALIDATION;
-        if (isValidation) {
-            const message = String(error.message || '');
-            if (message.startsWith('Item name must be')) {
-                showValidationError(itemNameInput, i18n.t('validation.max_length', {
-                    field: i18n.t('detail_mgmt.item_name'),
-                    max: MAX_ITEM_NAME_LEN,
-                    actual: [...itemName].length,
-                }));
-                return;
-            }
-            if (message.startsWith('Memo must be')) {
-                showValidationError(memoInput, i18n.t('validation.max_length', {
-                    field: i18n.t('detail_mgmt.memo'),
-                    max: MAX_MEMO_LEN,
-                    actual: [...memo].length,
-                }));
-                return;
-            }
-        }
-
-        showMessage('error', `${i18n.t('detail_mgmt.save_error')}: ${formatApiError(error)}`);
+        showDetailSaveError(error, { itemNameInput, memoInput, itemName, memo });
     }
+}
+
+// Show why the detail save failed, on the field when it names one.
+function showDetailSaveError(error, { itemNameInput, memoInput, itemName, memo }) {
+    console.error('Failed to save detail:', error);
+
+    // Map bounded-field validation errors to the offending input.
+    // The Rust side now emits a structured `ApiError { code:
+    // 'validation', message: '...' }` (PR2b); the `code === 'validation'`
+    // gate scopes the message-substring lookup so a generic database
+    // error can never accidentally land on the wrong input.
+    const isValidation = error
+        && typeof error === 'object'
+        && error.code === API_ERROR_CODES.VALIDATION;
+    if (isValidation) {
+        const message = String(error.message || '');
+        if (message.startsWith('Item name must be')) {
+            showValidationError(itemNameInput, i18n.t('validation.max_length', {
+                field: i18n.t('detail_mgmt.item_name'),
+                max: MAX_ITEM_NAME_LEN,
+                actual: [...itemName].length,
+            }));
+            return;
+        }
+        if (message.startsWith('Memo must be')) {
+            showValidationError(memoInput, i18n.t('validation.max_length', {
+                field: i18n.t('detail_mgmt.memo'),
+                max: MAX_MEMO_LEN,
+                actual: [...memo].length,
+            }));
+            return;
+        }
+    }
+
+    showMessage('error', `${i18n.t('detail_mgmt.save_error')}: ${formatApiError(error)}`);
 }
 
 /**
