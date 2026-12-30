@@ -360,7 +360,7 @@ impl TransactionService {
         }
 
         // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > 999_999_999 {
+        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -992,7 +992,7 @@ impl TransactionService {
         }
 
         // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > 999_999_999 {
+        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1246,7 +1246,7 @@ impl TransactionService {
         validate_item_name_length(&request.item_name)?;
 
         // Validate amount
-        if request.amount < 0 || request.amount > 999_999_999 {
+        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1356,7 +1356,7 @@ impl TransactionService {
         validate_item_name_length(&request.item_name)?;
 
         // Validate amount
-        if request.amount < 0 || request.amount > 999_999_999 {
+        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -1939,7 +1939,7 @@ impl TransactionService {
         transaction_id: i64,
         new_total: i64,
     ) -> Result<(), TransactionError> {
-        if new_total < 0 || new_total > 999_999_999 {
+        if new_total < 0 || new_total > consts::MAX_AMOUNT {
             return Err(TransactionError::ValidationError(
                 "Amount must be between 0 and 999,999,999".to_string(),
             ));

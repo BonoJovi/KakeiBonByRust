@@ -51,6 +51,15 @@ export const MAX_ITEM_NAME_LEN = 200;   // transaction detail item_name, recurri
 export const MAX_RULE_NAME_LEN = 200;   // recurring rule name
 export const MAX_MEMO_LEN = 1000;       // memo fields (transactions, recurring rules, shops, etc.)
 
+// Minimum password length in characters (code points), as
+// src/consts.rs MIN_PASSWORD_LENGTH; count with [...password].length.
+export const MIN_PASSWORD_LENGTH = 16;
+
+// Years the aggregation screens accept (inclusive). Mirrors MIN_YEAR /
+// MAX_YEAR in src/consts.rs.
+export const MIN_YEAR = 1900;
+export const MAX_YEAR = 2100;
+
 // Years of holidays seeded at startup, relative to the current year; a
 // recurring rule may only span them (latent-audit M15 / M18). Mirrors
 // consts::HOLIDAY_SEED_YEARS_BACK / _AHEAD in src/consts.rs.

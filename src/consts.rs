@@ -143,6 +143,11 @@ pub const PRODUCT_CRUD_SPEC: MasterCrudSpec = MasterCrudSpec {
 // Transactions
 // ============================================================================
 
+/// Largest amount (yen) a transaction header, a detail or a recurring rule
+/// accepts; matches the forms' `max="999999999"`. The error messages spell
+/// it out as "999,999,999".
+pub const MAX_AMOUNT: i64 = 999_999_999;
+
 /// Upper bound for page size in paginated transaction listings.
 pub const MAX_PER_PAGE: i64 = 500;
 
@@ -159,6 +164,11 @@ pub const TAX_SETTING_CANDIDATES: [(i64, i64); 4] = [
 // ============================================================================
 // Aggregation
 // ============================================================================
+
+/// Years the aggregation screens and commands accept (inclusive); matches
+/// the year inputs' `min="1900" max="2100"`. Mirrored in res/js/consts.js.
+pub const MIN_YEAR: i32 = 1900;
+pub const MAX_YEAR: i32 = 2100;
 
 /// Group key of the Category2 / Category3 / Product group that holds headers
 /// without details (latent-audit M10).

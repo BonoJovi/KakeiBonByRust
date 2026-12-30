@@ -770,7 +770,7 @@ impl RecurringService {
                 "Invalid tax included type".to_string(),
             ));
         }
-        if request.detail.amount < 0 || request.detail.amount > 999_999_999 {
+        if request.detail.amount < 0 || request.detail.amount > consts::MAX_AMOUNT {
             return Err(RecurringError::Validation(
                 "DETAIL.amount must be between 0 and 999,999,999".to_string(),
             ));
@@ -799,7 +799,7 @@ impl RecurringService {
             request.tax_rounding_type,
             request.tax_included_type,
         );
-        if !(0..=999_999_999).contains(&total_amount) {
+        if !(0..=consts::MAX_AMOUNT).contains(&total_amount) {
             return Err(RecurringError::Validation(
                 "TOTAL_AMOUNT must be between 0 and 999,999,999".to_string(),
             ));

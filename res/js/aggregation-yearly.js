@@ -9,6 +9,7 @@ import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
 import { createMenuBar } from './menu.js';
 import * as AggCommon from './aggregation-common.js';
 import { getPeriodSettings, findYearlyPeriodContaining } from './period.js';
+import { MIN_YEAR, MAX_YEAR } from './consts.js';
 
 console.log('aggregation-yearly.js loaded');
 
@@ -92,14 +93,14 @@ function setupEventHandlers() {
 
     yearDownBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || AggCommon.getCurrentYear();
-        if (currentYear > 1900) {
+        if (currentYear > MIN_YEAR) {
             yearInput.value = currentYear - 1;
         }
     });
 
     yearUpBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || AggCommon.getCurrentYear();
-        if (currentYear < 2100) {
+        if (currentYear < MAX_YEAR) {
             yearInput.value = currentYear + 1;
         }
     });
@@ -139,7 +140,7 @@ async function executeAggregation() {
     const year = parseInt(document.getElementById('year').value);
     const groupBy = document.getElementById('group-by').value;
 
-    if (!year || year < 1900 || year > 2100) {
+    if (!year || year < MIN_YEAR || year > MAX_YEAR) {
         showMessage('error', i18n.t('aggregation.error_invalid_year') || 'Please enter a valid year');
         return;
     }

@@ -10,7 +10,7 @@ import { createMenuBar } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
-import { CHART_COLORS } from './consts.js';
+import { CHART_COLORS, MIN_YEAR, MAX_YEAR } from './consts.js';
 
 console.log('dashboard.js loaded');
 
@@ -140,14 +140,14 @@ function setupEventHandlers() {
 
     yearDownBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear > 1900) {
+        if (currentYear > MIN_YEAR) {
             yearInput.value = currentYear - 1;
         }
     });
 
     yearUpBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear < 2100) {
+        if (currentYear < MAX_YEAR) {
             yearInput.value = currentYear + 1;
         }
     });
@@ -176,7 +176,7 @@ async function loadDashboardData() {
     const trendMonths = parseInt(trendMonthsSelect.value);
 
     // Validate inputs
-    if (isNaN(year) || year < 1900 || year > 2100) {
+    if (isNaN(year) || year < MIN_YEAR || year > MAX_YEAR) {
         showMessage('error', i18n.t('dashboard.error_invalid_year') || 'Invalid year');
         return;
     }

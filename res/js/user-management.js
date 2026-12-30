@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { HTML_FILES } from './html-files.js';
@@ -617,7 +617,7 @@ async function handleUserSave() {
     // Count characters (code points) like the backend's chars().count(),
     // not UTF-16 units: 8 emoji are 16 units but only 8 characters
     // (latent-audit L31).
-    if (password && [...password].length < 16) {
+    if (password && [...password].length < MIN_PASSWORD_LENGTH) {
         showMessage('form-message', i18n.t('error.password_too_short'), 'error');
         throw new Error('Password too short');
     }

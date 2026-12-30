@@ -7,7 +7,7 @@ use chrono::{Datelike, NaiveDate};
 use sqlx::SqlitePool;
 
 use crate::services::period::{monthly_period_bounds, yearly_period_bounds};
-use crate::consts::NO_DETAILS_GROUP_KEY;
+use crate::consts::{MAX_YEAR, MIN_YEAR, NO_DETAILS_GROUP_KEY};
 pub use crate::types::aggregation::{BindValue, DateFilter, AmountFilter, CategoryFilter, WeekStart, GroupBy, OrderField, SortOrder, AggregationFilter, AggregationRequest, AggregationResult, AggregationError};
 
 // =============================================================================
@@ -1097,7 +1097,7 @@ impl std::fmt::Display for AggregationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AggregationError::InvalidYear(year) => {
-                write!(f, "Invalid year: {}. Year must be between 1900 and 2100.", year)
+                write!(f, "Invalid year: {}. Year must be between {} and {}.", year, MIN_YEAR, MAX_YEAR)
             }
             AggregationError::InvalidMonth(month) => {
                 write!(f, "Invalid month: {}. Month must be between 1 and 12.", month)
@@ -1127,7 +1127,7 @@ impl std::error::Error for AggregationError {}
 
 /// Validate year value
 fn validate_year(year: i32) -> Result<(), AggregationError> {
-    if year < 1900 || year > 2100 {
+    if year < MIN_YEAR || year > MAX_YEAR {
         return Err(AggregationError::InvalidYear(year));
     }
     Ok(())
