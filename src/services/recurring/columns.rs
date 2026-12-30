@@ -54,12 +54,12 @@ pub fn cyclic_spec_to_columns(spec: &CyclicSpec) -> CycleColumns {
             holiday_shift_type,
         },
         Cycle::Monthly { interval, day_rule } => {
-            let (rule_type, day, week, dow) = monthly_rule_to_columns(day_rule);
+            let (rule_type, day, week, day_of_week) = monthly_rule_to_columns(day_rule);
             CycleColumns {
                 period_unit: PERIOD_UNIT_MONTH.to_string(),
                 period_interval: *interval,
                 anchor_date: None,
-                day_of_week: dow,
+                day_of_week: day_of_week,
                 month_day_rule_type: Some(rule_type.to_string()),
                 day_of_month: day,
                 week_of_month: week,
@@ -68,12 +68,12 @@ pub fn cyclic_spec_to_columns(spec: &CyclicSpec) -> CycleColumns {
             }
         }
         Cycle::Yearly { interval, month, day_rule } => {
-            let (rule_type, day, week, dow) = monthly_rule_to_columns(day_rule);
+            let (rule_type, day, week, day_of_week) = monthly_rule_to_columns(day_rule);
             CycleColumns {
                 period_unit: PERIOD_UNIT_YEAR.to_string(),
                 period_interval: *interval,
                 anchor_date: None,
-                day_of_week: dow,
+                day_of_week: day_of_week,
                 month_day_rule_type: Some(rule_type.to_string()),
                 day_of_month: day,
                 week_of_month: week,
@@ -147,11 +147,11 @@ pub fn columns_to_cyclic_spec(cols: &CycleColumns) -> Result<CyclicSpec, String>
             }
         }
         PERIOD_UNIT_WEEK => {
-            let dow = cols
+            let day_of_week = cols
                 .day_of_week
                 .ok_or_else(|| "PERIOD_UNIT='WEEK' requires DAY_OF_WEEK".to_string())?;
-            let weekday = iso_to_weekday(dow)
-                .ok_or_else(|| format!("invalid DAY_OF_WEEK (must be 1..=7, got {})", dow))?;
+            let weekday = iso_to_weekday(day_of_week)
+                .ok_or_else(|| format!("invalid DAY_OF_WEEK (must be 1..=7, got {})", day_of_week))?;
             Cycle::Weekly {
                 interval: cols.period_interval,
                 weekday,
@@ -223,11 +223,11 @@ pub(super) fn columns_to_monthly_rule(cols: &CycleColumns) -> Result<MonthlyDayR
             if !(1..=5).contains(&week) {
                 return Err(format!("WEEK_OF_MONTH must be 1..=5, got {}", week));
             }
-            let dow = cols
+            let day_of_week = cols
                 .day_of_week
                 .ok_or_else(|| "MONTH_DAY_RULE_TYPE='NTH_WEEKDAY' requires DAY_OF_WEEK".to_string())?;
-            let weekday = iso_to_weekday(dow)
-                .ok_or_else(|| format!("invalid DAY_OF_WEEK (must be 1..=7, got {})", dow))?;
+            let weekday = iso_to_weekday(day_of_week)
+                .ok_or_else(|| format!("invalid DAY_OF_WEEK (must be 1..=7, got {})", day_of_week))?;
             Ok(MonthlyDayRule::NthWeekday { week, weekday })
         }
         other => Err(format!("invalid MONTH_DAY_RULE_TYPE: {}", other)),

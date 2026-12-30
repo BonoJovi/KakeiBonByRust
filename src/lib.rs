@@ -57,7 +57,7 @@ use settings::SettingsManager;
 pub struct AppState {
     pub db: Arc<Database>,
     pub auth: Arc<Mutex<AuthService>>,
-    pub user_mgmt: Arc<Mutex<UserManagementService>>,
+    pub user_management: Arc<Mutex<UserManagementService>>,
     pub encryption: Arc<Mutex<EncryptionService>>,
     pub settings: Arc<Mutex<SettingsManager>>,
     pub i18n: Arc<Mutex<I18nService>>,
@@ -197,7 +197,7 @@ pub fn run() {
             // Initialize database
             let rt = tokio::runtime::Runtime::new()
                 .map_err(|e| format!("Failed to create Tokio runtime: {}", e))?;
-            let (db, auth, user_mgmt, encryption, settings, i18n, category, transaction, recurring) = rt.block_on(async {
+            let (db, auth, user_management, encryption, settings, i18n, category, transaction, recurring) = rt.block_on(async {
                 let database = Database::new().await
                     .map_err(|e| format!("Failed to connect to database: {}", e))?;
                 database.initialize().await
@@ -243,7 +243,7 @@ pub fn run() {
                     .map_err(|e| format!("Failed to clean up orphan user categories: {}", e))?;
 
                 let auth_service = AuthService::new(database.pool().clone());
-                let user_mgmt_service = UserManagementService::new(database.pool().clone());
+                let user_management_service = UserManagementService::new(database.pool().clone());
                 let encryption_service = EncryptionService::new(database.pool().clone());
                 let settings_manager = SettingsManager::new()
                     .map_err(|e| format!("Failed to initialize settings: {}", e))?;
@@ -252,13 +252,13 @@ pub fn run() {
                 let transaction_service = TransactionService::new(database.pool().clone());
                 let recurring_service = RecurringService::new(database.pool().clone());
 
-                Ok::<_, String>((database, auth_service, user_mgmt_service, encryption_service, settings_manager, i18n_service, category_service, transaction_service, recurring_service))
+                Ok::<_, String>((database, auth_service, user_management_service, encryption_service, settings_manager, i18n_service, category_service, transaction_service, recurring_service))
             })?;
 
             app.manage(AppState {
                 db: Arc::new(db),
                 auth: Arc::new(Mutex::new(auth)),
-                user_mgmt: Arc::new(Mutex::new(user_mgmt)),
+                user_management: Arc::new(Mutex::new(user_management)),
                 encryption: Arc::new(Mutex::new(encryption)),
                 settings: Arc::new(Mutex::new(settings)),
                 i18n: Arc::new(Mutex::new(i18n)),

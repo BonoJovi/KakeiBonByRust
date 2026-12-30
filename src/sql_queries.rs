@@ -1768,15 +1768,15 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 "#;
 
 /// Update only the tax-rounding and tax-included-type columns. Used by the
-/// bulk recalc flow when a different (rounding, included) pattern matches the
+/// bulk recalculation flow when a different (rounding, included) pattern matches the
 /// user-entered TOTAL_AMOUNT — we adopt the matching pattern so future
 /// recalculations stay in agreement, but we leave TOTAL_AMOUNT alone.
-/// Bulk-recalc rollback (latent-audit M9): restore one header's total and
-/// tax settings, but only while it still holds the values the recalc wrote —
+/// Bulk-recalculation rollback (latent-audit M9): restore one header's total and
+/// tax settings, but only while it still holds the values the recalculation wrote —
 /// a header edited since then keeps the edit.
 /// Binds: (before total, before rounding, before included, transaction_id,
 /// user_id, after total, after rounding, after included).
-pub const TRANSACTION_HEADER_REVERT_RECALC: &str = r#"
+pub const TRANSACTION_HEADER_REVERT_RECALCULATION: &str = r#"
 UPDATE TRANSACTIONS_HEADER
 SET TOTAL_AMOUNT = ?, TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?,
     UPDATE_DT = datetime('now')
@@ -1807,7 +1807,7 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ? AND IS_SCHEDULED = 1
 /// Read the minimal set of columns that drive `calculate_recommended_total`:
 /// pre-tax AMOUNT, the optional tax-included counterpart, and the per-detail
 /// tax rate. Scoped by USER_ID so callers can rely on session isolation.
-pub const TRANSACTION_DETAIL_GET_FOR_RECALC: &str = r#"
+pub const TRANSACTION_DETAIL_GET_FOR_RECALCULATION: &str = r#"
 SELECT AMOUNT, AMOUNT_INCLUDING_TAX, TAX_RATE
 FROM TRANSACTIONS_DETAIL
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
@@ -1820,7 +1820,7 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 /// loop's fetch with a single scan. The DETAIL_ID tie-breaker in ORDER
 /// BY is inherited from the schema so callers get the same in-detail
 /// order as the older per-transaction query.
-pub const TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALC: &str = r#"
+pub const TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALCULATION: &str = r#"
 SELECT TRANSACTION_ID, AMOUNT, AMOUNT_INCLUDING_TAX, TAX_RATE
 FROM TRANSACTIONS_DETAIL
 WHERE USER_ID = ?
@@ -2607,7 +2607,7 @@ pub const TEST_TRANSACTION_INSERT_USER: &str = "INSERT INTO USERS (USER_ID, NAME
 /// order, filtering out NULLs. Used to confirm two adds land on the
 /// same MEMO_ID.
 #[cfg(test)]
-pub const TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TXN: &str =
+pub const TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TRANSACTION: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_DETAIL \
      WHERE TRANSACTION_ID = ? AND MEMO_ID IS NOT NULL ORDER BY DETAIL_ID";
 
@@ -2661,7 +2661,7 @@ pub const TEST_SAVE_HEADER_INSTALL_ROLLBACK_TRIGGER: &str =
 /// non-NULL). Used by the header-dedup pin to confirm two saves
 /// with the same memo text land on the same MEMOS row.
 #[cfg(test)]
-pub const TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TXN_PAIR: &str =
+pub const TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TRANSACTION_PAIR: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_HEADER \
      WHERE TRANSACTION_ID IN (?, ?) AND MEMO_ID IS NOT NULL ORDER BY TRANSACTION_ID";
 

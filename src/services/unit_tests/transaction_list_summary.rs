@@ -26,16 +26,16 @@ fn named(item: &str) -> SaveTransactionDetailRequest {
 async fn should_return_the_first_detail_name_and_the_count_when_a_transaction_has_details() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(330, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     for item in ["Milk", "Bread", "Eggs"] {
-        service.add_transaction_detail(USER, txn_id, named(item)).await.unwrap();
+        service.add_transaction_detail(USER, transaction_id, named(item)).await.unwrap();
     }
 
     let rows = list(&service).await;
-    let row = rows.iter().find(|t| t.transaction_id == txn_id).expect("row");
+    let row = rows.iter().find(|t| t.transaction_id == transaction_id).expect("row");
     assert_eq!(row.first_item_name.as_deref(), Some("Milk"), "the first detail in DETAIL_ID order");
     assert_eq!(row.detail_count, 3);
 }
@@ -44,13 +44,13 @@ async fn should_return_the_first_detail_name_and_the_count_when_a_transaction_ha
 async fn should_return_no_item_name_and_zero_when_a_transaction_has_no_details() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(500, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
     let rows = list(&service).await;
-    let row = rows.iter().find(|t| t.transaction_id == txn_id).expect("row");
+    let row = rows.iter().find(|t| t.transaction_id == transaction_id).expect("row");
     assert_eq!(row.first_item_name, None);
     assert_eq!(row.detail_count, 0);
 }

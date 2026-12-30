@@ -10,7 +10,7 @@ impl std::fmt::Display for CategoryError {
         match self {
             CategoryError::DatabaseError(e) => write!(f, "Database error: {}", e),
             CategoryError::DuplicateName(name) => write!(f, "Category name '{}' already exists", name),
-            CategoryError::Validation(msg) => write!(f, "{}", msg),
+            CategoryError::Validation(message) => write!(f, "{}", message),
             CategoryError::NotFound => write!(f, "Category not found"),
         }
     }
@@ -35,14 +35,14 @@ impl From<sqlx::Error> for CategoryError {
 /// Codes:
 ///   - `NotFound`            → `not_found` (entity="category")
 ///   - `DuplicateName(_)`    → `duplicate_name` (entity="category")
-///   - `Validation(msg)`     → `validation` (message preserved for logs)
+///   - `Validation(message)`     → `validation` (message preserved for logs)
 ///   - `DatabaseError(e)`    → `database`
 impl From<CategoryError> for ApiError {
     fn from(err: CategoryError) -> Self {
         match err {
             CategoryError::NotFound => ApiError::not_found(CATEGORY_ENTITY_LABEL),
             CategoryError::DuplicateName(_) => ApiError::duplicate_name(CATEGORY_ENTITY_LABEL),
-            CategoryError::Validation(msg) => ApiError::validation(msg),
+            CategoryError::Validation(message) => ApiError::validation(message),
             CategoryError::DatabaseError(e) => ApiError::database(e.to_string()),
         }
     }
@@ -153,15 +153,15 @@ pub(crate) async fn populate_default_categories_in_tx(
     // Execute SQL statements
     // Split by semicolon and filter out comments and empty lines
     for statement in sql_content.split(';') {
-        let stmt = statement.trim();
+        let statement = statement.trim();
         
         // Skip empty statements
-        if stmt.is_empty() {
+        if statement.is_empty() {
             continue;
         }
         
         // Skip comment-only statements
-        let lines: Vec<&str> = stmt.lines()
+        let lines: Vec<&str> = statement.lines()
             .map(|l| l.trim())
             .filter(|l| !l.is_empty() && !l.starts_with("--"))
             .collect();
@@ -171,9 +171,9 @@ pub(crate) async fn populate_default_categories_in_tx(
         }
         
         // Reconstruct statement without comment-only lines
-        let clean_stmt = lines.join(" ");
+        let clean_statement = lines.join(" ");
         
-        sqlx::query(&clean_stmt)
+        sqlx::query(&clean_statement)
             .execute(&mut **tx)
             .await?;
     }

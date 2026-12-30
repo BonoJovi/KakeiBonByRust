@@ -27,12 +27,12 @@ async fn setup_test_db() -> SqlitePool {
         
         // If line ends with semicolon, execute the statement
         if line_without_comment.trim().ends_with(';') {
-            let stmt = current_statement.trim().trim_end_matches(';').trim();
-            if !stmt.is_empty() {
-                sqlx::query(stmt)
+            let statement = current_statement.trim().trim_end_matches(';').trim();
+            if !statement.is_empty() {
+                sqlx::query(statement)
                     .execute(&pool)
                     .await
-                    .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", stmt, e));
+                    .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", statement, e));
             }
             current_statement.clear();
         }
@@ -615,9 +615,9 @@ async fn test_update_category2_duplicate_name() {
     // Try to update category2_code2 with category2_code1's name (should fail)
     let result = service.update_category2_i18n(user_id, "EXPENSE", &category2_code2, "食費", "Food Updated").await;
     assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    println!("Error message: {}", err_msg);
-    assert!(err_msg.contains("Duplicate") || err_msg.contains("duplicate") || err_msg.contains("already exists"));
+    let error_message = result.unwrap_err().to_string();
+    println!("Error message: {}", error_message);
+    assert!(error_message.contains("Duplicate") || error_message.contains("duplicate") || error_message.contains("already exists"));
 }
 
 #[tokio::test]
@@ -804,9 +804,9 @@ async fn test_add_category2_rejects_over_max_chars_of_multibyte_ja_name() {
         "Food",
     ).await;
     let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -823,9 +823,9 @@ async fn test_add_category2_rejects_over_max_chars_of_en_name() {
         &"a".repeat(consts::MAX_I18N_NAME_LEN + 1),
     ).await;
     let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -846,9 +846,9 @@ async fn test_add_category3_rejects_over_max_chars_of_multibyte_ja_name() {
         "Rice",
     ).await;
     let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -869,9 +869,9 @@ async fn test_update_category2_i18n_rejects_over_max_chars() {
         "Food",
     ).await;
     let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 #[tokio::test]
@@ -895,9 +895,9 @@ async fn test_update_category3_i18n_rejects_over_max_chars() {
         &"a".repeat(consts::MAX_I18N_NAME_LEN + 1),
     ).await;
     let err = result.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_I18N_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 // ---- From<CategoryError> for ApiError -------------------------------

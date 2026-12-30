@@ -27,9 +27,9 @@ fn check_rename_without_password(
 pub async fn list_users(state: tauri::State<'_, AppState>) -> Result<Vec<serde_json::Value>, api_error::ApiError> {
     let session_user = get_session_user(&state).map_err(api_error::ApiError::validation)?;
     let is_admin = session_user.role == consts::ROLE_ADMIN;
-    let user_mgmt = state.user_mgmt.lock().await;
+    let user_management = state.user_management.lock().await;
 
-    let users = user_mgmt.list_users().await?;
+    let users = user_management.list_users().await?;
     // Non-admin sessions may only see their own account
     let json_users: Vec<serde_json::Value> = users.into_iter()
         .filter(|u| is_admin || u.user_id == session_user.user_id)
@@ -56,8 +56,8 @@ pub async fn get_user(
         return Err(api_error::ApiError::validation("Administrator privileges are required for this operation."));
     }
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    let user = user_mgmt.get_user(user_id).await?;
+    let user_management = state.user_management.lock().await;
+    let user = user_management.get_user(user_id).await?;
     Ok(serde_json::json!({
         "user_id": user.user_id,
         "name": user.name,
@@ -76,11 +76,11 @@ pub async fn create_general_user(
     require_admin_session(&state).map_err(api_error::ApiError::validation)?;
     validate_password(&password).map_err(api_error::ApiError::validation)?;
 
-    let user_mgmt = state.user_mgmt.lock().await;
+    let user_management = state.user_management.lock().await;
 
     // register_general_user creates the user, its unspecified master data
     // and its default categories in one transaction (latent-audit L26).
-    let user_id = user_mgmt.register_general_user(&username, &password).await?;
+    let user_id = user_management.register_general_user(&username, &password).await?;
     Ok(user_id)
 }
 
@@ -108,8 +108,8 @@ pub async fn update_general_user_info(
         user_id,
     ).map_err(api_error::ApiError::validation)?;
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.update_general_user(
+    let user_management = state.user_management.lock().await;
+    user_management.update_general_user(
         user_id,
         username.as_deref(),
     ).await?;
@@ -136,8 +136,8 @@ pub async fn reset_general_user_password(
     ).map_err(api_error::ApiError::validation)?;
     validate_password(&new_password).map_err(api_error::ApiError::validation)?;
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.reset_general_user_password(
+    let user_management = state.user_management.lock().await;
+    user_management.reset_general_user_password(
         user_id,
         &new_password,
         username.as_deref(),
@@ -153,12 +153,12 @@ pub async fn update_general_user_with_reencryption(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if let Some(ref pwd) = new_password {
-        validate_password(pwd).map_err(api_error::ApiError::validation)?;
+    if let Some(ref password) = new_password {
+        validate_password(password).map_err(api_error::ApiError::validation)?;
     }
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.update_general_user_with_password(
+    let user_management = state.user_management.lock().await;
+    user_management.update_general_user_with_password(
         user_id,
         &old_password,
         username.as_deref(),
@@ -182,8 +182,8 @@ pub async fn update_admin_user_info(
         user_id,
     ).map_err(api_error::ApiError::validation)?;
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.update_admin_user(
+    let user_management = state.user_management.lock().await;
+    user_management.update_admin_user(
         user_id,
         username.as_deref(),
     ).await?;
@@ -198,12 +198,12 @@ pub async fn update_admin_user_with_reencryption(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    if let Some(ref pwd) = new_password {
-        validate_password(pwd).map_err(api_error::ApiError::validation)?;
+    if let Some(ref password) = new_password {
+        validate_password(password).map_err(api_error::ApiError::validation)?;
     }
 
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.update_admin_user_with_password(
+    let user_management = state.user_management.lock().await;
+    user_management.update_admin_user_with_password(
         user_id,
         &old_password,
         username.as_deref(),
@@ -218,8 +218,8 @@ pub async fn delete_general_user_info(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     require_admin_session(&state).map_err(api_error::ApiError::validation)?;
-    let user_mgmt = state.user_mgmt.lock().await;
-    user_mgmt.delete_general_user(user_id).await?;
+    let user_management = state.user_management.lock().await;
+    user_management.delete_general_user(user_id).await?;
     Ok(())
 }
 

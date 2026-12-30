@@ -308,9 +308,9 @@ async fn test_register_general_user_rejects_over_max_chars_of_multibyte_name() {
     let service = UserManagementService::new(pool.clone());
     let name = "あ".repeat(consts::MAX_NAME_LEN + 1);
     let err = service.register_general_user(&name, "password123456").await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 /// Fable-5 review #1/#5 — a password change with the wrong "current
@@ -435,9 +435,9 @@ async fn test_update_general_user_rejects_over_max_chars_of_multibyte_name() {
 
     let name = "あ".repeat(consts::MAX_NAME_LEN + 1);
     let err = service.update_general_user(user_id, Some(&name)).await.unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains(&consts::MAX_NAME_LEN.to_string()),
-        "error should reference the limit: {}", msg);
+    let message = err.to_string();
+    assert!(message.contains(&consts::MAX_NAME_LEN.to_string()),
+        "error should reference the limit: {}", message);
 }
 
 // ---------------------------------------------------------------------------

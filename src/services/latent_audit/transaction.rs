@@ -17,7 +17,7 @@ const OTHER_USER: i64 = 3;
 
 /// Build the same minimal schema as `tests::setup_test_db` on `pool`.
 async fn init_schema(pool: &SqlitePool) {
-    for stmt in [
+    for statement in [
         sql_queries::TEST_TRANSACTION_CREATE_USERS_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_USER,
         sql_queries::TEST_TRANSACTION_CREATE_MEMOS_TABLE,
@@ -42,7 +42,7 @@ async fn init_schema(pool: &SqlitePool) {
         sql_queries::CREATE_RECURRING_RULES_TABLE,
         sql_queries::CREATE_RECURRING_RULE_DETAILS_TABLE,
     ] {
-        sqlx::query(stmt).execute(pool).await.unwrap();
+        sqlx::query(statement).execute(pool).await.unwrap();
     }
 }
 
@@ -94,19 +94,19 @@ fn detail_request(amount: i64, tax_rate: i32, tax: i64, incl: Option<i64>) -> Sa
     }
 }
 
-fn d(amount: i64, including: Option<i64>, rate: i64) -> DetailForRecalc {
-    DetailForRecalc {
+fn d(amount: i64, including: Option<i64>, rate: i64) -> DetailForRecalculation {
+    DetailForRecalculation {
         amount,
         amount_including_tax: including,
         tax_rate: rate,
     }
 }
 
-async fn header_cols(pool: &SqlitePool, txn_id: i64) -> (i64, i64, i64) {
+async fn header_cols(pool: &SqlitePool, transaction_id: i64) -> (i64, i64, i64) {
     let row = sqlx::query(
         "SELECT TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE FROM TRANSACTIONS_HEADER WHERE TRANSACTION_ID = ?",
     )
-    .bind(txn_id)
+    .bind(transaction_id)
     .fetch_one(pool)
     .await
     .unwrap();
@@ -114,7 +114,7 @@ async fn header_cols(pool: &SqlitePool, txn_id: i64) -> (i64, i64, i64) {
 }
 
 // ----------------------------------------------------------------------------
-// HOME sandbox for the bulk-recalc / restore paths.
+// HOME sandbox for the bulk-recalculation / restore paths.
 //
 // `recalculate_all_transaction_totals` copies `crate::db::get_db_path()`
 // (derived from $HOME) to a backup file, and `restore_totals_from_backup`
@@ -179,14 +179,14 @@ async fn sandboxed_file_db() -> (HomeSandbox, SqlitePool) {
 async fn latent_h4_bulk_recalc_keeps_total_without_details() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(5000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
     service.recalculate_all_transaction_totals(USER).await.unwrap();
 
-    let (total, _, _) = header_cols(&pool, txn_id).await;
+    let (total, _, _) = header_cols(&pool, transaction_id).await;
     assert_eq!(total, 5000, "header without details must keep its TOTAL_AMOUNT after bulk recalc");
 }
 
@@ -212,18 +212,18 @@ fn latent_h5_included_header_total_sums_amount_including_tax() {
 async fn latent_h5_compute_recommended_total_honours_included_header() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(718, consts::TAX_ROUND_DOWN, consts::TAX_INCLUDED))
         .await
         .unwrap();
     for _ in 0..2 {
         service
-            .add_transaction_detail(USER, txn_id, detail_request(333, 8, 26, Some(359)))
+            .add_transaction_detail(USER, transaction_id, detail_request(333, 8, 26, Some(359)))
             .await
             .unwrap();
     }
 
-    let recommended = service.compute_recommended_total(USER, txn_id).await.unwrap();
+    let recommended = service.compute_recommended_total(USER, transaction_id).await.unwrap();
     assert_eq!(recommended, Some(718), "tax-included header total must be SUM(AMOUNT_INCLUDING_TAX)");
 }
 
@@ -233,18 +233,18 @@ async fn latent_h5_compute_recommended_total_honours_included_header() {
 async fn latent_h5_bulk_recalc_keeps_consistent_included_header() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1100, consts::TAX_ROUND_DOWN, consts::TAX_INCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(1000, 10, 100, Some(1100)))
+        .add_transaction_detail(USER, transaction_id, detail_request(1000, 10, 100, Some(1100)))
         .await
         .unwrap();
 
     let summary = service.recalculate_all_transaction_totals(USER).await.unwrap();
 
-    let (total, rounding, included) = header_cols(&pool, txn_id).await;
+    let (total, rounding, included) = header_cols(&pool, transaction_id).await;
     assert_eq!(
         (total, rounding, included),
         (1100, consts::TAX_ROUND_DOWN, consts::TAX_INCLUDED),
@@ -275,16 +275,16 @@ fn latent_l1_small_detail_with_zero_tax_is_still_grossed_up() {
 async fn latent_m1_update_header_persists_is_scheduled() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.is_scheduled = Some(1);
-    service.update_transaction_header(USER, txn_id, req).await.unwrap();
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.is_scheduled = Some(1);
+    service.update_transaction_header(USER, transaction_id, request).await.unwrap();
 
-    let header = service.get_transaction_header(USER, txn_id).await.unwrap();
+    let header = service.get_transaction_header(USER, transaction_id).await.unwrap();
     assert_eq!(header.is_scheduled, 1, "IS_SCHEDULED change on update must be persisted");
 }
 
@@ -303,27 +303,27 @@ async fn latent_m2_header_category1_change_keeps_details_consistent() {
         .await
         .unwrap();
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(1000, 8, 80, Some(1080)))
+        .add_transaction_detail(USER, transaction_id, detail_request(1000, 8, 80, Some(1080)))
         .await
         .unwrap();
 
-    let mut req = header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.category1_code = "INCOME".to_string();
+    let mut request = header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.category1_code = "INCOME".to_string();
     let err = service
-        .update_transaction_header(USER, txn_id, req)
+        .update_transaction_header(USER, transaction_id, request)
         .await
         .expect_err("changing category1 of a header with details must be refused");
     assert!(matches!(err, TransactionError::Category1HasDetails), "{:?}", err);
 
-    let header = service.get_transaction_header(USER, txn_id).await.unwrap();
+    let header = service.get_transaction_header(USER, transaction_id).await.unwrap();
     let detail_codes: Vec<String> =
         sqlx::query_scalar("SELECT CATEGORY1_CODE FROM TRANSACTIONS_DETAIL WHERE TRANSACTION_ID = ?")
-            .bind(txn_id)
+            .bind(transaction_id)
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -345,16 +345,16 @@ async fn latent_m2_header_without_details_can_change_category1() {
         .await
         .unwrap();
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
-    let mut req = header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.category1_code = "INCOME".to_string();
-    service.update_transaction_header(USER, txn_id, req).await.expect("no details: allowed");
+    let mut request = header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.category1_code = "INCOME".to_string();
+    service.update_transaction_header(USER, transaction_id, request).await.expect("no details: allowed");
 
-    let header = service.get_transaction_header(USER, txn_id).await.unwrap();
+    let header = service.get_transaction_header(USER, transaction_id).await.unwrap();
     assert_eq!(header.category1_code, "INCOME");
 }
 
@@ -369,7 +369,7 @@ async fn latent_m2_detail_category1_must_match_header() {
         .await
         .unwrap();
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
@@ -377,13 +377,13 @@ async fn latent_m2_detail_category1_must_match_header() {
     let mut income_detail = detail_request(1000, 8, 80, Some(1080));
     income_detail.category1_code = "INCOME".to_string();
     let err = service
-        .add_transaction_detail(USER, txn_id, income_detail)
+        .add_transaction_detail(USER, transaction_id, income_detail)
         .await
         .expect_err("a detail with another category1 must be refused");
     assert!(matches!(err, TransactionError::ValidationError(_)), "{:?}", err);
 
     let detail_id = service
-        .add_transaction_detail(USER, txn_id, detail_request(1000, 8, 80, Some(1080)))
+        .add_transaction_detail(USER, transaction_id, detail_request(1000, 8, 80, Some(1080)))
         .await
         .unwrap();
     let mut income_detail = detail_request(1000, 8, 80, Some(1080));
@@ -396,7 +396,7 @@ async fn latent_m2_detail_category1_must_match_header() {
 
     let codes: Vec<String> =
         sqlx::query_scalar("SELECT CATEGORY1_CODE FROM TRANSACTIONS_DETAIL WHERE TRANSACTION_ID = ?")
-            .bind(txn_id)
+            .bind(transaction_id)
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -414,20 +414,20 @@ async fn latent_m9_restore_reverts_tax_settings_changed_by_recalc() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
     // 105 @10% = 115.5 → FLOOR 115 / HALF_UP 116. Saved as FLOOR with 116,
-    // so recalc "corrects" the rounding to HALF_UP.
-    let txn_id = service
+    // so recalculation "corrects" the rounding to HALF_UP.
+    let transaction_id = service
         .save_transaction_header(USER, header_request(116, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(105, 10, 10, Some(115)))
+        .add_transaction_detail(USER, transaction_id, detail_request(105, 10, 10, Some(115)))
         .await
         .unwrap();
 
     let summary = service.recalculate_all_transaction_totals(USER).await.unwrap();
-    let (_, rounding_after_recalc, _) = header_cols(&pool, txn_id).await;
+    let (_, rounding_after_recalculation, _) = header_cols(&pool, transaction_id).await;
     assert_eq!(
-        rounding_after_recalc,
+        rounding_after_recalculation,
         consts::TAX_ROUND_HALF_UP,
         "precondition: recalc should have corrected the rounding type"
     );
@@ -437,7 +437,7 @@ async fn latent_m9_restore_reverts_tax_settings_changed_by_recalc() {
         .await
         .unwrap();
 
-    let (total, rounding, included) = header_cols(&pool, txn_id).await;
+    let (total, rounding, included) = header_cols(&pool, transaction_id).await;
     assert_eq!(
         (total, rounding, included),
         (116, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED),
@@ -452,22 +452,22 @@ async fn latent_m9_restore_reverts_tax_settings_changed_by_recalc() {
 async fn latent_m9_restore_keeps_edits_made_after_recalc() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
-    // Consistent header: 100 @10% = 110 → skipped by recalc.
-    let txn_id = service
+    // Consistent header: 100 @10% = 110 → skipped by recalculation.
+    let transaction_id = service
         .save_transaction_header(USER, header_request(110, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(100, 10, 10, Some(110)))
+        .add_transaction_detail(USER, transaction_id, detail_request(100, 10, 10, Some(110)))
         .await
         .unwrap();
 
     let summary = service.recalculate_all_transaction_totals(USER).await.unwrap();
     assert!(summary.changes.is_empty(), "precondition: recalc should not touch this header");
 
-    // User edits the total after the recalc.
+    // User edits the total after the recalculation.
     service
-        .update_transaction_header_total(USER, txn_id, 999)
+        .update_transaction_header_total(USER, transaction_id, 999)
         .await
         .unwrap();
 
@@ -476,32 +476,32 @@ async fn latent_m9_restore_keeps_edits_made_after_recalc() {
         .await
         .unwrap();
 
-    let (total, _, _) = header_cols(&pool, txn_id).await;
+    let (total, _, _) = header_cols(&pool, transaction_id).await;
     assert_eq!(total, 999, "rollback must not overwrite edits made after the recalc");
 }
 
-/// M9: a header the recalc changed and the user then edited keeps the edit —
-/// the rollback only reverts rows still holding what the recalc wrote.
+/// M9: a header the recalculation changed and the user then edited keeps the edit —
+/// the rollback only reverts rows still holding what the recalculation wrote.
 #[tokio::test]
 async fn latent_m9_restore_keeps_edit_on_a_header_the_recalc_changed() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
     // 105 @10% = 115.5 → FLOOR 115 / HALF_UP 116. Saved as FLOOR with 116,
-    // so recalc "corrects" the rounding to HALF_UP.
-    let txn_id = service
+    // so recalculation "corrects" the rounding to HALF_UP.
+    let transaction_id = service
         .save_transaction_header(USER, header_request(116, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(105, 10, 10, Some(115)))
+        .add_transaction_detail(USER, transaction_id, detail_request(105, 10, 10, Some(115)))
         .await
         .unwrap();
 
     let summary = service.recalculate_all_transaction_totals(USER).await.unwrap();
     assert_eq!(summary.changes.len(), 1, "precondition: recalc changed the header");
 
-    // The user edits the total after the recalc.
-    service.update_transaction_header_total(USER, txn_id, 500).await.unwrap();
+    // The user edits the total after the recalculation.
+    service.update_transaction_header_total(USER, transaction_id, 500).await.unwrap();
 
     let restore = service
         .restore_totals_from_backup(USER, &summary.backup_path)
@@ -509,7 +509,7 @@ async fn latent_m9_restore_keeps_edit_on_a_header_the_recalc_changed() {
         .unwrap();
     assert_eq!(restore.restored, 0, "an edited header must not be counted as restored");
 
-    let (total, rounding, _) = header_cols(&pool, txn_id).await;
+    let (total, rounding, _) = header_cols(&pool, transaction_id).await;
     assert_eq!(
         (total, rounding),
         (500, consts::TAX_ROUND_HALF_UP),
@@ -517,7 +517,7 @@ async fn latent_m9_restore_keeps_edit_on_a_header_the_recalc_changed() {
     );
 }
 
-/// M9 follow-up (CodeRabbit on #147): two recalc runs in quick succession
+/// M9 follow-up (CodeRabbit on #147): two recalculation runs in quick succession
 /// get separate backups / journals, so the first run can still be rolled
 /// back after the second one.
 #[tokio::test]
@@ -525,13 +525,13 @@ async fn latent_m9_back_to_back_recalcs_keep_separate_journals() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
     // 105 @10% = 115.5 → FLOOR 115 / HALF_UP 116. Saved as FLOOR with 116,
-    // so the first recalc corrects the rounding to HALF_UP.
-    let txn_id = service
+    // so the first recalculation corrects the rounding to HALF_UP.
+    let transaction_id = service
         .save_transaction_header(USER, header_request(116, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     service
-        .add_transaction_detail(USER, txn_id, detail_request(105, 10, 10, Some(115)))
+        .add_transaction_detail(USER, transaction_id, detail_request(105, 10, 10, Some(115)))
         .await
         .unwrap();
 
@@ -545,7 +545,7 @@ async fn latent_m9_back_to_back_recalcs_keep_separate_journals() {
         .await
         .unwrap();
     assert_eq!(restore.restored, 1, "the first run must still be restorable");
-    let (total, rounding, _) = header_cols(&pool, txn_id).await;
+    let (total, rounding, _) = header_cols(&pool, transaction_id).await;
     assert_eq!((total, rounding), (116, consts::TAX_ROUND_DOWN));
 }
 
@@ -555,7 +555,7 @@ async fn latent_m9_back_to_back_recalcs_keep_separate_journals() {
 async fn latent_m9_restore_without_journal_is_rejected() {
     let (home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
@@ -570,7 +570,7 @@ async fn latent_m9_restore_without_journal_is_rejected() {
         "a backup without its change journal must be rejected: {:?}",
         result.map(|r| r.restored)
     );
-    let (total, _, _) = header_cols(&pool, txn_id).await;
+    let (total, _, _) = header_cols(&pool, transaction_id).await;
     assert_eq!(total, 1000);
 }
 
@@ -591,9 +591,9 @@ async fn latent_l2_save_header_rejects_foreign_shop_id() {
         .last_insert_rowid();
     let service = TransactionService::new(pool);
 
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.shop_id = Some(foreign_shop);
-    let result = service.save_transaction_header(USER, req).await;
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.shop_id = Some(foreign_shop);
+    let result = service.save_transaction_header(USER, request).await;
     assert!(result.is_err(), "another user's SHOP_ID must be rejected, got {:?}", result);
 }
 
@@ -609,14 +609,14 @@ async fn latent_l2_update_header_rejects_foreign_shop_id() {
         .unwrap()
         .last_insert_rowid();
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.shop_id = Some(foreign_shop);
-    let result = service.update_transaction_header(USER, txn_id, req).await;
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.shop_id = Some(foreign_shop);
+    let result = service.update_transaction_header(USER, transaction_id, request).await;
     assert!(result.is_err(), "another user's SHOP_ID must be rejected on update");
 }
 
@@ -638,14 +638,14 @@ async fn latent_l2_add_detail_rejects_foreign_product_id() {
             .unwrap()
             .last_insert_rowid();
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
-    let mut req = detail_request(1000, 8, 80, Some(1080));
-    req.product_id = Some(foreign_product);
-    let result = service.add_transaction_detail(USER, txn_id, req).await;
+    let mut request = detail_request(1000, 8, 80, Some(1080));
+    request.product_id = Some(foreign_product);
+    let result = service.add_transaction_detail(USER, transaction_id, request).await;
     assert!(result.is_err(), "another user's PRODUCT_ID must be rejected, got {:?}", result);
 }
 
@@ -667,29 +667,29 @@ async fn latent_l2_update_detail_rejects_foreign_product_id() {
             .unwrap()
             .last_insert_rowid();
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     let detail_id = service
-        .add_transaction_detail(USER, txn_id, detail_request(1000, 8, 80, Some(1080)))
+        .add_transaction_detail(USER, transaction_id, detail_request(1000, 8, 80, Some(1080)))
         .await
         .unwrap();
 
-    let before = service.get_transaction_details(USER, txn_id, "ja").await.unwrap();
+    let before = service.get_transaction_details(USER, transaction_id, "ja").await.unwrap();
 
     // A changed amount alongside the foreign product: a rejected update must
     // leave every column untouched, not just the product link.
-    let mut req = detail_request(2000, 8, 160, Some(2160));
-    req.product_id = Some(foreign_product);
-    let result = service.update_transaction_detail(USER, detail_id, req).await;
+    let mut request = detail_request(2000, 8, 160, Some(2160));
+    request.product_id = Some(foreign_product);
+    let result = service.update_transaction_detail(USER, detail_id, request).await;
     assert!(
         matches!(result, Err(TransactionError::ValidationError(_))),
         "another user's PRODUCT_ID must be rejected with a validation error, got {:?}",
         result
     );
 
-    let after = service.get_transaction_details(USER, txn_id, "ja").await.unwrap();
+    let after = service.get_transaction_details(USER, transaction_id, "ja").await.unwrap();
     assert_eq!(after.len(), 1);
     assert_eq!(
         (after[0].amount, after[0].product_id),
@@ -710,19 +710,19 @@ async fn latent_l2_header_with_info_does_not_leak_foreign_shop_name() {
         .unwrap()
         .last_insert_rowid();
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     // Simulate a legacy / direct-invoke row pointing at the other user's shop.
     sqlx::query("UPDATE TRANSACTIONS_HEADER SET SHOP_ID = ? WHERE TRANSACTION_ID = ?")
         .bind(foreign_shop)
-        .bind(txn_id)
+        .bind(transaction_id)
         .execute(&pool)
         .await
         .unwrap();
 
-    let info = service.get_transaction_header_with_info(USER, txn_id).await.unwrap();
+    let info = service.get_transaction_header_with_info(USER, transaction_id).await.unwrap();
     assert_eq!(info.shop_name, None, "another user's SHOP_NAME must not be exposed");
 }
 
@@ -746,13 +746,13 @@ async fn memo_text_of_detail(pool: &SqlitePool, detail_id: i64) -> Option<String
 async fn latent_l3_failed_detail_update_rolls_back_memo_change() {
     let pool = setup_test_db_with_foreign_keys().await;
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     let mut add = detail_request(1000, 8, 80, Some(1080));
     add.memo = Some("original".to_string());
-    let detail_id = service.add_transaction_detail(USER, txn_id, add).await.unwrap();
+    let detail_id = service.add_transaction_detail(USER, transaction_id, add).await.unwrap();
 
     // CATEGORY1_CODE that is not seeded → composite FK makes DETAIL_UPDATE fail.
     let mut upd = detail_request(1000, 8, 80, Some(1080));
@@ -774,13 +774,13 @@ async fn latent_l3_failed_detail_update_rolls_back_memo_change() {
 async fn latent_l3_in_place_memo_update_is_trimmed() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool.clone());
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1080, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
     let mut add = detail_request(1000, 8, 80, Some(1080));
     add.memo = Some("original".to_string());
-    let detail_id = service.add_transaction_detail(USER, txn_id, add).await.unwrap();
+    let detail_id = service.add_transaction_detail(USER, transaction_id, add).await.unwrap();
 
     let mut upd = detail_request(1000, 8, 80, Some(1080));
     upd.memo = Some("  updated  ".to_string());
@@ -839,9 +839,9 @@ async fn latent_l8_save_header_rejects_malformed_datetime() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
     for bad in ["2024-13-45 99:99:99", "abcdefghijklmnopqrs", "                   "] {
-        let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-        req.transaction_date = bad.to_string();
-        let result = service.save_transaction_header(USER, req).await;
+        let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+        request.transaction_date = bad.to_string();
+        let result = service.save_transaction_header(USER, request).await;
         assert!(result.is_err(), "malformed datetime {:?} must be rejected on save", bad);
     }
 }
@@ -852,13 +852,13 @@ async fn latent_l8_save_header_rejects_malformed_datetime() {
 async fn latent_l8_update_header_rejects_malformed_datetime() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.transaction_date = "2024-02-30 25:61:61".to_string();
-    let result = service.update_transaction_header(USER, txn_id, req).await;
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.transaction_date = "2024-02-30 25:61:61".to_string();
+    let result = service.update_transaction_header(USER, transaction_id, request).await;
     assert!(result.is_err(), "malformed datetime must be rejected on update");
 }
 
@@ -869,12 +869,12 @@ async fn latent_l8_update_header_rejects_malformed_datetime() {
 async fn latent_h4_compute_recommended_total_is_none_without_details() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(5000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
 
-    assert_eq!(service.compute_recommended_total(USER, txn_id).await.unwrap(), None);
+    assert_eq!(service.compute_recommended_total(USER, transaction_id).await.unwrap(), None);
 }
 
 /// M1: passing `is_scheduled: None` (a caller that does not manage the flag)
@@ -883,15 +883,15 @@ async fn latent_h4_compute_recommended_total_is_none_without_details() {
 async fn latent_m1_update_header_without_flag_keeps_is_scheduled() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.is_scheduled = Some(1);
-    let txn_id = service.save_transaction_header(USER, req).await.unwrap();
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.is_scheduled = Some(1);
+    let transaction_id = service.save_transaction_header(USER, request).await.unwrap();
 
-    let req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    assert_eq!(req.is_scheduled, None);
-    service.update_transaction_header(USER, txn_id, req).await.unwrap();
+    let request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    assert_eq!(request.is_scheduled, None);
+    service.update_transaction_header(USER, transaction_id, request).await.unwrap();
 
-    let header = service.get_transaction_header(USER, txn_id).await.unwrap();
+    let header = service.get_transaction_header(USER, transaction_id).await.unwrap();
     assert_eq!(header.is_scheduled, 1, "IS_SCHEDULED must be kept when the update omits it");
 }
 
@@ -903,24 +903,24 @@ async fn latent_m1_invalid_is_scheduled_is_rejected() {
     let pool = setup_test_db().await;
     let service = TransactionService::new(pool);
 
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.is_scheduled = Some(2);
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.is_scheduled = Some(2);
     assert!(matches!(
-        service.save_transaction_header(USER, req).await,
+        service.save_transaction_header(USER, request).await,
         Err(TransactionError::ValidationError(_))
     ));
 
-    let txn_id = service
+    let transaction_id = service
         .save_transaction_header(USER, header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
         .await
         .unwrap();
-    let mut req = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
-    req.is_scheduled = Some(2);
+    let mut request = header_request(1000, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED);
+    request.is_scheduled = Some(2);
     assert!(matches!(
-        service.update_transaction_header(USER, txn_id, req).await,
+        service.update_transaction_header(USER, transaction_id, request).await,
         Err(TransactionError::ValidationError(_))
     ));
-    let header = service.get_transaction_header(USER, txn_id).await.unwrap();
+    let header = service.get_transaction_header(USER, transaction_id).await.unwrap();
     assert_eq!(header.is_scheduled, 0, "a rejected update must not change the flag");
 }
 

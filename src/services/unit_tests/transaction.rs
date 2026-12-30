@@ -11,8 +11,8 @@ use crate::{consts, sql_queries};
 // the right edge case.
 // =========================================================================
 
-fn detail(amount: i64, including: Option<i64>, rate: i64) -> DetailForRecalc {
-    DetailForRecalc {
+fn detail(amount: i64, including: Option<i64>, rate: i64) -> DetailForRecalculation {
+    DetailForRecalculation {
         amount,
         amount_including_tax: including,
         tax_rate: rate,
@@ -128,17 +128,17 @@ fn test_calculate_recommended_total_with_settings_included_derives_missing_rows(
 
 #[test]
 fn test_calculate_recommended_total_empty_returns_zero() {
-    let details: Vec<DetailForRecalc> = vec![];
+    let details: Vec<DetailForRecalculation> = vec![];
     assert_eq!(
         calculate_recommended_total(&details, consts::TAX_ROUND_DOWN),
         0
     );
 }
 
-// find_matching_pattern — bulk-recalc classifier tests
+// find_matching_pattern — bulk-recalculation classifier tests
 // ============================================================
 // These pin the preferred-first behaviour that closes
-// Fable-5 review #2 (bulk recalc silently downgrading the user's
+// Fable-5 review #2 (bulk recalculation silently downgrading the user's
 // chosen rounding mode to FLOOR on receipts with no fractional
 // remainder).
 
@@ -146,12 +146,12 @@ fn test_calculate_recommended_total_empty_returns_zero() {
 /// `(HALF_UP, EXCLUDED)` stored on the header, the pre-fix
 /// classifier tried PATTERNS in fixed order starting from
 /// `(FLOOR, EXCLUDED)` — which also produces 550 — and returned
-/// FLOOR, so the bulk recalc downgraded the user's chosen
+/// FLOOR, so the bulk recalculation downgraded the user's chosen
 /// rounding mode. The preferred-first check now returns the
 /// stored setting verbatim whenever it reproduces the total.
 #[test]
 fn test_find_matching_pattern_preserves_user_half_up_when_settings_match() {
-    let details = vec![DetailForRecalc {
+    let details = vec![DetailForRecalculation {
         amount: 500,
         amount_including_tax: Some(0),
         tax_rate: 10,
@@ -168,7 +168,7 @@ fn test_find_matching_pattern_preserves_user_half_up_when_settings_match() {
 /// to be downgraded to FLOOR for the same reason.
 #[test]
 fn test_find_matching_pattern_preserves_user_ceil_when_settings_match() {
-    let details = vec![DetailForRecalc {
+    let details = vec![DetailForRecalculation {
         amount: 500,
         amount_including_tax: Some(0),
         tax_rate: 10,
@@ -191,7 +191,7 @@ fn test_find_matching_pattern_falls_back_to_priority_when_preferred_mismatches()
     // (→ 718) misses the preferred check, and the priority-ordered
     // fallback lands on FLOOR + EXCLUDED first.
     let details = vec![
-        DetailForRecalc {
+        DetailForRecalculation {
             amount: 333,
             amount_including_tax: Some(359),
             tax_rate: 8,
@@ -211,7 +211,7 @@ fn test_find_matching_pattern_falls_back_to_priority_when_preferred_mismatches()
 /// overwrites TOTAL_AMOUNT instead of the setting columns.
 #[test]
 fn test_find_matching_pattern_returns_none_when_no_pattern_fits() {
-    let details = vec![DetailForRecalc {
+    let details = vec![DetailForRecalculation {
         amount: 100,
         amount_including_tax: Some(0),
         tax_rate: 10,
@@ -314,12 +314,12 @@ async fn setup_test_db() -> SqlitePool {
         .unwrap();
 
     // Category name tables joined by the list / detail queries
-    for stmt in [
+    for statement in [
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY1_I18N_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_I18N_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY3_I18N_TABLE,
     ] {
-        sqlx::query(stmt).execute(&pool).await.unwrap();
+        sqlx::query(statement).execute(&pool).await.unwrap();
     }
 
     // Create MANUFACTURERS and PRODUCTS tables (v2.6.0: needed for the
@@ -1490,7 +1490,7 @@ async fn test_update_header_invalid_tax_rounding() {
 /// only validated `tax_rounding_type` and let an unknown
 /// `tax_included_type` (e.g. 99) reach the DB. `find_matching_pattern`
 /// would then take the bogus value as `preferred` and, with the
-/// preferred-first check, silently keep it across bulk recalc.
+/// preferred-first check, silently keep it across bulk recalculation.
 /// Guard added at the service entry point rejects the write outright.
 #[tokio::test]
 async fn test_save_header_rejects_invalid_tax_included_type() {
@@ -1775,15 +1775,15 @@ async fn test_save_header_dedupes_memo_text_across_multiple_saves() {
         is_scheduled: None,
     };
 
-    let txn1 = service.save_transaction_header(2, make_request()).await.unwrap();
-    let txn2 = service.save_transaction_header(2, make_request()).await.unwrap();
+    let first_transaction_id = service.save_transaction_header(2, make_request()).await.unwrap();
+    let second_transaction_id = service.save_transaction_header(2, make_request()).await.unwrap();
 
     // Both headers must reference the SAME MEMO_ID.
     let memo_ids: Vec<i64> = sqlx::query_scalar(
-        crate::sql_queries::TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TXN_PAIR,
+        crate::sql_queries::TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TRANSACTION_PAIR,
     )
-    .bind(txn1)
-    .bind(txn2)
+    .bind(first_transaction_id)
+    .bind(second_transaction_id)
     .fetch_all(&pool)
     .await
     .unwrap();
@@ -2310,9 +2310,9 @@ async fn test_item_name_rejects_over_max_chars_of_multibyte_input() {
 
     let err = service.add_transaction_detail(2, transaction_id, request).await.unwrap_err();
     match err {
-        TransactionError::ValidationError(msg) => {
-            assert!(msg.contains(&consts::MAX_ITEM_NAME_LEN.to_string()),
-                "error message should reference the limit: {}", msg);
+        TransactionError::ValidationError(message) => {
+            assert!(message.contains(&consts::MAX_ITEM_NAME_LEN.to_string()),
+                "error message should reference the limit: {}", message);
         }
         other => panic!("expected ValidationError, got {:?}", other),
     }
@@ -2344,9 +2344,9 @@ async fn test_memo_rejects_over_max_chars_of_multibyte_input() {
 
     let err = service.add_transaction_detail(2, transaction_id, request).await.unwrap_err();
     match err {
-        TransactionError::ValidationError(msg) => {
-            assert!(msg.contains(&consts::MAX_MEMO_LEN.to_string()),
-                "error message should reference the limit: {}", msg);
+        TransactionError::ValidationError(message) => {
+            assert!(message.contains(&consts::MAX_MEMO_LEN.to_string()),
+                "error message should reference the limit: {}", message);
         }
         other => panic!("expected ValidationError, got {:?}", other),
     }
@@ -2451,10 +2451,10 @@ async fn seed_shared_memo(
     text: &str,
 ) -> (i64, i64, i64, i64) {
     let header_a_id = create_test_header(service).await;
-    let mut detail_req = basic_detail_request();
-    detail_req.memo = Some(text.to_string());
+    let mut detail_request = basic_detail_request();
+    detail_request.memo = Some(text.to_string());
     let detail_a_id = service
-        .add_transaction_detail(2, header_a_id, detail_req)
+        .add_transaction_detail(2, header_a_id, detail_request)
         .await
         .unwrap();
     let shared_memo_id = service
@@ -2465,7 +2465,7 @@ async fn seed_shared_memo(
         .unwrap();
 
     let header_b_id = create_test_header(service).await;
-    let update_req = SaveTransactionRequest {
+    let update_request = SaveTransactionRequest {
         shop_id: None,
         category1_code: "EXPENSE".to_string(),
         from_account_code: "CASH".to_string(),
@@ -2478,7 +2478,7 @@ async fn seed_shared_memo(
         is_scheduled: None,
     };
     service
-        .update_transaction_header(2, header_b_id, update_req)
+        .update_transaction_header(2, header_b_id, update_request)
         .await
         .unwrap();
     let header_b = service
@@ -2561,10 +2561,10 @@ async fn test_update_detail_memo_updates_in_place_when_not_shared() {
     let service = TransactionService::new(pool);
 
     let header_id = create_test_header(&service).await;
-    let mut detail_req = basic_detail_request();
-    detail_req.memo = Some("first".to_string());
+    let mut detail_request = basic_detail_request();
+    detail_request.memo = Some("first".to_string());
     let detail_id = service
-        .add_transaction_detail(2, header_id, detail_req)
+        .add_transaction_detail(2, header_id, detail_request)
         .await
         .unwrap();
     let original_memo_id = service
@@ -2591,10 +2591,10 @@ async fn test_delete_detail_removes_orphaned_memo() {
     let service = TransactionService::new(pool.clone());
 
     let header_id = create_test_header(&service).await;
-    let mut detail_req = basic_detail_request();
-    detail_req.memo = Some("lonely".to_string());
+    let mut detail_request = basic_detail_request();
+    detail_request.memo = Some("lonely".to_string());
     let detail_id = service
-        .add_transaction_detail(2, header_id, detail_req)
+        .add_transaction_detail(2, header_id, detail_request)
         .await
         .unwrap();
     let memo_id = service
@@ -2677,10 +2677,10 @@ async fn test_update_detail_memo_does_not_corrupt_recurring_rule_memo() {
     let service = TransactionService::new(pool.clone());
 
     let header_id = create_test_header(&service).await;
-    let mut detail_req = basic_detail_request();
-    detail_req.memo = Some("shared_with_recurring".to_string());
+    let mut detail_request = basic_detail_request();
+    detail_request.memo = Some("shared_with_recurring".to_string());
     let detail_id = service
-        .add_transaction_detail(2, header_id, detail_req)
+        .add_transaction_detail(2, header_id, detail_request)
         .await
         .unwrap();
     let shared_memo_id = service
@@ -2722,10 +2722,10 @@ async fn test_delete_detail_preserves_memo_still_referenced_by_recurring_rule() 
     let service = TransactionService::new(pool.clone());
 
     let header_id = create_test_header(&service).await;
-    let mut detail_req = basic_detail_request();
-    detail_req.memo = Some("keep_for_rule".to_string());
+    let mut detail_request = basic_detail_request();
+    detail_request.memo = Some("keep_for_rule".to_string());
     let detail_id = service
-        .add_transaction_detail(2, header_id, detail_req)
+        .add_transaction_detail(2, header_id, detail_request)
         .await
         .unwrap();
     let shared_memo_id = service
@@ -2858,17 +2858,17 @@ async fn test_add_detail_dedupes_memo_text_across_multiple_adds() {
     let header_id = create_test_header(&service).await;
 
     // Two adds with the same memo body for the same user.
-    let mut req_a = basic_detail_request();
-    req_a.memo = Some("shared memo".to_string());
-    let mut req_b = basic_detail_request();
-    req_b.memo = Some("shared memo".to_string());
+    let mut request_a = basic_detail_request();
+    request_a.memo = Some("shared memo".to_string());
+    let mut request_b = basic_detail_request();
+    request_b.memo = Some("shared memo".to_string());
 
-    service.add_transaction_detail(2, header_id, req_a).await.unwrap();
-    service.add_transaction_detail(2, header_id, req_b).await.unwrap();
+    service.add_transaction_detail(2, header_id, request_a).await.unwrap();
+    service.add_transaction_detail(2, header_id, request_b).await.unwrap();
 
     // Both detail rows should reference the same MEMO_ID.
     let memo_ids: Vec<i64> = sqlx::query_scalar(
-        sql_queries::TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TXN,
+        sql_queries::TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TRANSACTION,
     )
     .bind(header_id)
     .fetch_all(&pool)
@@ -2920,9 +2920,9 @@ async fn test_add_detail_reuses_memo_shared_with_header() {
         .unwrap();
 
     // Add a detail typing that same memo text.
-    let mut req = basic_detail_request();
-    req.memo = Some("shared with header".to_string());
-    let detail_id = service.add_transaction_detail(2, header_id, req).await.unwrap();
+    let mut request = basic_detail_request();
+    request.memo = Some("shared with header".to_string());
+    let detail_id = service.add_transaction_detail(2, header_id, request).await.unwrap();
 
     // Detail must reference the pre-existing MEMO_ID, not a fresh one.
     let detail_memo_id: Option<i64> = sqlx::query_scalar(
@@ -2972,16 +2972,16 @@ async fn test_add_detail_failure_rolls_back_memo_insert_in_same_tx() {
     let service = TransactionService::new(pool.clone());
     let valid_header_id = create_test_header(&service).await;
 
-    let mut req = basic_detail_request();
-    req.memo = Some("leak-me".to_string());
+    let mut request = basic_detail_request();
+    request.memo = Some("leak-me".to_string());
     // CATEGORY1_CODE not present in the fixture — FK on
     // TRANSACTIONS_DETAIL.(USER_ID, CATEGORY1_CODE) fails on the
     // DETAIL_INSERT *inside* the tx, after the memo has been
     // written but before commit.
-    req.category1_code = "DOES_NOT_EXIST".to_string();
+    request.category1_code = "DOES_NOT_EXIST".to_string();
 
     let result = service
-        .add_transaction_detail(2, valid_header_id, req)
+        .add_transaction_detail(2, valid_header_id, request)
         .await;
     assert!(
         result.is_err(),
@@ -3057,8 +3057,8 @@ fn field_needle_message_survives_conversion_for_frontend_routing() {
     // needles (`"Item name must be"`, `"Memo must be"`) to reach the
     // wire verbatim — this test pins that.
     for needle in ["Item name must be", "Memo must be"] {
-        let msg = format!("{} 64 characters or less", needle);
-        let err: ApiError = TransactionError::ValidationError(msg.clone()).into();
+        let message = format!("{} 64 characters or less", needle);
+        let err: ApiError = TransactionError::ValidationError(message.clone()).into();
         assert_eq!(err.code, ApiError::CODE_VALIDATION);
         assert!(
             err.message.starts_with(needle),

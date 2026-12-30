@@ -71,7 +71,7 @@ async fn latent_m6_readd_deleted_manufacturer_name_is_not_database_error() {
     }
 }
 
-fn add_req(name: &str, memo: Option<&str>) -> AddManufacturerRequest {
+fn add_request(name: &str, memo: Option<&str>) -> AddManufacturerRequest {
     AddManufacturerRequest {
         manufacturer_name: name.to_string(),
         memo: memo.map(str::to_string),
@@ -112,11 +112,11 @@ async fn latent_m6_readd_disabled_manufacturer_name_revives_original_row() {
     let pool = setup_test_db().await;
     let user_id = 2;
 
-    add_manufacturer(&pool, user_id, add_req("ニッスイ", None)).await.expect("initial add");
+    add_manufacturer(&pool, user_id, add_request("ニッスイ", None)).await.expect("initial add");
     let original_id = get_manufacturers(&pool, user_id, true).await.expect("list")[0].manufacturer_id;
     disable_manufacturer(&pool, user_id, original_id).await;
 
-    add_manufacturer(&pool, user_id, add_req("ニッスイ", Some("再登録")))
+    add_manufacturer(&pool, user_id, add_request("ニッスイ", Some("再登録")))
         .await
         .expect("re-adding a disabled manufacturer name must succeed");
 
@@ -136,7 +136,7 @@ async fn latent_m6_rename_onto_disabled_manufacturer_name_is_duplicate_name() {
     let user_id = 2;
 
     for name in ["ニッスイ", "マルハ"] {
-        add_manufacturer(&pool, user_id, add_req(name, None)).await.expect("add");
+        add_manufacturer(&pool, user_id, add_request(name, None)).await.expect("add");
     }
     let all = get_manufacturers(&pool, user_id, true).await.expect("list");
     let id_of = |name: &str| all.iter().find(|m| m.manufacturer_name == name).expect(name).manufacturer_id;

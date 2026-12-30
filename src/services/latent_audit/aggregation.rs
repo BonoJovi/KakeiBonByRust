@@ -14,7 +14,7 @@ use chrono::Datelike;
 async fn setup_db() -> sqlx::SqlitePool {
     let pool = sqlx::SqlitePool::connect(":memory:").await.unwrap();
 
-    let create_stmts = [
+    let create_statements = [
         "CREATE TABLE USERS (
             USER_ID INTEGER PRIMARY KEY AUTOINCREMENT,
             NAME TEXT NOT NULL UNIQUE,
@@ -124,8 +124,8 @@ async fn setup_db() -> sqlx::SqlitePool {
          VALUES (1, 'EXPENSE', 'FOOD', 'RICE', 1, '米')",
         "INSERT INTO PRODUCTS (USER_ID, PRODUCT_ID, PRODUCT_NAME) VALUES (1, 1, '米5kg')",
     ];
-    for stmt in create_stmts {
-        sqlx::query(stmt).execute(&pool).await.unwrap();
+    for statement in create_statements {
+        sqlx::query(statement).execute(&pool).await.unwrap();
     }
     pool
 }
@@ -157,7 +157,7 @@ async fn insert_header(
 #[allow(clippy::too_many_arguments)]
 async fn insert_detail_full(
     pool: &sqlx::SqlitePool,
-    txn_id: i64,
+    transaction_id: i64,
     detail_id: i64,
     category2: Option<&str>,
     category3: Option<&str>,
@@ -172,7 +172,7 @@ async fn insert_detail_full(
           PRODUCT_ID, ITEM_NAME, AMOUNT, TAX_RATE, AMOUNT_INCLUDING_TAX) \
          VALUES (1, ?, ?, 'EXPENSE', ?, ?, ?, 'item', ?, ?, ?)",
     )
-    .bind(txn_id)
+    .bind(transaction_id)
     .bind(detail_id)
     .bind(category2)
     .bind(category3)
@@ -202,8 +202,8 @@ fn sum_total(rows: &[AggregationResult]) -> i64 {
     rows.iter().map(|r| r.total_amount).sum()
 }
 
-/// Seed: one fully-categorised txn (FOOD/RICE, 1000 @10% → 1100) and one
-/// txn whose single detail has NULL CATEGORY2/3 (500 @10% → 550).
+/// Seed: one fully-categorised transaction (FOOD/RICE, 1000 @10% → 1100) and one
+/// transaction whose single detail has NULL CATEGORY2/3 (500 @10% → 550).
 async fn seed_h1(pool: &sqlx::SqlitePool) {
     let t1 = insert_header(pool, 0, 1, 1100).await;
     insert_detail_full(pool, t1, 1, Some("FOOD"), Some("RICE"), Some(1), 1000, 10, Some(1100)).await;
@@ -300,10 +300,10 @@ async fn latent_h1_category3_only_code3_null_does_not_fail() {
 #[tokio::test]
 async fn latent_m10_detailless_header_counted_in_detail_groupings() {
     let pool = setup_db().await;
-    // Fully categorised txn: 1000 @10% → 1100.
+    // Fully categorised transaction: 1000 @10% → 1100.
     let t1 = insert_header(&pool, 0, 1, 1100).await;
     insert_detail_full(&pool, t1, 1, Some("FOOD"), Some("RICE"), Some(1), 1000, 10, Some(1100)).await;
-    // Header-only txn (no details): 500.
+    // Header-only transaction (no details): 500.
     let _t2 = insert_header(&pool, 0, 1, 500).await;
 
     let category1 = run(&pool, GroupBy::Category1).await.expect("Category1");
@@ -359,8 +359,8 @@ async fn latent_m10_detailless_group_key_and_name() {
 // -----------------------------------------------------------------------------
 
 /// L9 (accepted as spec, 2026-09-28) — Category2 rounds per
-/// (txn × group × rate) slice, while the header total rounds once per
-/// (txn × rate). Splitting one transaction across groups makes the
+/// (transaction × group × rate) slice, while the header total rounds once per
+/// (transaction × rate). Splitting one transaction across groups makes the
 /// Category2 sum drift from Category1 by up to (#groups − 1) yen per tax
 /// rate; a header-level rounding cannot be split across groups, so the
 /// drift is kept and documented on `build_detail_query`.
@@ -511,7 +511,7 @@ async fn latent_h5_included_header_category2_uses_amount_including_tax() {
 // -----------------------------------------------------------------------------
 
 /// Insert a header + single detail on 2024-06-15 with an arbitrary category1.
-async fn insert_scan2_txn(
+async fn insert_scan2_transaction(
     pool: &sqlx::SqlitePool,
     category1: &str,
     category2: Option<&str>,
@@ -531,14 +531,14 @@ async fn insert_scan2_txn(
     .fetch_one(pool)
     .await
     .unwrap();
-    let txn_id = row.get::<i64, _>("TRANSACTION_ID");
+    let transaction_id = row.get::<i64, _>("TRANSACTION_ID");
     sqlx::query(
         "INSERT INTO TRANSACTIONS_DETAIL \
          (USER_ID, TRANSACTION_ID, DETAIL_ID, CATEGORY1_CODE, CATEGORY2_CODE, CATEGORY3_CODE, \
           PRODUCT_ID, ITEM_NAME, AMOUNT, TAX_RATE, AMOUNT_INCLUDING_TAX) \
          VALUES (1, ?, 1, ?, ?, ?, NULL, 'item', ?, 0, ?)",
     )
-    .bind(txn_id)
+    .bind(transaction_id)
     .bind(category1)
     .bind(category2)
     .bind(category3)
@@ -598,9 +598,9 @@ fn assert_scan2_a6_groups(rows: &[AggregationResult], categorised_key: &str, lab
 #[tokio::test]
 async fn latent_scan2_a6_category2_missing_code_keeps_category1_in_key() {
     let pool = setup_db().await;
-    insert_scan2_txn(&pool, "EXPENSE", Some("FOOD"), Some("RICE"), 3000).await;
-    insert_scan2_txn(&pool, "EXPENSE", None, None, 5000).await;
-    insert_scan2_txn(&pool, "INCOME", None, None, 200_000).await;
+    insert_scan2_transaction(&pool, "EXPENSE", Some("FOOD"), Some("RICE"), 3000).await;
+    insert_scan2_transaction(&pool, "EXPENSE", None, None, 5000).await;
+    insert_scan2_transaction(&pool, "INCOME", None, None, 200_000).await;
 
     let rows = run(&pool, GroupBy::Category2).await.expect("Category2");
     assert_scan2_a6_groups(&rows, "EXPENSE/FOOD", "Category2");
@@ -615,9 +615,9 @@ async fn latent_scan2_a6_category2_missing_code_keeps_category1_in_key() {
 #[tokio::test]
 async fn latent_scan2_a6_category3_missing_code_keeps_category1_in_key() {
     let pool = setup_db().await;
-    insert_scan2_txn(&pool, "EXPENSE", Some("FOOD"), Some("RICE"), 3000).await;
-    insert_scan2_txn(&pool, "EXPENSE", Some("DAILY"), None, 5000).await;
-    insert_scan2_txn(&pool, "INCOME", Some("SALARY"), None, 200_000).await;
+    insert_scan2_transaction(&pool, "EXPENSE", Some("FOOD"), Some("RICE"), 3000).await;
+    insert_scan2_transaction(&pool, "EXPENSE", Some("DAILY"), None, 5000).await;
+    insert_scan2_transaction(&pool, "INCOME", Some("SALARY"), None, 200_000).await;
 
     let rows = run(&pool, GroupBy::Category3).await.expect("Category3");
     assert_scan2_a6_groups(&rows, "EXPENSE/FOOD/RICE", "Category3");

@@ -87,7 +87,7 @@ pub async fn update_user_settings(
     settings: serde_json::Value,
     state: tauri::State<'_, AppState>
 ) -> Result<(), String> {
-    let mut settings_mgr = state.settings.lock().await;
+    let mut settings_manager = state.settings.lock().await;
 
     let obj = settings.as_object()
         .ok_or_else(|| "Settings must be a JSON object".to_string())?;
@@ -109,12 +109,12 @@ pub async fn update_user_settings(
     }
 
     for (key, normalized) in &normalized_entries {
-        settings_mgr.set(key, normalized)
+        settings_manager.set(key, normalized)
             .map_err(|e| format!("Failed to set {}: {}", key, e))?;
     }
 
     // Persist to disk so the change survives an application restart
-    settings_mgr.save()
+    settings_manager.save()
         .map_err(|e| format!("Failed to save settings: {}", e))?;
 
     Ok(())

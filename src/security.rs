@@ -11,10 +11,10 @@ use crate::consts::{ENCRYPTION_KEY_CONTEXT, ENCRYPTION_SALT_LEN};
 impl std::fmt::Display for SecurityError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SecurityError::HashError(msg) => write!(f, "Hash error: {}", msg),
-            SecurityError::VerifyError(msg) => write!(f, "Verify error: {}", msg),
-            SecurityError::DerivationError(msg) => write!(f, "Key derivation error: {}", msg),
-            SecurityError::InvalidPassword(msg) => write!(f, "Invalid password: {}", msg),
+            SecurityError::HashError(message) => write!(f, "Hash error: {}", message),
+            SecurityError::VerifyError(message) => write!(f, "Verify error: {}", message),
+            SecurityError::DerivationError(message) => write!(f, "Key derivation error: {}", message),
+            SecurityError::InvalidPassword(message) => write!(f, "Invalid password: {}", message),
         }
     }
 }

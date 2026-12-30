@@ -38,15 +38,15 @@ async fn latent_h5_migration_backfills_null_amount_including_tax() {
     run_startup(&db).await;
     let pool = db.pool();
 
-    for stmt in [
+    for statement in [
         "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (2, 'latent_user', 'hash', 1, datetime('now'))",
         "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER, CATEGORY1_NAME, ENTRY_DT) VALUES (2, 'EXPENSE', 1, '支出', datetime('now'))",
         "INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE) VALUES (2, 'CASH', '現金', 'CASH')",
     ] {
-        sqlx::query(stmt).execute(pool).await.expect(stmt);
+        sqlx::query(statement).execute(pool).await.expect(statement);
     }
     // Tax-excluded header, HALF_UP rounding.
-    let txn_id = sqlx::query(
+    let transaction_id = sqlx::query(
         "INSERT INTO TRANSACTIONS_HEADER (USER_ID, CATEGORY1_CODE, FROM_ACCOUNT_CODE, TO_ACCOUNT_CODE, \
          TRANSACTION_DATE, TOTAL_AMOUNT, TAX_ROUNDING_TYPE, TAX_INCLUDED_TYPE) \
          VALUES (2, 'EXPENSE', 'CASH', 'CASH', '2020-01-01 10:00:00', 1660, ?, ?)",
@@ -70,7 +70,7 @@ async fn latent_h5_migration_backfills_null_amount_including_tax() {
             "INSERT INTO TRANSACTIONS_DETAIL (TRANSACTION_ID, USER_ID, CATEGORY1_CODE, ITEM_NAME, \
              AMOUNT, TAX_AMOUNT, TAX_RATE, AMOUNT_INCLUDING_TAX) VALUES (?, 2, 'EXPENSE', 'legacy', ?, ?, ?, NULL)",
         )
-        .bind(txn_id)
+        .bind(transaction_id)
         .bind(amount)
         .bind(tax)
         .bind(rate)
@@ -110,7 +110,7 @@ async fn latent_m3_startup_removes_orphan_user_categories() {
     run_startup(&db).await;
     let pool = db.pool();
 
-    for stmt in [
+    for statement in [
         "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (2, 'live_user', 'hash', 1, datetime('now'))",
         // Live user 2 and deleted user 3 (no USERS row) each own a category tree.
         "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER, CATEGORY1_NAME, ENTRY_DT) VALUES (2, 'EXPENSE', 1, '支出', datetime('now'))",
@@ -119,7 +119,7 @@ async fn latent_m3_startup_removes_orphan_user_categories() {
         "INSERT INTO CATEGORY2 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, DISPLAY_ORDER, CATEGORY2_NAME, ENTRY_DT) VALUES (2, 'EXPENSE', 'C2_E_1', 1, '食費', datetime('now'))",
         "INSERT INTO CATEGORY2 (USER_ID, CATEGORY1_CODE, CATEGORY2_CODE, DISPLAY_ORDER, CATEGORY2_NAME, ENTRY_DT) VALUES (3, 'EXPENSE', 'C2_E_1', 1, '独自費目', datetime('now'))",
     ] {
-        sqlx::query(stmt).execute(pool).await.expect(stmt);
+        sqlx::query(statement).execute(pool).await.expect(statement);
     }
 
     // Next app start.
@@ -147,7 +147,7 @@ async fn latent_m2_startup_repairs_header_category1_mismatch() {
     run_startup(&db).await;
     let pool = db.pool();
 
-    for stmt in [
+    for statement in [
         "INSERT INTO USERS (USER_ID, NAME, PAW, ROLE, ENTRY_DT) VALUES (2, 'latent_user', 'hash', 1, datetime('now'))",
         "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER, CATEGORY1_NAME, ENTRY_DT) VALUES (2, 'EXPENSE', 1, '支出', datetime('now'))",
         "INSERT INTO CATEGORY1 (USER_ID, CATEGORY1_CODE, DISPLAY_ORDER, CATEGORY1_NAME, ENTRY_DT) VALUES (2, 'INCOME', 2, '収入', datetime('now'))",
@@ -155,7 +155,7 @@ async fn latent_m2_startup_repairs_header_category1_mismatch() {
         "INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE) VALUES (2, 'NONE', '指定なし', 'NONE')",
         "INSERT INTO ACCOUNTS (USER_ID, ACCOUNT_CODE, ACCOUNT_NAME, TEMPLATE_CODE) VALUES (2, 'CASH', '現金', 'CASH')",
     ] {
-        sqlx::query(stmt).execute(pool).await.expect(stmt);
+        sqlx::query(statement).execute(pool).await.expect(statement);
     }
 
     async fn header(pool: &SqlitePool, category1: &str, from: &str, to: &str) -> i64 {

@@ -4,7 +4,7 @@ use crate::api_error::ApiError;
 use crate::{sql_queries, consts, validation};
 use crate::consts::TRANSACTION_ENTITY_LABEL;
 use crate::services::like_escape::escape_like_pattern;
-pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, TransactionDetail, SaveTransactionDetailRequest, TransactionDetailWithInfo, TransactionHeaderWithInfo, Transaction, TransactionListResponse, TransactionError, RecalcSummary, RecalcChangeEntry, RestoreSummary, DetailForRecalc};
+pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, TransactionDetail, SaveTransactionDetailRequest, TransactionDetailWithInfo, TransactionHeaderWithInfo, Transaction, TransactionListResponse, TransactionError, RecalculationSummary, RecalculationChangeEntry, RestoreSummary, DetailForRecalculation};
 
 
 /// Transaction service for managing income/expense data
@@ -15,8 +15,8 @@ pub struct TransactionService {
 impl std::fmt::Display for TransactionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TransactionError::DatabaseError(msg) => write!(f, "Database error: {}", msg),
-            TransactionError::ValidationError(msg) => write!(f, "Validation error: {}", msg),
+            TransactionError::DatabaseError(message) => write!(f, "Database error: {}", message),
+            TransactionError::ValidationError(message) => write!(f, "Validation error: {}", message),
             TransactionError::NotFound => write!(f, "Transaction not found"),
             TransactionError::TransferSameAccount => {
                 write!(f, "Transfer source and destination accounts must be different")
@@ -59,18 +59,18 @@ impl From<sqlx::Error> for TransactionError {
 ///
 /// Codes:
 ///   - `NotFound`              → `not_found` (entity="transaction")
-///   - `ValidationError(msg)`  → `validation` (message preserved so the
+///   - `ValidationError(message)`  → `validation` (message preserved so the
 ///                               screens can still dispatch bounded-field
 ///                               errors — `"Item name must be …"`,
 ///                               `"Memo must be …"` — to the right inline
 ///                               input via `startsWith`)
-///   - `DatabaseError(msg)`    → `database`
+///   - `DatabaseError(message)`    → `database`
 impl From<TransactionError> for ApiError {
     fn from(err: TransactionError) -> Self {
         match err {
             TransactionError::NotFound => ApiError::not_found(TRANSACTION_ENTITY_LABEL),
-            TransactionError::ValidationError(msg) => ApiError::validation(msg),
-            TransactionError::DatabaseError(msg) => ApiError::database(msg),
+            TransactionError::ValidationError(message) => ApiError::validation(message),
+            TransactionError::DatabaseError(message) => ApiError::database(message),
             TransactionError::TransferSameAccount => ApiError::transfer_same_account(),
             TransactionError::Category1HasDetails => ApiError::category1_has_details(),
             TransactionError::AccountRequired => ApiError::account_required(),
@@ -128,35 +128,35 @@ fn validate_item_name_length(item_name: &str) -> Result<(), TransactionError> {
 // (Fable-5 review #23 extracted it so `product::search_products_by_name`
 // can share the same escape contract with `LIKE ? ESCAPE '\'`).
 
-/// The header columns a bulk recalc may change, as one comparable tuple.
+/// The header columns a bulk recalculation may change, as one comparable tuple.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct RecalcHeaderState {
+struct RecalculationHeaderState {
     total_amount: i64,
     tax_rounding_type: i64,
     tax_included_type: i64,
 }
 
-/// One header the recalc changed: the state it found and the state it wrote.
+/// One header the recalculation changed: the state it found and the state it wrote.
 #[derive(Debug, Serialize, Deserialize)]
-struct RecalcJournalEntry {
+struct RecalculationJournalEntry {
     transaction_id: i64,
-    before: RecalcHeaderState,
-    after: RecalcHeaderState,
+    before: RecalculationHeaderState,
+    after: RecalculationHeaderState,
 }
 
-/// Change journal written next to the recalc backup
+/// Change journal written next to the recalculation backup
 /// (`<backup>.changes.json`). `restore_totals_from_backup` replays it in
-/// reverse: only the headers the recalc actually changed are reverted — all
-/// three columns — and only while they still hold the value the recalc
-/// wrote, so edits made after the recalc survive (latent-audit M9).
+/// reverse: only the headers the recalculation actually changed are reverted — all
+/// three columns — and only while they still hold the value the recalculation
+/// wrote, so edits made after the recalculation survive (latent-audit M9).
 #[derive(Debug, Serialize, Deserialize)]
-struct RecalcJournal {
+struct RecalculationJournal {
     user_id: i64,
-    changes: Vec<RecalcJournalEntry>,
+    changes: Vec<RecalculationJournalEntry>,
 }
 
-/// Path of the change journal that belongs to a recalc backup file.
-fn recalc_journal_path(backup_path: &std::path::Path) -> std::path::PathBuf {
+/// Path of the change journal that belongs to a recalculation backup file.
+fn get_recalculation_journal_path(backup_path: &std::path::Path) -> std::path::PathBuf {
     let mut name = backup_path.as_os_str().to_os_string();
     name.push(".changes.json");
     std::path::PathBuf::from(name)
@@ -227,7 +227,7 @@ fn round_hundredths(hundredths: i64, tax_rounding_type: i64) -> i64 {
 /// it is derived from `AMOUNT` and `TAX_RATE` under the header's rounding
 /// mode. The startup migration backfills legacy rows, so the fallback only
 /// covers rows written later through the `Option` API.
-fn detail_included_amount(detail: &DetailForRecalc, tax_rounding_type: i64) -> i64 {
+fn detail_included_amount(detail: &DetailForRecalculation, tax_rounding_type: i64) -> i64 {
     match detail.amount_including_tax {
         Some(included) if !(included == 0 && detail.amount > 0) => included,
         _ => detail.amount + round_hundredths(detail.amount * detail.tax_rate, tax_rounding_type),
@@ -248,7 +248,7 @@ fn detail_included_amount(detail: &DetailForRecalc, tax_rounding_type: i64) -> i
 /// included" short-circuit: a small row whose tax rounds to 0 yen would match
 /// it and silently skip the gross-up (latent-audit L1).
 pub fn calculate_recommended_total(
-    details: &[DetailForRecalc],
+    details: &[DetailForRecalculation],
     tax_rounding_type: i64,
 ) -> i64 {
     use std::collections::HashMap;
@@ -272,7 +272,7 @@ pub fn calculate_recommended_total(
 ///   carries its own tax.
 /// - Tax-excluded header: delegates to `calculate_recommended_total`.
 pub fn calculate_recommended_total_with_settings(
-    details: &[DetailForRecalc],
+    details: &[DetailForRecalculation],
     tax_rounding_type: i64,
     tax_included_type: i64,
 ) -> i64 {
@@ -288,20 +288,20 @@ pub fn calculate_recommended_total_with_settings(
 
 /// Find the first `(tax_rounding_type, tax_included_type)` pattern that
 /// reproduces `target_total` from `details`. Returns `None` when no pattern
-/// fits, in which case the bulk-recalc flow falls back to overwriting the
+/// fits, in which case the bulk-recalculation flow falls back to overwriting the
 /// total with whatever the existing settings produce.
 ///
 /// The caller-supplied `preferred` pair (the header's currently-stored
 /// `(rounding, included)`) is always tried first: whenever the existing
 /// settings already reproduce `target_total` — a very common case for
 /// receipts whose total has no fractional part to round — the function
-/// returns them verbatim so the bulk-recalc flow can skip the header
+/// returns them verbatim so the bulk-recalculation flow can skip the header
 /// instead of silently rewriting the tax setting columns.
 ///
 /// Fable-5 review #2 — without the preferred-first check, a header
 /// saved as `HALF_UP + EXCLUDED` with a round-cent detail (e.g. 500円
 /// at 10 % = 550円 exactly) matched the first PATTERNS entry, which is
-/// `FLOOR + EXCLUDED`, and every bulk recalc silently downgraded the
+/// `FLOOR + EXCLUDED`, and every bulk recalculation silently downgraded the
 /// user's chosen rounding mode to FLOOR.
 ///
 /// If the preferred pair doesn't fit, the fallback tries these patterns
@@ -316,7 +316,7 @@ pub fn calculate_recommended_total_with_settings(
 ///      rows missing `AMOUNT_INCLUDING_TAX`; we report it back as
 ///      `TAX_ROUND_DOWN` so the caller has a stable value to write)
 fn find_matching_pattern(
-    details: &[DetailForRecalc],
+    details: &[DetailForRecalculation],
     target_total: i64,
     preferred: (i64, i64),
 ) -> Option<(i64, i64)> {

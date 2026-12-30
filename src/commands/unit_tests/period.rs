@@ -25,11 +25,11 @@ async fn monthly_bounds_with_shift_rejects_out_of_range_month() {
             "month={} must be rejected before period::end_of_month runs",
             bad_month
         );
-        let msg = result.unwrap_err();
+        let message = result.unwrap_err();
         assert!(
-            msg.contains(&bad_month.to_string()),
+            message.contains(&bad_month.to_string()),
             "error must name the offending month: {}",
-            msg
+            message
         );
     }
 }

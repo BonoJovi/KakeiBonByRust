@@ -508,7 +508,7 @@ async fn latent_scan2_m5_category3_moves_skip_hidden_sibling() {
 /// the CATEGORY2/3 i18n tables, for USER 2 with EXPENSE / FOOD / GROCERY.
 async fn setup_transaction_db() -> SqlitePool {
     let pool = SqlitePool::connect(":memory:").await.unwrap();
-    for stmt in [
+    for statement in [
         sql_queries::TEST_TRANSACTION_CREATE_USERS_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_USER,
         sql_queries::TEST_TRANSACTION_CREATE_MEMOS_TABLE,
@@ -533,7 +533,7 @@ async fn setup_transaction_db() -> SqlitePool {
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_I18N_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY3_I18N_TABLE,
     ] {
-        sqlx::query(stmt).execute(&pool).await.unwrap();
+        sqlx::query(statement).execute(&pool).await.unwrap();
     }
     for (lang, name) in [("ja", "食費"), ("en", "Food")] {
         sqlx::query(sql_queries::CATEGORY2_I18N_INSERT)
@@ -582,7 +582,7 @@ async fn latent_scan2_m3_detail_list_shows_renamed_category_names() {
     let category = CategoryService::new(pool.clone());
     let transaction = TransactionService::new(pool.clone());
 
-    let txn_id = transaction
+    let transaction_id = transaction
         .save_transaction_header(
             user_id,
             SaveTransactionRequest {
@@ -603,7 +603,7 @@ async fn latent_scan2_m3_detail_list_shows_renamed_category_names() {
     transaction
         .add_transaction_detail(
             user_id,
-            txn_id,
+            transaction_id,
             SaveTransactionDetailRequest {
                 detail_id: None,
                 category1_code: "EXPENSE".to_string(),
@@ -649,7 +649,7 @@ async fn latent_scan2_m3_detail_list_shows_renamed_category_names() {
         ("en", "Expense", "Ingredients", "Fresh food"),
         ("fr", "支出", "食費", "食料品"),
     ] {
-        let details = transaction.get_transaction_details(user_id, txn_id, lang).await.unwrap();
+        let details = transaction.get_transaction_details(user_id, transaction_id, lang).await.unwrap();
         assert_eq!(details.len(), 1, "precondition: one detail");
         assert_eq!(
             details[0].category1_name.as_deref(),

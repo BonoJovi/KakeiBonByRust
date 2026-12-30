@@ -83,11 +83,11 @@ impl TransactionService {
 
         // Get total count
         let count_query = format!("{}{}", sql_queries::TRANSACTION_COUNT_BASE, where_clause);
-        let mut count_stmt = sqlx::query(&count_query);
+        let mut count_statement = sqlx::query(&count_query);
         for param in &params {
-            count_stmt = count_stmt.bind(param);
+            count_statement = count_statement.bind(param);
         }
-        let total_count: i64 = count_stmt
+        let total_count: i64 = count_statement
             .fetch_one(&self.pool)
             .await?
             .get(0);
@@ -104,13 +104,13 @@ impl TransactionService {
             sql_queries::TRANSACTION_LIST_ORDER
         );
         
-        let mut stmt = sqlx::query_as::<_, Transaction>(&query).bind(lang_code);
+        let mut statement = sqlx::query_as::<_, Transaction>(&query).bind(lang_code);
         for param in &params {
-            stmt = stmt.bind(param);
+            statement = statement.bind(param);
         }
-        stmt = stmt.bind(per_page).bind(offset);
+        statement = statement.bind(per_page).bind(offset);
         
-        let transactions = stmt.fetch_all(&self.pool).await?;
+        let transactions = statement.fetch_all(&self.pool).await?;
 
         Ok(TransactionListResponse {
             transactions,

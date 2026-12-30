@@ -9,9 +9,9 @@ pub use crate::types::crypto::CryptoError;
 impl std::fmt::Display for CryptoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CryptoError::EncryptionError(msg) => write!(f, "Encryption error: {}", msg),
-            CryptoError::DecryptionError(msg) => write!(f, "Decryption error: {}", msg),
-            CryptoError::EncodingError(msg) => write!(f, "Encoding error: {}", msg),
+            CryptoError::EncryptionError(message) => write!(f, "Encryption error: {}", message),
+            CryptoError::DecryptionError(message) => write!(f, "Decryption error: {}", message),
+            CryptoError::EncodingError(message) => write!(f, "Encoding error: {}", message),
         }
     }
 }
