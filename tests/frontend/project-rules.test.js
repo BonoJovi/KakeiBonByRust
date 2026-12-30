@@ -154,26 +154,7 @@ test('should define enums and data structs in src/types when the production Rust
 });
 
 test('should keep Rust tests out of production files when the sources are read', () => {
-    expect(countMatches(productionRustFiles, /^\s*#\[(?:tokio::)?test\]/gm)).toEqual({
-        'src/api_error.rs': 11,
-        'src/db.rs': 26,
-        'src/lib.rs': 16,
-        'src/services/account.rs': 43,
-        'src/services/category.rs': 31,
-        'src/services/holiday.rs': 22,
-        'src/services/i18n.rs': 8,
-        'src/services/like_escape.rs': 7,
-        'src/services/manufacturer.rs': 20,
-        'src/services/master_data.rs': 4,
-        'src/services/period.rs': 25,
-        'src/services/product.rs': 36,
-        'src/services/recurring.rs': 57,
-        'src/services/session.rs': 9,
-        'src/services/shop.rs': 21,
-        'src/services/transaction.rs': 108,
-        'src/settings.rs': 12,
-        'src/sql_queries.rs': 3,
-    });
+    expect(countMatches(productionRustFiles, /^\s*#\[(?:tokio::)?test\]/gm)).toEqual({});
 });
 
 test('should name variables and functions in camelCase when the screen scripts are read', () => {
