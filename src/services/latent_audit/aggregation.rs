@@ -4,6 +4,7 @@
 //! fixed, and the tests run in the normal `cargo test` suite.
 
 use super::*;
+use super::request::calculate_week_range;
 use chrono::Datelike;
 
 // -----------------------------------------------------------------------------
