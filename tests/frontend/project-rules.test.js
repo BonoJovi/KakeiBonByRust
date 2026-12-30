@@ -135,7 +135,6 @@ test('should stay under the split limit when the code lines of each file are cou
     // Files already over the limit, with a little room for fixes. Split the
     // file rather than raise its number, and remove it once it is under LIMIT.
     const OVER_LIMIT = {
-        'src/lib.rs': 2100,
         'src/services/transaction.rs': 1700,
         'src/services/aggregation.rs': 1100,
         'src/services/recurring.rs': 1000,

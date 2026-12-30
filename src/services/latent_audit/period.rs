@@ -24,7 +24,7 @@ async fn call_monthly_bounds(
 ) -> Result<Result<(NaiveDate, NaiveDate), String>, tokio::task::JoinError> {
     let pool = sqlx::SqlitePool::connect(":memory:").await.unwrap();
     tokio::spawn(async move {
-        crate::monthly_bounds_with_shift_for(&pool, 1, year, month, 1, shift).await
+        crate::commands::period::monthly_bounds_with_shift_for(&pool, 1, year, month, 1, shift).await
     })
     .await
 }
