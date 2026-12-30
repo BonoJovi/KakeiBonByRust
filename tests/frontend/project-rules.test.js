@@ -6,6 +6,7 @@
  *   - ES module imports carry the .js extension
  *   - constants and Rust tests live in their own files
  *   - JavaScript names use camelCase
+ *   - files stay under the split limit
  * (No unwrap() in production Rust is checked with clippy::unwrap_used, and
  * unique RESOURCE_IDs by a Rust test.)
  */
@@ -183,4 +184,34 @@ test('should name variables and functions in camelCase when the screen scripts a
         }
     }
     expect(found).toEqual([]);
+});
+
+test('should stay under the split limit when the code lines of each file are counted', () => {
+    const LIMIT = 800;
+    // Files already over the limit, with a little room for fixes. Split the
+    // file rather than raise its number, and remove it once it is under LIMIT.
+    const OVER_LIMIT = {
+        'src/lib.rs': 2100,
+        'src/services/transaction.rs': 1700,
+        'src/services/aggregation.rs': 1100,
+        'src/services/recurring.rs': 1000,
+        'src/services/category.rs': 900,
+        'res/js/transaction-management.js': 1300,
+        'res/js/transaction-detail-management.js': 900,
+        'res/js/category-management.js': 900,
+        'res/js/dashboard.js': 900,
+    };
+    // Lists of definitions are searched, not read from top to bottom.
+    const isDefinitionList = (f) => CONSTANT_FILES.includes(f) || f.startsWith('src/types/');
+    const codeLines = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+        .filter((line) => line.trim() !== '' && !line.trim().startsWith('//')).length;
+
+    const tooLong = [];
+    for (const file of [...productionRustFiles, ...jsFiles].filter((f) => !isDefinitionList(f))) {
+        const count = codeLines(productionPart(read(file)));
+        const limit = OVER_LIMIT[file] ?? LIMIT;
+        if (count > limit) tooLong.push(`${file}: ${count} lines (limit ${limit})`);
+        if (file in OVER_LIMIT && count <= LIMIT) tooLong.push(`${file}: under ${LIMIT} now, remove it from OVER_LIMIT`);
+    }
+    expect(tooLong).toEqual([]);
 });

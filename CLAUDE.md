@@ -29,7 +29,7 @@ Hooks in `.claude/settings.json` enforce these automatically:
 |------|------|
 | Before an edit or `git commit` | Blocked while `main` is checked out (rule 1). Files changed through the shell are only stopped at the commit |
 | After an edit | JS / JSON / shell syntax, duplicate RESOURCE_ID (rule 3) |
-| End of a turn | If related files changed: clippy `unwrap_used` (rule 6) and Rust naming style, `cargo test`, Jest (`project-rules.test.js`: rules 5 and 7, ja/en text for every i18n key, JS naming style, no new constants, types or Rust tests outside their place). Hardcoded strings, abbreviations and magic numbers are not detected |
+| End of a turn | If related files changed: clippy `unwrap_used` (rule 6) and Rust naming style, `cargo test`, Jest (`project-rules.test.js`: rules 5 and 7, ja/en text for every i18n key, JS naming style, no new constants, types or Rust tests outside their place, no file growing past the split limit). Hardcoded strings, abbreviations and magic numbers are not detected |
 
 - When a check fails, fix the cause. Never skip, delete or loosen a test, or raise a number in `project-rules.test.js`, to get past it. Lower the number when you move something to its place
 - Run them by hand: `.claude/hooks/run-checks.sh [rust|frontend]`
@@ -71,6 +71,29 @@ New definitions go here. Existing ones elsewhere move during refactoring, not as
 - **Long comments** about a value or field go on its definition, not where it is used
 - **Local variables stay in their function.** Never move one to a shared or global variable to tidy up. If it needs explaining, give it a better name or split the function
 - A service struct (`XxxService`) and its methods stay in the service file, and so does JS screen state
+
+## When to Split a File
+
+Count code lines: no blank lines, comments or inline test module. The same limits apply to Rust and JavaScript.
+
+| Size | File | Function |
+|------|------|----------|
+| Consider a split | over 500 | over 60 |
+| Split before adding a feature | over 800 | over 100 |
+
+Size only says when to look. **Where to cut is decided by responsibility**:
+
+- **Split when** parts change for different reasons, use different tables or screens, or already sit under separate section headings. If describing the file takes an "and", it is two files
+- **Keep together** what calls each other or shares private state. A good cut leaves few names to export and no circular import
+- **Do not split** by line count alone (`part2`, `utils`, `misc`), a single algorithm that reads top to bottom, or a file that only lists definitions (`sql_queries.rs`, `consts.rs`, `types/`): those are searched, not read
+- **Test files**: over 1,000, split by the feature tested, along the same lines as the production file
+
+How to split:
+
+- **Service**: `services/transaction.rs` keeps the struct and shared helpers; `services/transaction/<part>.rs` each hold an `impl TransactionService` block
+- **Tauri commands**: from `lib.rs` to `src/commands/<responsibility>.rs`; `lib.rs` keeps startup and registration
+- **Screen script**: `<screen>.js` keeps startup and state; `<screen>-<part>.js` (form, list, filter) get what they need as arguments
+- **Separate commits**: a split only moves code. Renames and behaviour changes go in another commit, and all tests pass before and after
 
 ## Working Practices
 
