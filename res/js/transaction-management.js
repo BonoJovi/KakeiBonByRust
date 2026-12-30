@@ -6,9 +6,9 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_MEMO_LEN, SUMMARY_MAX_CHARS, API_ERROR_CODES } from './consts.js';
+import { ROLE_ADMIN, MAX_MEMO_LEN, SUMMARY_MAX_CHARS, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar } from './menu.js';
+import { createMenuBar, getMenuItem } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
@@ -130,7 +130,7 @@ function setupMenuHandlers() {
         }
         
         // Back to main
-        const backToMainItem = fileDropdown.querySelector('[data-i18n="menu.back_to_main"]');
+        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
         if (backToMainItem) {
             backToMainItem.addEventListener('click', () => {
                 window.location.href = HTML_FILES.INDEX;
@@ -138,13 +138,13 @@ function setupMenuHandlers() {
         }
         
         // Logout
-        const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
         if (logoutItem) {
             logoutItem.addEventListener('click', handleLogout);
         }
         
         // Quit
-        const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
         if (quitItem) {
             quitItem.addEventListener('click', handleQuit);
         }

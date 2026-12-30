@@ -3,6 +3,7 @@ use sqlx::Row;
 use crate::crypto::Crypto;
 use crate::security::{derive_encryption_key, SecurityError};
 use crate::sql_queries;
+use crate::consts::REENCRYPT_ROWID_ALIAS;
 pub use crate::types::encryption::{EncryptedField, EncryptionError};
 
 impl std::fmt::Display for EncryptionError {
@@ -102,11 +103,11 @@ impl EncryptionService {
 
     fn encrypted_field_from_row(row: &sqlx::sqlite::SqliteRow) -> EncryptedField {
         EncryptedField {
-            field_id: row.get(0),
-            table_name: row.get(1),
-            column_name: row.get(2),
-            description: row.get(3),
-            is_active: row.get::<i64, _>(4) == 1,
+            field_id: row.get("FIELD_ID"),
+            table_name: row.get("TABLE_NAME"),
+            column_name: row.get("COLUMN_NAME"),
+            description: row.get("DESCRIPTION"),
+            is_active: row.get::<i64, _>("IS_ACTIVE") == 1,
         }
     }
 
@@ -127,10 +128,9 @@ impl EncryptionService {
 
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
-        let result = sqlx::query(sql_queries::ENCRYPTION_GET_NEXT_FIELD_ID)
+        let next_id: i64 = sqlx::query_scalar(sql_queries::ENCRYPTION_GET_NEXT_FIELD_ID)
             .fetch_one(&mut *tx)
             .await?;
-        let next_id: i64 = result.get(0);
 
         sqlx::query(sql_queries::ENCRYPTION_INSERT_FIELD)
             .bind(next_id)
@@ -368,10 +368,19 @@ impl EncryptionService {
             // table in SQLite and is stable within a transaction, so
             // it's the right cheap PK for this loop even when the table
             // uses a composite or non-integer primary key.
-            let column_list = columns.join(", ");
+            //
+            // Every result column gets an explicit `AS` name so the loop
+            // below reads it by name: without `AS`, SQLite leaves the
+            // result column's name unspecified (a ROWID alias may come back
+            // as the primary key's column name).
+            let column_list = columns
+                .iter()
+                .map(|column| format!("{column} AS {column}"))
+                .collect::<Vec<_>>()
+                .join(", ");
             let select_query = format!(
-                "SELECT ROWID, {} FROM {} WHERE USER_ID = ?",
-                column_list, table_name
+                "SELECT ROWID AS {}, {} FROM {} WHERE USER_ID = ?",
+                REENCRYPT_ROWID_ALIAS, column_list, table_name
             );
 
             // Fetch every encrypted row for this user (not just the first).
@@ -382,17 +391,17 @@ impl EncryptionService {
 
             for row in rows {
                 let rowid: i64 = row
-                    .try_get(0)
+                    .try_get(REENCRYPT_ROWID_ALIAS)
                     .map_err(EncryptionError::DatabaseError)?;
 
                 // Decrypt and re-encrypt each field for this specific row.
                 let mut updates = Vec::new();
-                for (index, column) in columns.iter().enumerate() {
+                for column in &columns {
                     // A decode failure here would otherwise skip the column and
                     // leave it encrypted with the old key, making it permanently
                     // unreadable after the password change.
                     let encrypted_value: Option<String> = row
-                        .try_get(index + 1)
+                        .try_get(column.as_str())
                         .map_err(EncryptionError::DatabaseError)?;
 
                     if let Some(encrypted_value) = encrypted_value {

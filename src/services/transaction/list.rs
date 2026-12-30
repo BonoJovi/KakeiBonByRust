@@ -83,14 +83,13 @@ impl TransactionService {
 
         // Get total count
         let count_query = format!("{}{}", sql_queries::TRANSACTION_COUNT_BASE, where_clause);
-        let mut count_statement = sqlx::query(&count_query);
+        let mut count_statement = sqlx::query_scalar(&count_query);
         for param in &params {
             count_statement = count_statement.bind(param);
         }
         let total_count: i64 = count_statement
             .fetch_one(&self.pool)
-            .await?
-            .get(0);
+            .await?;
 
         // Calculate pagination
         let offset = (page - 1) * per_page;

@@ -51,7 +51,7 @@ impl TransactionService {
             .await?;
 
         if let Some(row) = existing_memo {
-            Ok(Some(row.get(0)))
+            Ok(Some(row.get("MEMO_ID")))
         } else {
             // Create new memo inside the caller's tx.
             let result = sqlx::query(sql_queries::MEMO_INSERT)
@@ -124,7 +124,7 @@ impl TransactionService {
                 .await?;
 
             if let Some(row) = existing_memo {
-                Ok(Some(row.get(0)))
+                Ok(Some(row.get("MEMO_ID")))
             } else {
                 // Create new memo
                 let result = sqlx::query(sql_queries::MEMO_INSERT)
