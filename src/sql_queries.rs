@@ -1239,6 +1239,15 @@ pub const MIGRATE_TRANSACTIONS_DETAIL_DROP_OLD: &str = "DROP TABLE TRANSACTIONS_
 
 pub const MIGRATE_TRANSACTIONS_DETAIL_RENAME_NEW: &str = "ALTER TABLE TRANSACTIONS_DETAIL_NEW RENAME TO TRANSACTIONS_DETAIL";
 
+/// Rebuilding TRANSACTIONS_DETAIL (CREATE_NEW, DROP_OLD, RENAME_NEW) drops the
+/// indexes that were on the old table. These put back the two that
+/// dbaccess.sql declares, with the same names and columns.
+pub const MIGRATE_TRANSACTIONS_DETAIL_CREATE_TRANSACTION_INDEX: &str =
+    "CREATE INDEX IF NOT EXISTS idx_transactions_detail_transaction ON TRANSACTIONS_DETAIL(TRANSACTION_ID)";
+
+pub const MIGRATE_TRANSACTIONS_DETAIL_CREATE_CATEGORIES_INDEX: &str =
+    "CREATE INDEX IF NOT EXISTS idx_transactions_detail_categories ON TRANSACTIONS_DETAIL(CATEGORY2_CODE, CATEGORY3_CODE)";
+
 // PR15 (Fable-5 #20): SHOPS `UNIQUE(USER_ID, SHOP_NAME)` migration.
 // dbaccess.sql adds the inline constraint for fresh installs; these
 // constants back the idempotent migration for existing DBs.
@@ -2963,6 +2972,10 @@ pub const TEST_DB_COUNT_TABLE_COLUMN: &str =
 #[cfg(test)]
 pub const TEST_DB_COUNT_TABLE: &str =
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?";
+
+#[cfg(test)]
+pub const TEST_DB_COUNT_INDEX: &str =
+    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?";
 
 #[cfg(test)]
 pub const TEST_DB_COUNT_STANDARD_HOLIDAYS: &str =

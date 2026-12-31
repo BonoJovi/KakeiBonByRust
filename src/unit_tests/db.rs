@@ -301,6 +301,32 @@ async fn table_count(db: &Database, table: &str) -> i64 {
         .expect("Failed to query sqlite_master")
 }
 
+async fn index_count(db: &Database, index: &str) -> i64 {
+    sqlx::query_scalar(sql_queries::TEST_DB_COUNT_INDEX)
+        .bind(index)
+        .fetch_one(db.pool())
+        .await
+        .expect("Failed to query sqlite_master")
+}
+
+#[tokio::test]
+async fn should_keep_the_detail_indexes_when_a_fresh_database_is_migrated() {
+    let db = memory_db().await;
+    db.initialize().await.expect("initialize");
+
+    // A fresh database gets the old detail schema from dbaccess.sql, so this
+    // rebuilds TRANSACTIONS_DETAIL, which drops the indexes on the old table.
+    db.migrate_transactions().await.expect("migrate");
+
+    for index in [
+        "idx_transactions_detail_transaction",
+        "idx_transactions_detail_categories",
+        "idx_transactions_detail_product",
+    ] {
+        assert_eq!(index_count(&db, index).await, 1, "{} should exist", index);
+    }
+}
+
 #[tokio::test]
 async fn test_initialize_creates_core_schema() {
     let db = memory_db().await;
