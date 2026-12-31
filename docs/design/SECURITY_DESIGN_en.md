@@ -1,314 +1,217 @@
-# Security Design Specification
+# Security Design
 
-**Last Updated**: 2024-12-05 03:56 JST  
-**Target Version**: In Development
+**Last Updated**: 2026-12-31 JST  
+**Source of truth**: the code. When this document disagrees with it, the code is right and this document is fixed.
 
 ---
 
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Password Management](#password-management)
-3. [Data Encryption](#data-encryption)
-4. [Authentication & Authorization](#authentication--authorization)
-5. [Security Boundaries](#security-boundaries)
-6. [Threat Model](#threat-model)
+2. [Passwords](#passwords)
+3. [Field encryption](#field-encryption)
+4. [Login and permissions](#login-and-permissions)
+5. [Input and screen protection](#input-and-screen-protection)
+6. [Threats and countermeasures](#threats-and-countermeasures)
+7. [Tests and reviews](#tests-and-reviews)
+8. [Related documents](#related-documents)
 
 ---
 
 ## Overview
 
-KakeiБon is designed as a desktop application handling personal financial data, based on the following security principles:
+KakeiBon is a desktop app that runs on one computer. Its data is kept only in a SQLite file on that computer (`~/.kakeibon/KakeiBonDB.sqlite3`) and is never sent over the network.
 
-### Security Principles
+### What is protected
 
-1. **Data Protection**: Store sensitive data encrypted
-2. **Least Privilege**: Role-based access control
-3. **Defense in Depth**: Multi-layered security measures
-4. **Transparency**: Auditable security implementation
+- Login passwords
+- Each user's household data (other users must not see it)
+- The contents of fields registered for encryption
 
-### Security Scope
+### Assumptions and out of scope
 
-**Protected**:
-- User passwords
-- Memo fields (managed by ENCRYPTED_FIELDS)
-- Session information
-
-**Out of Scope**:
-- Network communication (desktop app)
-- External API integration (not yet implemented)
+- The computer and its OS user account are assumed to be controlled by their owner. Access to the database file is left to the OS.
+- The database file as a whole is not encrypted. Anyone who obtains the file can read every field not registered for encryption (amounts, dates, shop names, memos and so on).
+- There is no network communication and no external service integration.
 
 ---
 
-## Password Management
+## Passwords
 
-### Hash Algorithm: Argon2id
+### How they are stored
 
-**Selection Rationale**:
-- Latest OWASP-recommended password hashing algorithm
-- Resistant to GPU/ASIC attacks
-- Resistant to side-channel attacks
-- Memory-hard function preventing parallel attacks
+Passwords themselves are never stored. Only an Argon2id hash (a one-way transformation) is stored, in `USERS.PAW`.
 
-**Implementation**: `src/security.rs`
+- Implementation: `hash_password` / `verify_password` in `src/security.rs`
+- A new random salt is made for every hash. The result is stored as a PHC string (algorithm, parameters and salt included).
+- Parameters are the argon2 crate defaults.
+- Comparison is done by the argon2 crate, so the time taken does not depend on whether the password matches.
 
-**Parameters**:
-```rust
-m_cost: 19456,      // Memory usage: 19MB
-t_cost: 2,          // Iterations: 2
-p_cost: 1,          // Parallelism: 1 thread
-output_len: 32      // Hash output: 32 bytes
-```
+### Password rules
 
-**Parameter Rationale**:
-- **m_cost (19456 KiB ≈ 19MB)**: Balance between security and UX
-  - Sufficient for attack prevention
-  - Acceptable latency on consumer hardware (~100-200ms)
-- **t_cost (2)**: OWASP minimum recommendation
-- **p_cost (1)**: Single-threaded to avoid resource competition
+- At least 16 characters (`MIN_PASSWORD_LENGTH`, in `src/consts.rs` and `res/js/consts.js`). Whitespace only is rejected.
+- Length is counted in characters (`.chars().count()` in the backend, `[...password].length` in the frontend), so both sides agree on Japanese text.
+- No character-class rules (mixing letters, digits and symbols is not required).
+- The backend check is `validate_password` in `src/validation.rs`. Every command that receives a password runs it; the screen check alone is not trusted.
 
-### Password Policy
+### Changing and resetting passwords
 
-**Minimum Length**: 16 characters
+| Operation | Who | Condition |
+|-----------|-----|-----------|
+| Change one's own password | The user (administrator included) | Current password required |
+| Reset another user's password | Administrator only | The target user has no encrypted values |
+| Rename another user | Administrator only | No password needed |
+| Rename oneself | The user | Current password required |
 
-**Rationale**:
-- Entropy > 80 bits (sufficient against brute force)
-- No complexity requirements (length is more important)
-- Encourages passphrases over complex passwords
-
-**Validation**: `src/validation.rs::validate_password()`
+- Changing one's own password re-encrypts every encrypted value with the new key and stores the new hash in a single transaction (`change_password_in_tx` in `src/services/user_management.rs`). If anything fails, the data is left with either the old key and old password or the new key and new password, never a mix.
+- An administrator reset has no old password, so it cannot re-encrypt. Encrypted values would become unreadable, so the reset is refused while any exist.
 
 ---
 
-## Data Encryption
+## Field encryption
 
-### Algorithm: AES-256-GCM
+### How it works
 
-**Selection Rationale**:
-- Industry-standard authenticated encryption
-- Hardware acceleration (AES-NI) support
-- Built-in authentication (prevents tampering)
+Values of chosen columns can be stored encrypted with AES-256-GCM. AES-GCM also detects whether the encrypted value was modified.
 
-**Implementation**: `src/crypto.rs`
+- Implementation: `src/crypto.rs` (encrypt / decrypt) and `src/services/encryption.rs` (which columns are encrypted, and preparing the key)
+- Stored format: `Base64(nonce 12 bytes || ciphertext || auth tag 16 bytes)`. A new random nonce is made for every encryption.
+- A ciphertext is bound to its table, column, user and row (`field_aad`). These are not stored; decryption must supply them again. A ciphertext copied to another row, column or user therefore fails to decrypt instead of being shown as if it belonged there.
 
-### Key Derivation: Argon2id
+### How the key is made
 
-**Process**:
-1. User enters password
-2. Argon2id derives 256-bit key from password
-3. Key used for AES-256-GCM encryption/decryption
+- The key is derived from the user's password with Argon2id (`derive_encryption_key` in `src/security.rs`). 256 bits.
+- The salt is 16 random bytes per user (`USERS.ENCRYPTION_SALT`, `ENCRYPTION_SALT_LEN`), made when the user is registered. Rows from older databases get one from the startup migration (`migrate_encryption_salt` in `src/db.rs`).
+- A fixed string naming the purpose (`ENCRYPTION_KEY_CONTEXT`) is mixed into the derivation, so the stored password hash cannot be used as the key even though both use the same parameters.
+- The key is never stored. It is derived from the password again for every encryption and decryption.
 
-**Key Storage**: Never stored (derived on-demand)
+### Registering fields to encrypt
 
-### Encrypted Fields Management
+Which columns are encrypted is recorded in the `ENCRYPTED_FIELDS` table (the table itself holds no ciphertext).
 
-**Database Table**: `ENCRYPTED_FIELDS`
+| Column | Meaning |
+|--------|---------|
+| `FIELD_ID` | Number |
+| `TABLE_NAME` / `COLUMN_NAME` | The table and column to encrypt |
+| `DESCRIPTION` | Description |
+| `IS_ACTIVE` | 1 when active |
+| `ENTRY_DT` | When it was registered |
 
-**Schema**:
-```sql
-CREATE TABLE ENCRYPTED_FIELDS (
-    field_id INTEGER PRIMARY KEY,
-    table_name TEXT NOT NULL,      -- Target table
-    record_id INTEGER NOT NULL,    -- Target record ID
-    field_name TEXT NOT NULL,      -- Target field name
-    encrypted_value TEXT NOT NULL, -- AES-256-GCM encrypted data
-    nonce TEXT NOT NULL,           -- GCM nonce (96-bit)
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-```
+Only an administrator can register a field (command `register_encrypted_field`). Every registered field is re-encrypted on each password change, so only columns that meet all of these are accepted:
 
-**Key Design Points**:
-- Separate nonce per field (GCM security requirement)
-- Metadata stored for field tracking
-- Flexible design (any table/field can be encrypted)
+- A TEXT column of a per-user table (one with a `USER_ID` column) other than `USERS`
+- An ordinary (rowid) table
+- No values in it yet (nothing encrypts values written before registration)
+- Table and column names of letters, digits and `_` only (the names are written into the SQL directly)
 
-**Target Fields**:
-- `TRANSACTIONS.memo`
-- Future extensible to other sensitive fields
+### Current state
+
+- **No** column is registered for encryption by default.
+- Values entered on screen (memos included) are currently stored as plain text. The encryption mechanism exists, but the screens' save paths do not use it yet.
+- Encrypting memos would need, besides registering the column, calls to `encrypt_field` / `decrypt_field` in the save and display paths, and a decision on how those paths receive the password.
 
 ---
 
-## Authentication & Authorization
+## Login and permissions
 
-### Authentication Flow
+### Login and session
 
-**Login Process** (`index.html`):
-1. User enters username and password
-2. Frontend: `auth.login(username, password)`
-3. Backend: `verify_login()` verifies credentials
-4. Session established on success
+- Login is the `login_user` command. It looks the user up by name and checks the password against the hash.
+- Every login starts by clearing the previous session.
+- The session lives only in memory (`SessionState` in `src/services/session.rs`) and holds only the user ID, name and role. It holds no password or key, is never written to disk, and disappears when the app closes.
+- Logging out (`clear_session`) also clears it.
+- The first administrator can be registered (`register_admin`) only while there are no users.
 
-**Session Management**:
-- In-memory session (desktop app scope)
-- No persistent token (cleared on app close)
+### Roles and permissions
 
-### Authorization Model
+| Role | Value | Constant |
+|------|-------|----------|
+| Administrator | 0 | `ROLE_ADMIN` |
+| General user | 1 | `ROLE_USER` |
 
-**Role Definition** (`src/consts.rs`):
-```rust
-pub const ROLE_ADMIN: i32 = 0;  // Administrator
-pub const ROLE_USER: i32 = 1;   // General user
-```
+| Operation | Administrator | General user |
+|-----------|---------------|--------------|
+| Add users; rename or reset the password of other users | ✅ | ❌ |
+| User list | Everyone | Self only |
+| List and register encrypted fields | ✅ | ❌ |
+| Change one's own name and password | ✅ | ✅ |
+| Dashboard, transaction and transaction detail screens | ❌ (cannot open) | ✅ |
 
-**Permission Matrix**:
+- User management and encryption permissions are checked by the backend commands (`require_admin_session` and `get_session_user` in `src/commands/mod.rs`), not only by what the screen shows.
+- Keeping the administrator out of the household screens is done on the screen side (`res/js/dashboard.js` and others), because household records are kept with general user accounts. The backend returns only the administrator's own data anyway, so removing that restriction would not expose other users' data.
 
-| Feature | Admin | User |
-|---------|-------|------|
-| User management | ✓ | ✗ |
-| Data encryption key | ✓ | ✗ |
-| Transaction CRUD | ✓ | ✓ |
-| Category management | ✓ | ✓ |
-| Reports viewing | ✓ | ✓ |
+### Separating each user's data
 
-**Validation**: `src/services/auth.rs::check_admin_permission()`
-
----
-
-## Security Boundaries
-
-### Trust Boundaries
-
-**Trusted**:
-- Application code (Rust backend)
-- SQLite database (local file system)
-- OS file system permissions
-
-**Untrusted**:
-- User input (all validated)
-- External clipboard data
-
-### Input Validation
-
-**Validation Layers**:
-1. **Frontend** (each screen's handler in `res/js/`, e.g. `menu.js`, `user-management.js`): UX immediate feedback
-2. **Backend** (`src/validation.rs`): Security enforcement layer
-
-**Validation Rules**:
-- Password: ≥16 characters
-- Username: 1-50 characters, alphanumeric + `_-.@`
-- All string inputs: Length and format validation
-
-**Implementation**: Defense in depth (frontend + backend)
+- Commands that handle household data take the user ID from the session (`get_session_user_id`), never from the screen.
+- SQL for household data filters by `USER_ID`. Even an administrator never receives another user's data.
 
 ---
 
-## Threat Model
+## Input and screen protection
 
-### Attack Surface Analysis
+### SQL
 
-**Desktop Application Characteristics**:
-- ✅ No network exposure (local only)
-- ✅ OS-level file system protection
-- ⚠️ Physical access risk (device theft/loss)
-- ⚠️ Memory attack risk (debugging/dump)
+- All SQL is in `src/sql_queries.rs`, and values are always passed as parameters (against SQL injection).
+- LIKE searches escape `%` and `_` (`src/services/like_escape.rs`).
+- The exception: table and column names cannot be parameters, so the encryption code restricts them to letters, digits and `_` before writing them into the SQL.
 
-### Threat Scenarios
+### Input checks
 
-#### 1. Password Brute Force Attack
+- Input is checked both on screen and in the backend. The screen check is for convenience; the backend check is the actual protection.
+- Limits live in `src/consts.rs` and `res/js/consts.js` under the same name.
+- Out-of-range values such as years and months are returned as errors so processing never crashes.
 
-**Threat**: Attacker attempts multiple password guesses
+### WebView restrictions
 
-**Mitigation**:
-- Argon2id makes each attempt computationally expensive
-- 16-character minimum length requirement
-- No account lockout (desktop app, no remote attack vector)
-
-**Residual Risk**: Low (Argon2id provides sufficient protection)
-
-#### 2. Database File Theft
-
-**Threat**: Attacker copies `kakeibo.db` file
-
-**Mitigation**:
-- Passwords hashed (Argon2id, not reversible)
-- Sensitive fields encrypted (AES-256-GCM)
-- Encryption key derived from password (not in file)
-
-**Residual Risk**: Medium (requires strong password from user)
-
-#### 3. Memory Dump Attack
-
-**Threat**: Attacker dumps application memory to extract keys
-
-**Mitigation**:
-- Keys derived on-demand, not stored long-term
-- Rust's memory safety prevents unintended leaks
-- Session cleared on app close
-
-**Residual Risk**: Medium (requires elevated privileges + app running)
-
-#### 4. SQL Injection
-
-**Threat**: Malicious SQL via user input
-
-**Mitigation**:
-- sqlx parameterized queries (prevents injection)
-- Input validation (additional defense)
-
-**Residual Risk**: Very Low (sqlx provides strong protection)
-
-#### 5. Path Traversal
-
-**Threat**: Unauthorized file access via path manipulation
-
-**Mitigation**:
-- No user-controlled file paths
-- Database path fixed in configuration
-
-**Residual Risk**: Very Low (no attack vector)
+- The Content Security Policy (`tauri.conf.json`) only allows scripts from the app's own files. Inline scripts, outside connections and frames are not allowed.
+- The Tauri capabilities (`capabilities/default.json`) are empty. The screens can only call the app's own commands and cannot reach Tauri features such as windows or files.
 
 ---
 
-## Security Testing
+## Threats and countermeasures
 
-### Test Coverage
+### Countered
 
-**Password Hashing** (`src/security.rs`):
-- ✅ Hash generation and verification
-- ✅ Invalid password rejection
-- ✅ Hash format validation
+| Threat | Countermeasure |
+|--------|----------------|
+| Passwords learned from the database file | Only Argon2id hashes are stored |
+| Encrypted values read | AES-256-GCM; the key is derived from the password each time and never stored |
+| Encrypted values modified or copied elsewhere | The auth tag and the binding to row, column and user make decryption fail |
+| A failed password change leaving encrypted values unreadable | Re-encryption and the hash update are one transaction |
+| SQL injection | Values as parameters; names restricted to safe characters |
+| A general user performing administrator operations | The backend checks the role |
+| Seeing another user's data | User ID from the session; SQL filters by it |
+| Script injected into a screen | CSP and empty Tauri capabilities |
 
-**Encryption** (`src/crypto.rs`):
-- ✅ Encryption/decryption round-trip
-- ✅ Nonce uniqueness
-- ✅ Wrong password detection
+### Remaining risks
 
-**Input Validation** (`src/validation.rs`):
-- ✅ Password length validation
-- ✅ Username format validation
-- ✅ SQL injection pattern detection
-
-**Total Security Tests**: 50+ tests
-
----
-
-## Future Enhancements
-
-### Short-term (Phase 1)
-- [ ] Session timeout implementation
-- [ ] Audit logging for sensitive operations
-- [ ] Password change flow with re-encryption
-
-### Medium-term (Phase 2)
-- [ ] Master password key rotation
-- [ ] Backup encryption
-- [ ] Security event monitoring
-
-### Long-term (Phase 3)
-- [ ] Hardware security module (HSM) support
-- [ ] Biometric authentication (OS integration)
-- [ ] Zero-knowledge backup option
+| Risk | Details |
+|------|---------|
+| Unencrypted data | No column is encrypted today, so anyone with the database file can read the household data. Protection relies on the OS account and disk encryption |
+| Weak passwords | 16 characters are required, but an easily guessed password is still open to dictionary attacks |
+| Login attempts | Failed attempts are not limited. The slowness of Argon2id slows brute force |
+| Whether a username exists | An unknown username returns at once without checking a hash, so the response time reveals whether a name exists. Impact is small for a local app |
+| Session timeout | The user stays logged in while the app is open. Log out or close the app when leaving the computer |
+| Reading memory | An OS administrator or malicious software can read the app's memory. A desktop app cannot prevent this |
+| Audit log | Logins and user management operations are not recorded |
 
 ---
 
-## References
+## Tests and reviews
 
-- [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-- [RFC 9106: Argon2 Memory-Hard Function](https://datatracker.ietf.org/doc/html/rfc9106)
-- [NIST SP 800-38D: GCM Mode](https://csrc.nist.gov/publications/detail/sp/800-38d/final)
+- Backend tests cover password hashing, key derivation, encryption and decryption, re-encryption and permission checks. See [BACKEND_TEST_INDEX](../testing/en/BACKEND_TEST_INDEX.md).
+- `src/**/latent_audit/` holds tests that keep problems found in past reviews from coming back.
+- GitHub CodeQL (`.github/workflows/codeql.yml`) and Dependabot watch the code and its dependencies. Responses are recorded in `docs/security/alerts/`.
+- Run: `cargo test`
 
 ---
 
-**Document Status**: ✅ Complete  
-**Review Required**: Before public release
+## Related documents
+
+- [API specification (common)](../developer/en/api/API_COMMON.md)
+- [API specification (authentication)](../developer/en/api/API_AUTH.md)
+- [API specification (user management)](../developer/en/api/API_USER.md)
+- [Encrypted field management](../developer/en/guides/ENCRYPTION_MANAGEMENT.md) (historical record: the design notes from when it was built)
+- [Architecture](../developer/en/design/ARCHITECTURE_en.md)
+- [Database design](../developer/en/design/DATABASE_DESIGN_en.md)
+- [Coding standards](../developer/en/guides/CODING_STANDARDS_en.md)

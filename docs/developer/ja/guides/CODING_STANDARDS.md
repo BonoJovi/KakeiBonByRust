@@ -1,125 +1,198 @@
 # コーディング規約
 
 **対象者**: 開発者・コントリビューター  
-**最終更新**: 2026-10-09 01:56 JST
+**最終更新**: 2026-12-31 JST
 
 ---
 
 ## 目次
-1. [基本原則](#基本原則)
-2. [ファイル修正ガイドライン](#ファイル修正ガイドライン)
-3. [Rust規約](#rust規約)
-4. [JavaScript規約](#javascript規約)
-5. [バリデーションルール](#バリデーションルール)
-6. [SQL管理](#sql管理)
-7. [データベース命名規則](#データベース命名規則)
-8. [テスト規約](#テスト規約)
-9. [ドキュメント規約](#ドキュメント規約)
+1. [この文書の位置づけ](#この文書の位置づけ)
+2. [基本ルール](#基本ルール)
+3. [命名](#命名)
+4. [定義の置き場所](#定義の置き場所)
+5. [ファイルの分割](#ファイルの分割)
+6. [Rust](#rust)
+7. [JavaScript](#javascript)
+8. [バリデーション](#バリデーション)
+9. [テスト](#テスト)
+10. [自動チェック](#自動チェック)
+11. [データベースファイル](#データベースファイル)
+12. [ドキュメント](#ドキュメント)
+13. [関連ドキュメント](#関連ドキュメント)
 
 ---
 
-## 基本原則
+## この文書の位置づけ
 
-### 1. DRY (Don't Repeat Yourself)
-共通ロジックは共通モジュールで管理します。
+規約の正本はリポジトリ直下の [CLAUDE.md](../../../../CLAUDE.md) です。この文書はその内容を、理由と例を添えて日本語で説明します。両者が食い違うときは CLAUDE.md に従い、この文書を直してください。
+
+規約の多くは自動チェックで守られています (→ [自動チェック](#自動チェック))。チェックの数値 (ファイルごとの上限など) は `tests/frontend/project-rules.test.js` にあり、この文書には書きません。
+
+---
+
+## 基本ルール
+
+| ルール | 内容 |
+|--------|------|
+| ブランチ | コードの変更は `dev` で行う。`main` はリリース時のマージだけ |
+| 二言語 | 画面に出る文字はすべて i18n リソースから取る。文字列を直接書かない |
+| i18n の ID | 追加の前に RESOURCE_ID の最大値を確認する。`INSERT OR IGNORE` は重複を黙って捨てる (手順は `/i18n-add`) |
+| SQL | すべて `src/sql_queries.rs` に置き、プリペアドステートメントで実行する |
+| `unwrap()` | 本番の Rust コードでは使わない。`Result<T, E>` で返す |
+| ES Modules | import には `.js` 拡張子を付ける |
+| コミット | 英語、`type(scope): description` の形 |
+| パスワード | 16 文字以上。フロントエンドとバックエンドの両方で確認する |
+| リリース | `/release` の手順に従う |
+
+---
+
+## 命名
+
+### 共通の考え方
+
+| 対象 | Rust | JavaScript |
+|------|------|------------|
+| 関数・変数・引数 | `snake_case` | `camelCase` |
+| 構造体・enum・クラス | `PascalCase` | `PascalCase` |
+| 定数 | `UPPER_SNAKE_CASE` | `UPPER_SNAKE_CASE` |
+| ファイル | `snake_case.rs` | `kebab-case.js` |
+
+- **同じものには同じ言葉**: 名前を付ける前に、すでに使われている言葉を検索する。リクエストとレスポンスの項目名は DB の列名に合わせる。
+- **自分だけの略語を作らない**: `category1_code` と書き、`cat1_code` や `c2` とはしない。`id`、`db`、`tx`、`i18n`、`lang`、`e` (catch したエラー)、`_dt` (日時の列)、JS の DOM 要素に付ける `Btn` / `El` は使ってよい。
+- **名前の数字** は業務上の用語 (分類の階層 `category1` 〜 `category3`) にだけ使う。`data1`、`data2` のように番号で区別せず、何が違うかを名前にする。
+- **真偽値** は「はい/いいえ」で読める名前にする: `is_`、`has_`、`can_`、`should_`。
+- **単位** は型で分からないときに名前に入れる: `DEBOUNCE_MS`、`MAX_NAME_LEN`。
+- **SQL 定数** は `{テーブルまたは範囲}_{操作}` (例: `CATEGORY2_UPDATE`)。テスト専用は `TEST_` で始める。
+
+### 関数名の動詞
+
+関数名は動詞で始めます: `get`、`add`、`update`、`delete`、`validate`。JavaScript ではさらに次を使います。
+
+| 動詞 | 使いどころ |
+|------|------------|
+| `handle` | イベントを受ける関数 |
+| `setup` | イベントリスナーを付ける関数 |
+| `load` | データを取ってきて表示する関数 |
+| `render` | 画面を描く関数 |
+| `init` | 初期化 (`initialize` とは書かない) |
+
+---
+
+## 定義の置き場所
+
+新しく作る定義は次の場所に置きます。ほかの場所にある既存の定義は、リファクタリングのときに移します (別の作業のついでには移しません)。
+
+| 何を | どこに |
+|------|--------|
+| SQL | `src/sql_queries.rs` の、そのサービスの見出しの下 |
+| 定数 | `src/consts.rs` / `res/js/consts.js` の、責務ごとの見出しの下。両方で使う値は両方で同じ名前にする。エラーコードは `src/api_error.rs`、画面名は `res/js/html-files.js` |
+| enum とデータ構造体 | `src/types/` の責務ごとのファイル (例: `src/types/category.rs`) |
+| Rust のテスト | モジュールの隣の `unit_tests/` (例: `src/services/unit_tests/category.rs`)。`#[cfg(test)] #[path = "unit_tests/<module>.rs"] mod tests;` で結び付けるので、private な関数もテストできる。本番ファイルの中に新しいテストを書かない |
+| JS のテスト | `tests/frontend/`。画面ごとのテストは `tests/frontend/pages/` |
+
+- 値やフィールドについての長い説明は、使う場所ではなく定義に書く。
+- サービス構造体 (`XxxService`) とそのメソッドはサービスのファイルに置く。JS の画面の状態も画面のスクリプトに置く。
+- ローカル変数は関数の中に置く。片付けのために共有変数やグローバル変数へ移さない。分かりにくければ、名前を良くするか関数を分ける。
+
+### マジックナンバーと位置指定
+
+- 上限・コード・時間・位置には名前の付いた定数を使う。0、1 と、見れば意味の分かる計算 (12 か月、7 日) は例外。
+- DB の列は名前で読む (`row.get("ROLE")`。`row.get(3)` とはしない)。DOM 要素は id で探す (`items[3]` とはしない)。
+- まとまりのあるコード (ロール、端数処理の種類など) は、Rust では数値のまま扱わず enum にする。
+
+---
+
+## ファイルの分割
+
+数えるのはコード行です (空行・コメント・ファイル内のテストモジュールは数えない)。Rust と JavaScript で同じ基準です。
+
+| 大きさ | ファイル | 関数 |
+|--------|----------|------|
+| 分割を検討する | 500 行超 | 60 行超 |
+| 機能追加の前に分割する | 800 行超 | 100 行超 |
+
+行数は「見直すきっかけ」です。**どこで切るかは責務で決めます**。
+
+- **分ける**: 変わる理由が違う部分、使うテーブルや画面が違う部分、すでに別の見出しの下にある部分。ファイルの説明に「と」が入るなら 2 つのファイルにする。
+- **まとめておく**: 互いに呼び合うもの、private な状態を共有するもの。良い切り方は、公開する名前が少なく、循環 import が起きない。
+- **分けない**: 行数だけを理由にした分割 (`part2`、`utils`、`misc`)、上から順に読む 1 つのアルゴリズム、定義を並べるだけのファイル (`sql_queries.rs`、`consts.rs`、`types/`)。これらは読むものではなく検索するもの。
+- **テストファイル** は 1,000 行を超えたら、テストする機能ごとに、本体と同じ線で分ける。
+
+### 分割のしかた
+
+| 対象 | 分け方 |
+|------|--------|
+| サービス | `src/services/transaction.rs` に構造体と共通の補助関数を残し、`src/services/transaction/` の下の各ファイルに `impl TransactionService` を 1 つずつ置く |
+| Tauri コマンド | `src/commands/` の責務ごとのファイルに置く。`src/lib.rs` には起動処理と登録だけを残す |
+| 画面のスクリプト | `<画面>.js` に起動処理と状態を残し、`<画面>-<部分>.js` (form、list、filter など) は必要なものを引数で受け取る |
+
+分割のコミットはコードを移すだけにします。名前の変更や動作の変更は別のコミットにし、前後どちらでもすべてのテストが通るようにします。
+
+---
+
+## Rust
+
+### エラー処理
 
 ```rust
-// ✓ Good - 共通モジュールを使用
-use crate::validation::validate_password;
-
-// ✗ Bad - ロジックの重複
-fn check_password(pwd: &str) -> bool {
-    pwd.len() >= 16  // 各所で同じチェックを実装
-}
-```
-
-### 2. 一貫性
-バックエンドとフロントエンドで同じバリデーションルールを使用します。
-
-### 3. 型安全性
-- Rustの型システムを活用
-- JavaScriptでは`any`を避ける（TypeScript導入時）
-
-### 4. 明示的エラーハンドリング
-すべてのエラーを明示的に処理します。
-
----
-
-## ファイル修正ガイドライン
-
-### ❌ 禁止: ファイル全体の書き直し
-- ファイル全体を書き直さない
-- **例外**: 変更の性質上必要な場合のみ
-- **理由**: 意図しない変更やマージコンフリクトのリスク最小化
-
-### ✅ 推奨: 外科的編集
-- **必要な部分のみを修正**
-- 特定の行やブロックのみを変更
-- 周囲のコードとコンテキストを保持
-- **メリット**:
-  - バージョン管理の変更履歴が明確
-  - バグ混入リスクの低減
-  - コードレビューが容易
-  - マージコンフリクトの処理が簡単
-
----
-
-## Rust規約
-
-### 命名規則
-- **関数**: `snake_case` (例: `verify_login`)
-- **構造体**: `PascalCase` (例: `UserInfo`)
-- **定数**: `UPPER_SNAKE_CASE` (例: `ROLE_ADMIN`)
-- **モジュール**: `snake_case` (例: `user_management`)
-
-### エラーハンドリング
-
-```rust
-// ✓ Good - 明示的なResult型
-pub async fn get_user(id: i64) -> Result<UserInfo, UserManagementError> {
+// ✓ Good - Result で返す
+pub async fn get_user(&self, user_id: i64) -> Result<UserInfo, UserManagementError> {
     // ...
 }
 
-// ✗ Bad - 本番コードでunwrap
-pub async fn get_user(id: i64) -> UserInfo {
-    db.query().await.unwrap()  // これはしない
-}
+// ✗ Bad - 本番コードで unwrap
+let user = query.fetch_one(&pool).await.unwrap();
 ```
 
-### Tauriコマンド
+### Tauri コマンド
+
+- コマンドは `src/commands/` の責務ごとのファイルに書き、`src/lib.rs` で登録する。
+- ログインしているユーザーの ID はフロントエンドから受け取らず、セッションから取る (`get_session_user_id`)。管理者だけの操作は `require_admin_session` で確認する。
+- 画面にエラーの種類を伝えるコマンドは `ApiError` (`src/api_error.rs`) を返す。フロントエンドは `code` を見て i18n のメッセージを選ぶ。
 
 ```rust
-// パターン: #[tauri::command] + pub async fn + Result
 #[tauri::command]
-pub async fn create_user(
-    user_data: UserData,
-) -> Result<UserInfo, String> {
-    // 実装
+pub async fn get_shops(
+    include_disabled: bool,
+    state: tauri::State<'_, AppState>
+) -> Result<Vec<services::shop::Shop>, api_error::ApiError> {
+    let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
+    let db = &state.db;
+    services::shop::get_shops(db.pool(), user_id, include_disabled).await
 }
 ```
 
-### モジュール構成
+### SQL
+
+SQL はすべて `src/sql_queries.rs` に定数として置き、値は必ずパラメータで渡します。文字列を組み立てて値を埋め込むことはしません。
+
+```rust
+// src/sql_queries.rs
+pub const CATEGORY2_UPDATE: &str = r#"
+UPDATE CATEGORY2
+SET CATEGORY2_NAME = ?, UPDATE_DT = datetime('now')
+WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
+"#;
+
+// サービスのコード
+sqlx::query(sql_queries::CATEGORY2_UPDATE)
+    .bind(name)
+    .bind(user_id)
+    .bind(category1_code)
+    .bind(category2_code)
+    .execute(&self.pool)
+    .await?;
 ```
-src/
-├── main.rs              # エントリーポイント
-├── lib.rs               # Tauriコマンドエクスポート
-├── consts.rs            # 定数定義
-├── validation.rs        # 入力バリデーション
-├── security.rs          # パスワードハッシング
-├── crypto.rs            # 暗号化/復号化
-├── sql_queries.rs       # SQL定義
-└── services/            # ビジネスロジック
-    ├── auth.rs
-    ├── user_management.rs
-    └── ...
-```
+
+LIKE で検索するときは `src/services/like_escape.rs` でエスケープし、SQL 側に `LIKE ? ESCAPE '\'` を書きます。
+
+スキーマを変えるときは `res/sql/dbaccess.sql` だけでなく `src/db.rs` にも移行処理を書き、既存のデータベースも新しい形にします。
 
 ---
 
-## JavaScript規約
+## JavaScript
 
 ### ES Modules
-インポート時は常に`.js`拡張子を含めます。
 
 ```javascript
 // ✓ Good
@@ -129,216 +202,97 @@ import { showToast } from './toast.js';
 import { showToast } from './toast';
 ```
 
-### Async/Await
-非同期関数では常にtry/catchを使用します。
+### 非同期処理とエラー表示
+
+`invoke` などの非同期処理は try/catch で囲み、失敗したことを画面に表示します。バックエンドの英語のメッセージをそのまま見せず、エラーの `code` から i18n のメッセージを選びます。
 
 ```javascript
 // ✓ Good
-async function loadData() {
+async function deleteShop(shopId) {
     try {
-        const data = await fetchData();
-        return data;
+        await invoke('delete_shop', { shopId });
     } catch (error) {
-        console.error('Error:', error);
-        throw error;
+        // formatApiError (res/js/master-crud.js) は code から i18n の文言を選ぶ
+        showToast(i18n.t('shop_mgmt.failed_to_delete') + ': ' + formatApiError(error), { variant: 'error' });
     }
 }
-
-// ✗ Bad
-async function loadData() {
-    const data = await fetchData();  // エラーハンドリングなし
-    return data;
-}
 ```
 
-### 命名規則
-- **関数**: `camelCase` (例: `validatePassword`)
-- **クラス**: `PascalCase` (例: `UserManager`)
-- **定数**: `UPPER_SNAKE_CASE` (例: `ROLE_ADMIN`)
+確認には `confirm()` ではなく `confirmDialog` (`res/js/confirm-dialog.js`) を使います。
 
 ---
 
-## バリデーションルール
+## バリデーション
 
-### パスワード
-- **最小長**: 16文字
-- バックエンド（`src/validation.rs`）とフロントエンド両方で強制
-
-### Unicode処理
-- **JavaScript**: `.length`（UTF-16コードユニット）
-- **Rust**: `.len()`（UTF-8バイト）、文字数は`.chars().count()`
-- **テスト**: 境界値テストはASCII、文字サポートテストはUnicode
-
-### 共通バリデーション
-```rust
-// src/validation.rs
-pub const MIN_PASSWORD_LENGTH: usize = 16;
-
-pub fn validate_password(password: &str) -> ValidationResult {
-    if password.chars().count() < MIN_PASSWORD_LENGTH {
-        return ValidationResult::Invalid("Password too short".to_string());
-    }
-    ValidationResult::Valid
-}
-```
-
-```javascript
-// res/js/menu.js (handleAdminSetup) — UTF-16 の単位ではなく、
-// バックエンドの chars().count() と同じく文字 (コードポイント) で数える
-if ([...password].length < 16) {
-    messageDiv.textContent = i18n.t('error.password_too_short');
-    messageDiv.className = 'message error';
-    return;
-}
-```
+- 入力のチェックはフロントエンドとバックエンドを同時に変える。パスワードの 16 文字だけでなく、すべての項目に当てはまる。
+- 上限などの値は `src/consts.rs` と `res/js/consts.js` に同じ名前で置く (例: `MIN_PASSWORD_LENGTH`、`MAX_NAME_LEN`)。
+- 文字数は文字 (コードポイント) で数える。Rust は `.chars().count()`、JavaScript は `[...text].length`。`.len()` (Rust はバイト数) や `.length` (JavaScript は UTF-16 の単位数) を使うと、日本語や絵文字で両者がずれる。
+- バックエンドの共通のチェックは `src/validation.rs` にある。
 
 ---
 
-## SQL管理
+## テスト
 
-### SQL集約化規則
+### テスト名
 
-#### ❌ 禁止
-- SQL文字列をサービス/コマンドコードに直接埋め込む
+| 言語 | 形 |
+|------|----|
+| Rust | `should_{結果}_when_{条件}` |
+| Jest | `'should ... when ...'` |
 
-#### ✅ 必須
-- **すべてのSQLクエリ**: `src/sql_queries.rs`で定数として定義
-- **命名規則**:
-  - 本番クエリ: `{SCOPE}_{ACTION}` (例: `CATEGORY2_UPDATE`, `USER_INSERT`)
-  - テストクエリ: `TEST_`プレフィックス (例: `TEST_CATEGORY_GET_CATEGORY2_NAME`)
+新しく書くテストはこの形にします。既存の `test_...` や `[ID] 説明` の形の名前は、テストの中身を変えずに少しずつ改名します。
 
-#### メリット
-- SQL の単一情報源
-- メンテナンスとテストの容易化
-- 一貫したパラメータ化によるSQLインジェクション防止
-- SQLレビューと最適化の改善
+テストは AAA の順で書きます: 準備 (Arrange)、実行 (Act)、確認 (Assert)。
 
-#### 例
+### 置き場所と共通部品
 
-```rust
-// src/sql_queries.rs
-pub const CATEGORY2_UPDATE: &str = r#"
-UPDATE CATEGORY2 
-SET CATEGORY2_NAME = ?, UPDATE_DT = datetime('now') 
-WHERE USER_ID = ? AND CATEGORY1_CODE = ? AND CATEGORY2_CODE = ?
-"#;
-
-// サービスコード内
-use crate::sql_queries::CATEGORY2_UPDATE;
-conn.execute(CATEGORY2_UPDATE, params![name, user_id, cat1, cat2])?;
-```
+- Rust: 置き場所は [定義の置き場所](#定義の置き場所) のとおり。共通の準備は `src/unit_tests/test_helpers.rs` と `src/unit_tests/validation_tests.rs` を使う。
+- Jest: 実際の画面は `tests/frontend/pages/_page-harness.js` で起動する。複数の画面で共通の確認は、使うテストの隣の補助ファイルにまとめる (例: `tests/frontend/pages/_user-self-edit-checks.js`)。
+- バグを直すときは、先に失敗するテストを書いてから直す。
+- 件数はこの文書には書かない。[BACKEND_TEST_INDEX](../../../testing/ja/BACKEND_TEST_INDEX.md) と [FRONTEND_TEST_INDEX](../../../testing/ja/FRONTEND_TEST_INDEX.md) を見る。
 
 ---
 
-## データベース命名規則
+## 自動チェック
 
-### ❌ 禁止: "kakeibo.db"の使用
-- `kakeibo.db`をデータベースファイル名として**使用しない**
-- **正しいファイル名**: `KakeiBonDB.sqlite3`（`src/consts.rs`で定義）
-- **保存場所**: `~/.kakeibon/KakeiBonDB.sqlite3`
-- **アクセス**: `./db.sh`スクリプトを使用
-- **理由**: 不正確なデータベース名は混乱とデータ不整合を引き起こす
+Claude Code で作業すると、`.claude/settings.json` の hook が次を自動で確認します。人が作業するときも同じものを `.claude/hooks/run-checks.sh` で実行できます。
 
-### データベースアクセス
+| いつ | 何を |
+|------|------|
+| 編集やコミットの前 | `main` を開いている間は止める |
+| 編集の直後 | JS / JSON / シェルの文法、RESOURCE_ID の重複 |
+| ターンの終わり (関係するファイルが変わったとき) | clippy (`unwrap_used` と命名)、`cargo test`、Jest (`tests/frontend/project-rules.test.js` で SQL と import の規約、i18n キーの日英、JS の命名、定数・型・テストの置き場所、分割の上限)、ドキュメントとコードの一致 |
+
+直書きの文字列、略語、マジックナンバーは検出されません。レビューで確認します。
+
+チェックに失敗したら原因を直します。テストを飛ばす・消す・緩める、`project-rules.test.js` の数値を上げる、のいずれもしません。定義を正しい場所へ移したら数値を下げます。何を実行するかは `.claude/checks.conf`、仕組みは `.claude/hooks/README.md` にあります。
+
+---
+
+## データベースファイル
+
+- ファイル名は `KakeiBonDB.sqlite3` (`src/consts.rs` の `DB_FILE_NAME`)、場所は `~/.kakeibon/`。`kakeibo.db` などの別の名前は使わない。
+- 中を見るときはリポジトリ直下の `db.sh` を使う。
 
 ```bash
-# ✓ 正解 - db.shスクリプトを使用
-./db.sh "SELECT * FROM USERS;"
-
-# ✗ 間違い - ファイル名を手動指定しない
-sqlite3 work/kakeibo.db "SELECT * FROM USERS;"
-sqlite3 ~/.local/share/kakeibo/kakeibo.db "SELECT * FROM USERS;"
+./db.sh "SELECT USER_ID, NAME, ROLE FROM USERS;"
 ```
 
 ---
 
-## テスト規約
+## ドキュメント
 
-### テストパターン
-```
-"should [expected behavior] when [condition]"
-```
-
-- JavaScript (Jest) のテスト名に適用する: `test('should ...')` / `it('should ...')`。
-- 新しく書くテストはこの形にする。
-- 既存テストの一部はまだこの形になっていない (`[ID] 説明` などの別の形式の名前と、"should" で始まるが "when" の部分がない名前)。テストの中身は変えずに、数ファイルずつ PR に分けて順次この形へ改名する。
-- Rust のテストは関数名 (`fn test_...`) で名前を付けるので、この形式の対象外とする。
-
-### 構造（AAA）
-1. **Arrange**: テストデータ準備
-2. **Act**: テスト対象実行
-3. **Assert**: 結果検証
-
-### 共通モジュールの再利用
-- フロントエンド: `tests/frontend/pages/_page-harness.js` で実際の画面を起動する。複数画面で共通の確認は、使うテストの隣の補助ファイルにまとめる (例: `pages/_user-self-edit-checks.js`)
-- バックエンド: `src/unit_tests/test_helpers.rs`と`src/unit_tests/validation_tests.rs`を使用
-
-### テストカウント
-件数はこの文書には書かない。件数はテスト一覧で確認する。
-- JavaScriptフロントエンド (Jest): `cd tests/frontend && npm test` で実行する。件数は [FRONTEND_TEST_INDEX](../../../testing/ja/FRONTEND_TEST_INDEX.md) に載っている。
-- Rustバックエンド: `cargo test` で実行する。[BACKEND_TEST_INDEX](../../../testing/ja/BACKEND_TEST_INDEX.md) の件数は `cargo test --lib` (ライブラリ crate 内のテスト) の件数。
+- 書き方の方針は [DOCUMENTATION_POLICY](../../en/guides/DOCUMENTATION_POLICY.md) にある。ユーザー向けの文書は日本語と英語の両方を用意し、見出しの構成をそろえる。
+- 日付は日本時間 (JST) で書く。
+- コードを変えたら、関係する文書も同じ PR で直す。どの文書が関係するかとチェックの方法は docs-sync Skill (`.claude/skills/docs-sync/SKILL.md`) にある。
+- 件数やバージョンのように変わりやすい値は、なるべく文書に書かず、正本へリンクする。
 
 ---
 
-## ドキュメント規約
+## 関連ドキュメント
 
-### タイムスタンプ
-- **ユーザー向けドキュメント**: 日本標準時（JST, UTC+9）を常に使用
-- **AIコンテキストドキュメント**: UTCまたはJST可
-- **例**: `最終更新: 2024-10-26 13:21 JST`
-
-### 言語
-- **ユーザー向けドキュメント**: 日本語と英語の両方必須
-- **AI/LLM向けドキュメント**: 英語を推奨
-
-### 構造
-```
-# タイトル
-
-**対象者**: [対象読者]
-**最終更新**: [日時 JST]
-
-## 目次
-[...]
-
-## セクション
-[...]
-```
-
----
-
-## 重要な定数
-
-| 定数 | 値 | 場所 |
-|------|-----|------|
-| ROLE_ADMIN | 0 | `src/consts.rs`, `res/js/consts.js` |
-| ROLE_USER | 1 | `src/consts.rs`, `res/js/consts.js` |
-| MIN_PASSWORD_LENGTH | 16 | `src/validation.rs` |
-| DATABASE_FILENAME | KakeiBonDB.sqlite3 | `src/consts.rs` |
-
----
-
-## アンチパターン
-
-### ❌ してはいけないこと
-- バリデーションロジックをファイル間で重複させる
-- 本番Rustコードで`unwrap()`を使用
-- エラーハンドリングを無視
-- 関心事を混在させる（例: バリデーション関数内にUIロジック）
-- 文字列のハードコード（i18nを使用）
-- パスワードやシークレットをコミット
-
-### ✅ すべきこと
-- 共有ロジックに共通モジュールを使用
-- すべてのエラーを明示的に処理
-- 関心事を分離（UI、ロジック、データ）
-- すべてのユーザー向けテキストにi18nを使用
-- 外科的編集を行う（ファイル全体を書き直さない）
-- SQLクエリを`sql_queries.rs`に集約
-
----
-
-**関連ドキュメント**:
+- [CLAUDE.md](../../../../CLAUDE.md) - 規約の正本
+- [開発者ガイド](DEVELOPER_GUIDE.md)
 - [開発環境セットアップ](../setup/DEVELOPMENT_SETUP.md)
-- [テストガイド](../../../testing/ja/TEST_OVERVIEW.md)
-- [APIリファレンス](../api/)
+- [テスト概要](../../../testing/ja/TEST_OVERVIEW.md)
+- [セキュリティ設計](../../../design/SECURITY_DESIGN.md)
