@@ -158,6 +158,9 @@ impl Database {
         // Make CATEGORY2_CODE and CATEGORY3_CODE nullable if they have NOT NULL constraint
         self.ensure_category_nullable().await?;
 
+        // The two rebuilds above drop the detail indexes; put them back
+        self.ensure_transactions_detail_indexes().await?;
+
         // Add IS_SCHEDULED column if it doesn't exist (for tables created before this column was added)
         self.ensure_is_scheduled_column().await?;
 
@@ -196,6 +199,20 @@ impl Database {
         .execute(&self.pool)
         .await?;
 
+        Ok(())
+    }
+
+    /// Re-create the TRANSACTIONS_DETAIL indexes from dbaccess.sql. A table
+    /// rebuild (`migrate_transactions_detail_table`, `ensure_category_nullable`)
+    /// drops them, and a fresh install always goes through the first rebuild,
+    /// so without this the indexes only came back at the next start.
+    async fn ensure_transactions_detail_indexes(&self) -> Result<(), sqlx::Error> {
+        sqlx::query(sql_queries::MIGRATE_TRANSACTIONS_DETAIL_CREATE_TRANSACTION_INDEX)
+            .execute(&self.pool)
+            .await?;
+        sqlx::query(sql_queries::MIGRATE_TRANSACTIONS_DETAIL_CREATE_CATEGORIES_INDEX)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
