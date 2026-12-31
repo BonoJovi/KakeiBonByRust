@@ -84,7 +84,8 @@
           "files": "src/commands/*.rs",
           "strip": "//.*$",
           "item": "#\\[tauri::command[^\\]]*\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:pub\\s+)?(?:async\\s+)?fn\\s+(?P<name>\\w+)\\s*\\((?P<members>[^)]*)\\)",
-          "member": "(?P<name>\\w+)\\s*:(?!:)"
+          "member": "(?P<name>\\w+)\\s*:(?!:)",
+          "members_only": true
         }
       ],
       "ignore_members": [
@@ -163,7 +164,8 @@
       "source": {
         "files": "tests/frontend/**/*.js",
         "strip_prefix": "tests/frontend/"
-      }
+      },
+      "complete": "\\.test\\.js$"
     }
   ],
   "pairs": [

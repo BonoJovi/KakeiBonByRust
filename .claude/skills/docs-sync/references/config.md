@@ -72,6 +72,7 @@ Items in the code that the docs must describe one by one: commands, tables, endp
     "item": "(?:\\w+::)*(?P<name>\\w+)\\s*(?:,|\\Z)"
   }, {
     "files": "src/commands/*.rs",
+    "members_only": true,
     "strip": "//.*$",
     "item": "fn\\s+(?P<name>\\w+)\\s*\\((?P<members>[^)]*)\\)",
     "member": "(?P<name>\\w+)\\s*:(?!:)"
@@ -92,6 +93,7 @@ Items in the code that the docs must describe one by one: commands, tables, endp
 | `source.block` | Regex whose group 1 limits the search to part of the file |
 | `source.item` | Regex with a `name` group, and optionally a `members` group |
 | `source.member` | Regex with a `name` group, run over the `members` text |
+| `source.members_only` | `true`: this source only adds members to items other sources found, and defines no item itself. Use it when one place lists what exists (a registration list) and another describes it (the function definitions), so an unregistered function is not taken for a command |
 | `ignore_members` | Regexes of member names that need no mention |
 | `heading` | Regex matched against whole headings; its `name` group names the item described |
 | `documented_member` | Optional regex run over a section; each `name` it finds must be a real member, so removed columns or arguments are caught |
@@ -114,7 +116,8 @@ Names listed in table rows or bullet lists that must still exist in the code. Us
   "name": "jest-files",
   "docs": "docs/testing/*/FRONTEND_TEST_INDEX.md",
   "row": "^### (?P<name>[\\w./-]+\\.test\\.js)",
-  "source": { "files": "tests/frontend/**/*.test.js", "strip_prefix": "tests/frontend/" }
+  "source": { "files": "tests/frontend/**/*.js", "strip_prefix": "tests/frontend/" },
+  "complete": "\\.test\\.js$"
 }]
 ```
 
@@ -122,7 +125,7 @@ Names listed in table rows or bullet lists that must still exist in the code. Us
 |-----|---------|
 | `row` | Regex run on each line; `name` is the listed name, optional `file` is where the row says it is defined |
 | `source` | Like `symbols.source` with `files` and `item`. Without `item`, the names are the file paths minus `strip_prefix` |
-| `complete` | `true` also reports items in the code that no row lists |
+| `complete` | `true` also reports items in the code that no row lists; a regex does so only for names it matches (list helper files if you like, but only test files are required). Each document is checked on its own, so a translation that misses a row is caught |
 
 ## values
 

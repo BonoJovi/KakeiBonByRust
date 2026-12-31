@@ -176,7 +176,11 @@ class Checker:
     def facts(self, rule):
         """{name: [members]} read from the code for one symbol rule."""
         found = {}
-        for source in as_list(rule["source"]):
+        # Sources marked "members_only" add members to names other sources
+        # define, and never define a name themselves (for example: names come
+        # from a registration list, arguments from the function definitions).
+        sources = sorted(as_list(rule["source"]), key=lambda one: bool(one.get("members_only")))
+        for source in sources:
             item = re.compile(source["item"], re.M)
             member = re.compile(source["member"], re.M) if "member" in source else None
             for path in self.repo.match(source["files"]):
@@ -185,6 +189,8 @@ class Checker:
                     text = re.sub(source["strip"], "", text, flags=re.M)
                 for block in (re.findall(source["block"], text) if "block" in source else [text]):
                     for match in item.finditer(block):
+                        if source.get("members_only") and match["name"] not in found:
+                            continue
                         members = found.setdefault(match["name"], [])
                         if member:
                             for one in member.finditer(match["members"]):
@@ -345,8 +351,13 @@ class Checker:
                 self.report(label, "config", "the source patterns match nothing in the code")
                 continue
             row = re.compile(rule["row"])
-            listed = set()
+            complete = rule.get("complete")
+            required = set(where_defined) - set(rule.get("ignore", {}))
+            if isinstance(complete, str):
+                # A regex: only matching names must be listed (helpers may be left out).
+                required = {name for name in required if re.search(complete, name)}
             for doc in self.repo.match(rule["docs"]):
+                listed = set()
                 for number, line in enumerate(self.repo.text(doc).split("\n"), 1):
                     match = row.search(line)
                     if not match:
@@ -359,9 +370,11 @@ class Checker:
                         self.report(label, f"{doc}:{number}", f"not in the code: {name}")
                     elif "file" in match.groupdict() and match["file"] not in where_defined[name]:
                         self.report(label, f"{doc}:{number}", f"{name} is in {', '.join(sorted(where_defined[name]))}, not {match['file']}")
-            if rule.get("complete"):
-                for name in sorted(set(where_defined) - listed - set(rule.get("ignore", {}))):
-                    self.report(label, "docs", f"not listed: {name}")
+                # Each document is checked on its own, so a translation that
+                # misses a row is caught even when the other language has it.
+                if complete:
+                    for name in sorted(required - listed):
+                        self.report(label, doc, f"not listed: {name}")
 
     # -- history -----------------------------------------------------------
     def check_history(self):
