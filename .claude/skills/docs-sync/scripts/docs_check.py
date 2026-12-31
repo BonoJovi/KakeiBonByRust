@@ -211,6 +211,8 @@ class Checker:
             heading = re.compile(rule["heading"])
             for group, files in rule["docs"].items():
                 sections = {}
+                if not self.repo.match(files):
+                    self.report(label, "config", f"docs/{group} matches no document: {files}")
                 for doc in self.repo.match(files):
                     lines = self.repo.text(doc).split("\n")
                     titles = headings(self.repo.text(doc))
@@ -262,6 +264,8 @@ class Checker:
                 self.report(label, "config", "cannot read the value from the code")
                 continue
             for target in rule["docs"]:
+                if not self.repo.match(target["files"]):
+                    self.report(label, "config", f"docs matches no document: {target['files']}")
                 for doc in self.repo.match(target["files"]):
                     text = self.repo.text(doc)
                     found = list(re.finditer(target["regex"], text, re.M))
@@ -356,6 +360,9 @@ class Checker:
             if isinstance(complete, str):
                 # A regex: only matching names must be listed (helpers may be left out).
                 required = {name for name in required if re.search(complete, name)}
+            # A renamed index must not turn the check into a silent pass.
+            if not self.repo.match(rule["docs"]):
+                self.report(label, "config", f"docs matches no document: {rule['docs']}")
             for doc in self.repo.match(rule["docs"]):
                 listed = set()
                 for number, line in enumerate(self.repo.text(doc).split("\n"), 1):
