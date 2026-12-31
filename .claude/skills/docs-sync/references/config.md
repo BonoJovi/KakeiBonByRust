@@ -186,7 +186,7 @@ A structure page must name every file of a kind, so adding or removing a file is
 }]
 ```
 
-`match` is `basename` (the file name alone must appear, default) or `path` (the whole path must appear).
+`match` is `basename` (the file name alone must appear anywhere on the page, default), `path` (the whole path must appear), or `section` (the file name must appear in the section whose heading names its folder in backticks, such as `` `src/commands/` ``, or the nearest parent folder; the whole page when none does). Use `section` when files in different folders share a name.
 
 ---
 

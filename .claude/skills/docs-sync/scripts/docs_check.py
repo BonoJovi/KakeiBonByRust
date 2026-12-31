@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import unicodedata
+from urllib.parse import unquote
 
 DEFAULT_CONFIG = "docs/docs-sync.json"
 
@@ -150,6 +151,8 @@ class Checker:
                     if re.match(r"[a-zA-Z][a-zA-Z+.-]*:|//", target) or target in ignore:
                         continue
                     path, _, anchor = target.partition("#")
+                    # Links may percent-encode non-ASCII names and headings.
+                    path, anchor = unquote(path), unquote(anchor)
                     full = posixpath.normpath(posixpath.join(posixpath.dirname(doc), path)) if path else doc
                     if not os.path.exists(full):
                         self.report("links", f"{doc}:{number}", f"broken link: {target}")
@@ -325,13 +328,35 @@ class Checker:
                 self.report("mentions", page, "the page does not exist")
                 continue
             text = self.repo.text(page)
+            lines = text.split("\n")
+            titles = headings(text)
+            mode = rule.get("match", "basename")
             skip = [glob_re(p) for p in as_list(rule.get("exclude", []))]
             for path in self.repo.match(as_list(rule["files"])):
                 if any(r.match(path) for r in skip):
                     continue
-                name = posixpath.basename(path) if rule.get("match", "basename") == "basename" else path
-                if not re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text):
+                name = path if mode == "path" else posixpath.basename(path)
+                where = self.section_for(path, lines, titles) if mode == "section" else text
+                if not re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", where):
                     self.report("mentions", page, f"does not mention {path}")
+
+    @staticmethod
+    def section_for(path, lines, titles):
+        """Text of the section whose heading names the file's folder (or the
+        nearest parent folder), so two files with the same name in different
+        folders are told apart. The whole page when no heading names one."""
+        folder = posixpath.dirname(path)
+        while folder:
+            for index, (number, level, title) in enumerate(titles):
+                if f"`{folder}/`" in title or f"`{folder}`" in title:
+                    end = len(lines)
+                    for later_number, later_level, _ in titles[index + 1:]:
+                        if later_level <= level:
+                            end = later_number - 1
+                            break
+                    return "\n".join(lines[number - 1:end])
+            folder = posixpath.dirname(folder)
+        return "\n".join(lines)
 
     # -- entries -----------------------------------------------------------
     def check_entries(self):

@@ -138,7 +138,8 @@
         "**/unit_tests/**",
         "src/latent_audit/**",
         "src/services/latent_audit/**"
-      ]
+      ],
+      "match": "section"
     }
   ],
   "entries": [
