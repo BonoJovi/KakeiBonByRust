@@ -40,7 +40,7 @@ A list of the KakeiBon by Rust documentation. The Japanese version is [INDEX_ja.
 |----------|-------------|
 | [Development Setup](developer/en/setup/DEVELOPMENT_SETUP.md) | Rust, Tauri CLI, Node.js and building |
 | [Developer Guide](developer/en/guides/DEVELOPER_GUIDE.md) | How work is done, automatic checks, where files go |
-| [Coding Standards](developer/en/guides/CODING_STANDARDS_en.md) | How to write Rust, JavaScript and CSS |
+| [Coding Standards](developer/en/guides/CODING_STANDARDS_en.md) | Naming, where definitions live, splitting files, how to write Rust and JavaScript |
 | [Database Migration Guide](developer/en/guides/DATABASE_MIGRATION.md) | Steps for changing the schema |
 | [Translation Guide](developer/en/guides/translation-guide.md) | Adding or changing screen text (Japanese and English) |
 | [Documentation Policy](developer/en/guides/DOCUMENTATION_POLICY.md) | Rules for writing and syncing docs (bilingual) |

@@ -194,6 +194,17 @@
       "loose": {
         "docs/testing/ja/FRONTEND_TEST_INDEX.md": "the English index is a per-file summary; the Japanese one lists the test cases"
       }
+    },
+    {
+      "left": "docs/design/",
+      "right": "docs/design/",
+      "names": {
+        "docs/design/SECURITY_DESIGN.md": "docs/design/SECURITY_DESIGN_en.md",
+        "docs/design/UI_DESIGN.md": "docs/design/en/UI_DESIGN_en.md"
+      },
+      "loose": {
+        "docs/design/UI_DESIGN.md": "updated step by step as screens change; the English one is shorter for now"
+      }
     }
   ],
   "map": [
@@ -259,6 +270,32 @@
         "docs/developer/*/guides/DEVELOPER_GUIDE.md",
         "docs/testing/*/TEST_OVERVIEW.md"
       ]
+    },
+    {
+      "code": [
+        "src/security.rs",
+        "src/crypto.rs",
+        "src/validation.rs",
+        "src/services/auth.rs",
+        "src/services/session.rs",
+        "src/services/encryption.rs",
+        "src/services/user_management.rs",
+        "src/commands/mod.rs",
+        "src/commands/auth.rs",
+        "src/commands/user.rs",
+        "src/commands/encryption.rs",
+        "capabilities/*.json",
+        "tauri.conf.json"
+      ],
+      "docs": "docs/design/SECURITY_DESIGN*.md"
+    },
+    {
+      "code": [
+        "CLAUDE.md",
+        "tests/frontend/project-rules.test.js",
+        ".claude/checks.conf"
+      ],
+      "docs": "docs/developer/*/guides/CODING_STANDARDS*.md"
     }
   ],
   "map_ignore": [

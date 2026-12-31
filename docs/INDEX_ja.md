@@ -40,7 +40,7 @@ KakeiBon by Rust のドキュメントの一覧です。英語版は [INDEX_en.m
 |------------|------|
 | [開発環境セットアップ](developer/ja/setup/DEVELOPMENT_SETUP.md) | Rust、Tauri CLI、Node.js の準備とビルド |
 | [開発者ガイド](developer/ja/guides/DEVELOPER_GUIDE.md) | 開発の進め方、自動チェック、ファイルの置き場所 |
-| [コーディング規約](developer/ja/guides/CODING_STANDARDS.md) | Rust / JavaScript / CSS の書き方 |
+| [コーディング規約](developer/ja/guides/CODING_STANDARDS.md) | 命名、定義の置き場所、ファイルの分け方、Rust / JavaScript の書き方 |
 | [データベース移行ガイド](developer/ja/guides/DATABASE_MIGRATION.md) | スキーマを変えるときの手順 |
 | [翻訳ガイド](developer/ja/guides/translation-guide.md) | 画面の文言（日英）を追加・変更する手順 |
 | [ドキュメントポリシー](developer/en/guides/DOCUMENTATION_POLICY.md) | ドキュメントの書き方と同期のルール（日英併記） |
