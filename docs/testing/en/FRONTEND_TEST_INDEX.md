@@ -1,9 +1,10 @@
 # Frontend Test Index
 
-This document provides a complete index of all frontend tests implemented in JavaScript.
+A per-file summary of the frontend tests in JavaScript.
 
-**Last Updated**: 2026-12-16 JST  
-**Total Tests**: 829 (jest suites; 124 test files, per `npm test`)
+**Last Updated**: 2026-12-31 JST
+
+The counts in parentheses were taken when each entry was written and can lag behind; `npm test` prints the current totals. The `docs-sync` check makes sure every file named here still exists.
 
 ---
 
@@ -141,6 +142,16 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **aggregation-monthly.test.js** - Monthly aggregation (33)
 - **aggregation-yearly.test.js** - Yearly aggregation (21)
 - **aggregation-period.test.js** - Period aggregation (23)
+
+### Language, Layout and Project Rules
+- **line-height-language.test.js** - Every page loads `menu.css`, which gives `body` a unitless line-height that form controls inherit, and no stylesheet resets it to `normal`, so rows keep their height when the language changes (35)
+- **pages/account-management-template-language.test.js** - Boots the real account master page: template names are shown in Japanese, follow a change to English in the open dialog, and the chosen template is kept (3)
+- **pages/dashboard-changelog-labels.test.js** - Boots the real dashboard: the recalculation change log names the tax rounding and tax-included settings with i18n keys, not words written in dashboard.js (1)
+- **pages/recurring-rule-language-change.test.js** - Boots the real recurring rule page: a change to English redraws the category choices and the rules list and keeps the choices (1)
+- **pages/transaction-detail-language-change.test.js** - Boots the real detail page: a change to English redraws the category names in the detail list (1)
+- **pages/transaction-management-account-groups-by-code.test.js** - Boots the real transaction window: which account fields are shown follows the category code (EXPENSE: From, INCOME: To, TRANSFER: both), not the displayed name (3)
+- **pages/transaction-management-language-change.test.js** - Boots the real transaction list: category names start in Japanese, and a change to English redraws the list and the filter (2)
+- **project-rules.test.js** - Project rules read from the sources: SQL only in sql_queries.rs, ja and en text for every i18n key, `.js` in imports, constants in consts.rs / consts.js, types in src/types, no Rust tests in production files, camelCase names, files under the split limit (9)
 
 ### Shared helpers (not counted in the jest total)
 - **aggregation-test-helpers.js** - Shared mock/fixture helpers imported by the aggregation `.test.js` files

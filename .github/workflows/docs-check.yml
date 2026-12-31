@@ -1,0 +1,26 @@
+name: Docs Check
+
+# Checks that the documentation still matches the code: links, file paths,
+# commands and tables described in the docs, translations, test lists.
+# The checker and its rules: .claude/skills/docs-sync/ and docs/docs-sync.json.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check docs against the code
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Check docs
+        run: python3 .claude/skills/docs-sync/scripts/docs_check.py check

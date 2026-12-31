@@ -6,9 +6,9 @@
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
 [![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-results--テスト結果)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1623%20passing-brightgreen.svg)](#test-test-results--テスト結果)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/bonojovi)
 
@@ -254,18 +254,18 @@ KakeiBon開発だけでなく、AI協働手法、設計思想、その他さま�
 
 ## [Bookmark] Table of Contents / 目次
 
-- [[WIP] Development Status / 開発状況](#-development-status--開発状況)
+- [[WIP] Development Status / 開発状況](#wip-development-status--開発状況)
 - [[Chart] Repository Statistics / リポジトリ統計](#-repository-statistics--リポジトリ統計)
-- [[Books] Legacy Version / 前身プロジェクト](#-legacy-version--前身プロジェクト)
+- [[Books] Legacy Version / 前身プロジェクト](#books-legacy-version--前身プロジェクト)
 - [✨ Key Features / 主な特徴](#-key-features--主な特徴)
-- [[Rocket] Current Features / 実装済み機能](#-current-features--実装済み機能)
-- [[PC] Technology Stack / 技術スタック](#-technology-stack--技術スタック)
-- [[Package] Installation / インストール](#-installation--インストール)
-- [[Test] Test Results / テスト結果](#-test-results--テスト結果)
-- [[Books] Documentation / ドキュメント](#-documentation--ドキュメント)
-- [[Handshake] Contributing / コントリビューション](#-contributing--コントリビューション)
-- [[Doc] License / ライセンス](#-license--ライセンス)
-- [[Star] Development Roadmap / 開発ロードマップ](#-development-roadmap--開発ロードマップ)
+- [[Rocket] Current Features / 実装済み機能](#rocket-current-features--実装済み機能)
+- [[PC] Technology Stack / 技術スタック](#pc-technology-stack--技術スタック)
+- [[Package] Installation / インストール](#package-installation--インストール)
+- [[Test] Test Results / テスト結果](#test-test-results--テスト結果)
+- [[Books] Documentation / ドキュメント](#books-documentation--ドキュメント)
+- [[Handshake] Contributing / コントリビューション](#handshake-contributing--コントリビューション)
+- [[Doc] License / ライセンス](#doc-license--ライセンス)
+- [[Star] Development Roadmap / 開発ロードマップ](#star-development-roadmap--開発ロードマップ)
 
 ---
 
@@ -354,7 +354,7 @@ Every feature is designed with **explicit user needs and usability** in mind
 Designed with high visibility in mind - comfortable for long-term use  
 視認性を重視した設計で、長時間の使用でも目が疲れにくい
 
-### [Build]️ Enterprise-Grade Architecture / エンタープライズグレードのアーキテクチャ
+### [Build] Enterprise-Grade Architecture / エンタープライズグレードのアーキテクチャ
 **Session-Based Authentication** throughout all 52 API functions  
 **セッションベース認証**を全52個のAPI関数で実装
 
@@ -438,7 +438,7 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 To build from source, see below. / ソースからビルドする場合は、以下を参照してください。
 
 ### Prerequisites / 前提条件
-- Rust 1.70+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
+- Rust 1.96+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
 - Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行

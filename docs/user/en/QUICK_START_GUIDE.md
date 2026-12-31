@@ -1,250 +1,189 @@
 # Quick Start Guide
 
-**Version**: 1.0.1  
-**Last Updated**: 2026-12-16 JST
+**Last Updated**: 2026-12-31 JST
 
 ---
 
 ## Before You Start
 
-Make sure you have already installed KakeiBon. If not, see [Installation Guide](INSTALLATION_GUIDE.md).
+Make sure KakeiBon by Rust is installed. If it is not, see the [Installation Guide](INSTALLATION_GUIDE.md).
 
 ---
 
-## 5-Minute Quick Start
+## Five-Minute Quick Start
 
-### Step 1: Launch KakeiBon
+### Step 1: Start KakeiBon by Rust
 
-```bash
-# Run from build directory
-cd /path/to/KakeiBonByRust
-./target/release/KakeiBon
+Start the installed app as you would any other app (from the Start menu on Windows, the Applications folder on macOS, or the app list or the AppImage on Linux).
 
-# Or if you've copied to a bin directory
-./KakeiBon
-```
+### Step 2: Register the Administrator and a General User
 
-**Note**: Pre-built packages for Linux, Windows and macOS are on the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest). See the [Installation Guide](INSTALLATION_GUIDE.md).
+On the first start, go through these steps:
 
-### Step 2: Create Administrator Account
+1. **Register the administrator**: Enter a user name (up to 128 characters) and a password (16 characters or more), and click **Register Administrator**
+2. **Log in as the administrator**: On the login screen that appears, log in as that administrator
+3. **Register a general user**: On the next screen, register the user who keeps the budget day to day
+4. **Log in as the general user**: Log out of the administrator with **File** → **Logout**, and log in as the general user
 
-On first launch, you'll see the **Admin Setup Screen**:
+The administrator only manages users. You keep your budget as a general user.
 
-1. Enter **Username** (3-20 characters, alphanumeric + underscore)
-   - Example: `admin`, `myname`, `user_admin`
-2. Enter **Password** (minimum 16 characters)
-   - Tip: Use a strong password with mix of letters, numbers, symbols
-   - Example: `MySecurePass2024!@`
-3. Click **"Create Administrator"** button
+### Step 3: Check the Categories
 
-✅ **You're now logged in as administrator!**
+A general user starts with common categories already set up (20 medium and 126 minor categories).
 
-### Step 3: Set Up Categories
+1. Open **Admin** → **Master Data** → **Category Management**
+2. Look at the three category levels
+   - **Major**: Expense, Income, Transfer (fixed)
+   - **Medium**: Food, transport and so on
+   - **Minor**: Eating out, train and so on
 
-Categories help organize your income and expenses.
+Add any category you are missing, and hide the ones you do not use.
 
-**Built-in Categories:**
-KakeiBon comes with default categories, but you can customize them.
+### Step 4: Add an Account
 
-1. Click **"Category Management"** from the menu
-2. View the 3-level category hierarchy:
-   - Level 1: Main categories (e.g., "Food", "Transportation")
-   - Level 2: Subcategories (e.g., "Groceries", "Dining Out")
-   - Level 3: Detailed categories (optional)
+An account is where your money is (wallet, bank, credit card and so on).
 
-**To Add a New Category:**
-1. Select parent category (or none for Level 1)
-2. Enter category name in **Japanese** and **English**
-3. Click **"Add Category"**
-
-### Step 4: Add Accounts
-
-Accounts represent where your money is (bank, cash, credit card, etc.).
-
-1. Click **"Account Management"** from the menu
-2. Click **"Add Account"** button
+1. Open **Admin** → **Master Data** → **Account Management**
+2. Click **Add New Account**
 3. Enter:
-   - **Account Name**: E.g., "Main Bank", "Cash Wallet", "Credit Card"
-   - **Account Type**: Cash, Bank, Credit Card, etc.
-   - **Initial Balance**: Starting amount (optional)
-4. Click **"Save"**
+   - **Account code**: A short code for the account (for example `WALLET`)
+   - **Account name**: For example Wallet or XYZ Bank
+   - **Template**: Cash, Bank, Credit Card and so on
+   - **Initial balance**: The balance when you start recording
+4. Click **Save**
 
-[Idea] **Tip**: Add at least one account before recording transactions.
+**Tip**: Add at least one account before you record transactions.
 
 ### Step 5: Record Your First Transaction
 
-1. Click **"Transaction Management"** from the menu
-2. Click **"Add Transaction"** button
-3. Fill in:
-   - **Date**: Transaction date
-   - **Type**: Income or Expense
-   - **Account**: Which account to use
-   - **Category**: What category it belongs to
-   - **Amount**: Transaction amount
-   - **Description**: Optional note
-4. Click **"Save"**
+1. Open **Admin** → **Transaction Management**
+2. Click **Add New Transaction**
+3. Enter:
+   - **Transaction date and time**
+   - **Category (major)**: Expense, Income or Transfer
+   - **From account** or **To account**: The account used
+   - **Total amount**
+   - **Memo**: Optional
+4. Click **Save**
 
-✅ **Congratulations! You've recorded your first transaction!**
+You have recorded your first transaction.
 
 ---
 
-## What's Next?
+## What's Next
 
-### Create Regular Users (Admin Only)
+### Add Details
 
-If multiple people will use KakeiBon:
+When one purchase mixes food and household goods, use **Manage Details** on the transaction's edit screen to break it down by medium and minor category. See the [User Manual](USER_MANUAL_en.md#adding-transaction-details).
 
-1. Click **"User Management"** from the menu
-2. Click **"Add User"** button
-3. Enter username and password
-4. Assign **"User"** role (not Admin)
-5. Click **"Save"**
+### Register Monthly Transactions as Scheduled
 
-[Idea] Regular users can record transactions but cannot manage other users.
+For rent, salary and other transactions that come every month, **Recurring Rule** registers them in one go. See the [User Manual](USER_MANUAL_en.md#recurring-rules).
 
 ### View Aggregations
 
-Analyze your spending patterns:
+1. From **Admin** → **Reports**, open Daily, Weekly, Monthly, Yearly or Period Aggregation
+2. Choose the period and **Group By** (category, account, shop and so on)
+3. Click **Execute**
 
-1. Click **"Aggregation"** from the menu
-2. Choose aggregation type:
-   - **Monthly**: View income/expenses by month
-   - **Daily**: View by specific date
-   - **Weekly**: View by week
-   - **Yearly**: View by year
-   - **Period**: View custom date range
-3. Select parameters (e.g., year and month)
-4. Click **"Aggregate"**
-5. View results grouped by category, account, or shop
+See the [Aggregation User Guide](AGGREGATION_USER_GUIDE.md).
 
-### Customize Categories
+### See Charts on the Dashboard
 
-Build a category structure that fits your lifestyle:
+**Admin** → **Reports** → **Dashboard** shows a pie chart of expenses by category, a bar chart comparing categories, a line chart of the monthly trend, and account balances.
 
-1. **Add detailed subcategories**
-   - Example: Food → Groceries → Vegetables
-   - Example: Transportation → Public Transport → Train
+### Register Shops (Optional)
 
-2. **Disable unused categories**
-   - Mark categories as "disabled" instead of deleting
-   - Preserves historical data
-
-### Set Up Shops (Optional)
-
-Track which stores you frequent:
-
-1. Click **"Shop Management"** (if available)
-2. Add shops you regularly visit
-3. When recording transactions, assign a shop
-4. Use aggregation to see spending per shop
+Register the shops you often use in **Shop Management**, and you can attach a shop to transactions and see totals by shop.
 
 ---
 
 ## Tips for Effective Use
 
-### [Target] Daily Habits
-- **Record transactions immediately** - Don't wait until end of day
-- **Use descriptive notes** - Your future self will thank you
-- **Check balance regularly** - Keep track of account accuracy
+### Daily Habits
+- **Record right away**: Do not wait until the end of the day
+- **Write clear memos**: They help when you look back later
+- **Check account balances now and then**: Compare the dashboard's account balances with the real ones
 
-### [Chart] Monthly Review
-- **Run monthly aggregation** - See where money went
-- **Compare with previous months** - Spot trends
-- **Adjust categories** - Add/modify as needed
+### Monthly Review
+- **Run the monthly aggregation**: See where the money went
+- **Compare with the previous month**: Find the categories that grew
+- **Review your categories**: Add or rename as needed
 
-### [Key] Security Best Practices
-- **Use strong passwords** (16+ characters)
-- **Don't share admin account** - Create separate users
-- **Backup database regularly** (see below)
+### Using It Safely
+- **Use a long password** (16 characters or more)
+- **Do not forget the administrator's password**: If you do, the database has to be created again
+- **Back up regularly** (next section)
 
-### [Save] Backup Your Data
+### Backing Up Your Data
 
-Your data is stored in the `.kakeibon` directory:
+Your data is in the `.kakeibon` folder.
 
-**Linux/macOS:**
+**Linux / macOS:**
 - Database: `~/.kakeibon/KakeiBonDB.sqlite3`
-- Configuration: `~/.kakeibon/KakeiBon.json`
+- Settings file: `~/.kakeibon/KakeiBon.json`
 
 **Windows:**
 - Database: `%USERPROFILE%\.kakeibon\KakeiBonDB.sqlite3`
-- Configuration: `%USERPROFILE%\.kakeibon\KakeiBon.json`
+- Settings file: `%USERPROFILE%\.kakeibon\KakeiBon.json`
 
-**Backup regularly:**
+The simplest way is to quit the app and copy the whole folder.
+
 ```bash
-# Linux/macOS - Backup entire directory
-tar -czf ~/backups/kakeibon_backup_$(date +%Y%m%d).tar.gz ~/.kakeibon/
+# Linux / macOS
+tar -czf ~/backups/kakeibon_backup_$(date +%Y%m%d).tar.gz -C ~ .kakeibon
 
-# Or backup files individually
-cp ~/.kakeibon/KakeiBonDB.sqlite3 ~/backups/kakeibon_db_$(date +%Y%m%d).sqlite3
-cp ~/.kakeibon/KakeiBon.json ~/backups/kakeibon_config_$(date +%Y%m%d).json
-
-# Windows (PowerShell) - Backup entire directory
+# Windows (PowerShell)
 Compress-Archive -Path "$env:USERPROFILE\.kakeibon" -DestinationPath "$env:USERPROFILE\backups\kakeibon_backup_$(Get-Date -Format 'yyyyMMdd').zip"
-
-# Or backup files individually
-Copy-Item "$env:USERPROFILE\.kakeibon\KakeiBonDB.sqlite3" "$env:USERPROFILE\backups\kakeibon_db_$(Get-Date -Format 'yyyyMMdd').sqlite3"
-Copy-Item "$env:USERPROFILE\.kakeibon\KakeiBon.json" "$env:USERPROFILE\backups\kakeibon_config_$(Get-Date -Format 'yyyyMMdd').json"
 ```
 
-**Restore from backup:**
+To restore, quit the app and replace the `.kakeibon` folder with the backup.
+
 ```bash
-# Linux/macOS - Restore entire directory
-tar -xzf ~/backups/kakeibon_backup_20251203.tar.gz -C ~/
+# Linux / macOS
+tar -xzf ~/backups/kakeibon_backup_20261231.tar.gz -C ~
 
-# Or restore files individually
-cp ~/backups/kakeibon_db_20251203.sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3
-cp ~/backups/kakeibon_config_20251203.json ~/.kakeibon/KakeiBon.json
-
-# Windows (PowerShell) - Restore entire directory
-Expand-Archive -Path "$env:USERPROFILE\backups\kakeibon_backup_20251203.zip" -DestinationPath "$env:USERPROFILE" -Force
-
-# Or restore files individually
-Copy-Item "$env:USERPROFILE\backups\kakeibon_db_20251203.sqlite3" "$env:USERPROFILE\.kakeibon\KakeiBonDB.sqlite3"
-Copy-Item "$env:USERPROFILE\backups\kakeibon_config_20251203.json" "$env:USERPROFILE\.kakeibon\KakeiBon.json"
+# Windows (PowerShell)
+Expand-Archive -Path "$env:USERPROFILE\backups\kakeibon_backup_20261231.zip" -DestinationPath "$env:USERPROFILE" -Force
 ```
 
-**[Idea] Tip:** The configuration file (`KakeiBon.json`) stores your preferences (language, font size). Backing it up ensures you don't lose your settings.
+The settings file (`KakeiBon.json`) holds settings such as the language and font size.
 
 ---
 
 ## Common Questions
 
 ### Q: Can I change the language?
-**A:** Yes! Click the language menu ([Globe]) and select Japanese (日本語) or English.
+**A:** Yes. Switch between 日本語 and English from **Language** in the menu.
 
 ### Q: I forgot my password. What do I do?
-**A:** Currently, there's no password reset feature. Keep your password safe!
+**A:** For a general user, the administrator can set a new password. If you forgot the administrator's password, see [Troubleshooting in the User Manual](USER_MANUAL_en.md#forgot-your-password).
 
-### Q: Can multiple people use KakeiBon at the same time?
-**A:** KakeiBon is designed for local use. Multiple users can have accounts, but they should use the app one at a time on the same computer.
+### Q: Can several people use KakeiBon by Rust at the same time?
+**A:** It is made for one person at a time on one PC. Separate users keep their data separate, but they cannot use it at the same time.
 
 ### Q: Can I import data from other apps?
-**A:** Import feature is planned for future releases. For now, manual entry is required.
+**A:** There is no import feature. You enter transactions by hand.
 
 ### Q: My transaction list is getting long. How do I filter it?
-**A:** Use the filter options in Transaction Management to view by date range, category, or account.
+**A:** Use the filters in Transaction Management to narrow it by period, category, amount or a keyword in the memo.
 
 ---
 
 ## Getting Help
 
 ### Documentation
-- [Installation Guide](INSTALLATION_GUIDE.md) - Setup instructions
-- [Troubleshooting Guide](TROUBLESHOOTING.md) - Common issues
-- [Aggregation User Guide](AGGREGATION_USER_GUIDE.md) - Detailed aggregation features
+- [User Manual](USER_MANUAL_en.md) - every feature explained
+- [Installation Guide](INSTALLATION_GUIDE.md) - how to install
+- [Troubleshooting Guide](TROUBLESHOOTING.md) - common problems
+- [Aggregation User Guide](AGGREGATION_USER_GUIDE.md) - aggregation in detail
 
 ### Support
-- **GitHub Issues**: [Report bugs or request features](https://github.com/BonoJovi/KakeiBonByRust/issues)
-- **Discussions**: [Ask questions or share ideas](https://github.com/BonoJovi/KakeiBonByRust/discussions)
+- **GitHub Issues**: [Bug reports and feature requests](https://github.com/BonoJovi/KakeiBonByRust/issues)
+- **Discussions**: [Questions and ideas](https://github.com/BonoJovi/KakeiBonByRust/discussions)
 
 ---
 
-## You're All Set! [Party]
+## You're All Set
 
-You now know the basics of KakeiBon. Start recording your transactions and watch your financial awareness grow!
-
-Happy budgeting! [Money][Chart]
-
----
-
-**Next**: Explore [Aggregation User Guide](AGGREGATION_USER_GUIDE.md) for advanced analysis features.
+You now know the basics of KakeiBon by Rust. Start recording your transactions and see your budget take shape.

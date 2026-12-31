@@ -1,5 +1,7 @@
 # Database Configuration Guide
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 The KakeiBon application stores user data and configuration information in a SQLite database. This guide explains database file placement, path management, and configuration methods.

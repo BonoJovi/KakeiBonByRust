@@ -1,510 +1,294 @@
 # Transaction Management API Reference
 
-**Last Updated**: 2025-12-05 02:30 JST
+**Last Updated**: 2026-12-31 JST
 
 ## Overview
 
-This document defines APIs used in the transaction management screens (transaction-management.html, transaction-detail-management.html).
+Commands used by the transaction screens (transaction-management.html, transaction-detail-management.html). A transaction is one header with zero or more details. Everyone works only on their own data.
+
+See the [Common API](./API_COMMON.md) for how to pass arguments and for the error format.
 
 ---
 
-## Table of Contents
-
-1. [Basic Transaction Operations API](#basic-transaction-operations-api)
-2. [Transaction Header Management API](#transaction-header-management-api)
-3. [Transaction Detail Management API](#transaction-detail-management-api)
-4. [Data Structures](#data-structures)
-
----
-
-## Basic Transaction Operations API
-
-### add_transaction
-
-Adds a simple transaction (simplified version).
-
-**Parameters:**
-- `transaction_date` (String): Transaction date and time ("YYYY-MM-DD HH:MM:SS")
-- `category1_code` (String): Category1 code
-- `category2_code` (String): Category2 code
-- `category3_code` (String): Category3 code
-- `amount` (i64): Amount
-- `description` (Option<String>): Description
-- `memo` (Option<String>): Memo
-
-**Return Value:**
-- `i64`: Created transaction_id
-
-**Usage Example:**
-```javascript
-const transactionId = await invoke('add_transaction', {
-    transactionDate: '2025-12-05 10:30:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    amount: 1500,
-    description: 'Groceries',
-    memo: 'Purchased at supermarket'
-});
-```
-
-**Note:**
-- Session user ID automatically retrieved
-- For simple input (without details)
-
----
-
-### get_transaction
-
-Retrieves transaction information.
-
-**Parameters:**
-- `transaction_id` (i64): Transaction ID
-
-**Return Value:**
-- `Transaction`: Transaction information
-
-**Usage Example:**
-```javascript
-const transaction = await invoke('get_transaction', {
-    transactionId: 123
-});
-```
-
----
+## List and delete API
 
 ### get_transactions
 
-Retrieves transaction list with filters (pagination supported).
+Returns the matching transactions, newest first.
 
 **Parameters:**
-- `start_date` (Option<String>): Start date ("YYYY-MM-DD")
-- `end_date` (Option<String>): End date ("YYYY-MM-DD")
-- `category1_code` (Option<String>): Category1 filter
-- `category2_code` (Option<String>): Category2 filter
-- `category3_code` (Option<String>): Category3 filter
-- `min_amount` (Option<i64>): Minimum amount
-- `max_amount` (Option<i64>): Maximum amount
-- `keyword` (Option<String>): Keyword search
-- `page` (i64): Page number (starts from 1)
-- `per_page` (i64): Items per page
+- `start_date` (`Option<String>`): First date
+- `end_date` (`Option<String>`): Last date. `YYYY-MM-DD` includes the whole day
+- `category1_code` (`Option<String>`): Category 1 code (`EXPENSE` / `INCOME` / `TRANSFER`)
+- `category2_code` (`Option<String>`): Category 2 code. Keeps transactions with a detail in it
+- `category3_code` (`Option<String>`): Category 3 code. Keeps transactions with a detail in it
+- `min_amount` (`Option<i64>`): Lowest total
+- `max_amount` (`Option<i64>`): Highest total
+- `keyword` (`Option<String>`): Text in the memo of the header or a detail
+- `include_scheduled` (`Option<bool>`): `true` also returns scheduled ones. Defaults to `false`
+- `page` (i64): Page number, from 1
+- `per_page` (i64): Entries per page (limited to 1-500)
 
-**Return Value:**
-- `Vec<Transaction>`: Array of transactions
-
-**Usage Example:**
-```javascript
-const transactions = await invoke('get_transactions', {
-    startDate: '2025-12-01',
-    endDate: '2025-12-31',
-    category1Code: 'EXPENSE',
-    category2Code: null,
-    category3Code: null,
-    minAmount: null,
-    maxAmount: null,
-    keyword: null,
-    page: 1,
-    perPage: 50
-});
-```
-
-**Pagination:**
-- `page`: Starts from 1
-- `per_page`: Recommended range 1-100
-
----
-
-### update_transaction
-
-Updates a transaction.
-
-**Parameters:**
-- `transaction_id` (i64): Transaction ID
-- `transaction_date` (String): Transaction date and time
-- `category1_code` (String): Category1 code
-- `category2_code` (String): Category2 code
-- `category3_code` (String): Category3 code
-- `amount` (i64): Amount
-- `description` (Option<String>): Description
-- `memo` (Option<String>): Memo
-
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('update_transaction', {
-    transactionId: 123,
-    transactionDate: '2025-12-05 11:00:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    amount: 2000,
-    description: 'Groceries (Updated)',
-    memo: null
-});
-```
-
----
+**Returns:** `TransactionListResponse`
 
 ### delete_transaction
 
-Deletes a transaction.
+Deletes a transaction with its details.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
+- `transaction_id` (i64): Transaction id
 
-**Return Value:** None
+**Returns:** None
 
-**Usage Example:**
-```javascript
-if (confirm('Are you sure you want to delete?')) {
-    await invoke('delete_transaction', { transactionId: 123 });
-}
-```
+**Behavior:**
+- The rows are really removed.
+- Deleting a cancelled expense also deletes its refund. Deleting only the refund undoes the cancellation.
 
-**Note:**
-- Logical deletion (is_disabled = 1)
-- Related details are also deleted
+**Errors:**
+- `not_found`: No such transaction
+
+### cancel_transaction
+
+Cancels an expense in full: creates a refund (income) of the same amount and pairs the two.
+
+**Parameters:**
+- `transaction_id` (i64): Id of the expense
+- `refund_date` (String): Date and time of the refund (`YYYY-MM-DD HH:MM:SS`)
+
+**Returns:** `i64`: Id of the refund
+
+**Behavior:**
+- Neither of the pair counts in any aggregation. Both stay in the account balance, where they cancel out.
+- Partial refunds are not supported.
+
+**Errors:**
+- `cancellation_not_allowed`: Not an actual expense, or already in a pair
+- `cancellation_date_before_expense`: The refund date is before the expense date
 
 ---
 
-## Transaction Header Management API
+## Header API
 
 ### save_transaction_header
 
-Saves a new transaction header (for detail management).
+Saves a new header.
 
 **Parameters:**
-- `shop_id` (Option<i64>): Shop ID
-- `category1_code` (String): Category1 code
-- `from_account_code` (String): Source account code
-- `to_account_code` (String): Destination account code
-- `transaction_date` (String): Transaction date and time
-- `total_amount` (i64): Total amount
-- `tax_rounding_type` (i64): Tax rounding type (0=floor, 1=ceiling, 2=round)
-- `tax_included_type` (i64): Tax inclusion type (0=exclusive, 1=inclusive)
-- `memo` (Option<String>): Memo
+- `shop_id` (`Option<i64>`): Shop id
+- `category1_code` (String): Category 1 code (`EXPENSE` / `INCOME` / `TRANSFER`)
+- `from_account_code` (String): Source account code. `NONE` on the side that is not used
+- `to_account_code` (String): Destination account code. `NONE` on the side that is not used
+- `transaction_date` (String): Date and time (`YYYY-MM-DD HH:MM:SS`)
+- `total_amount` (i64): Total (0 to 999,999,999)
+- `tax_rounding_type` (i64): Tax rounding: 0=down, 1=half up, 2=up
+- `tax_included_type` (i64): 0=tax included, 1=tax excluded
+- `memo` (`Option<String>`): Memo (1000 characters or less)
+- `is_scheduled` (`Option<i64>`): 1 for scheduled, 0 for actual. Defaults to 0
 
-**Return Value:**
-- `i64`: Created transaction_id
+**Returns:** `i64`: Id of the new transaction
 
-**Usage Example:**
-```javascript
-const transactionId = await invoke('save_transaction_header', {
-    shopId: 1,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 10:00:00',
-    totalAmount: 5000,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: 'Shopping at supermarket'
-});
-```
-
-**Note:**
-- Details added separately via `add_transaction_detail`
-- Memo is encrypted
-
----
+**Errors:**
+- `account_required`: The account the category needs is `NONE` (source for an expense, destination for an income, both for a transfer)
+- `transfer_same_account`: A transfer has the same source and destination
+- `validation`: The date, amount, a type or the shop is invalid
 
 ### get_transaction_header
 
-Retrieves transaction header and memo.
+Returns one header for editing.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
+- `transaction_id` (i64): Transaction id
 
-**Return Value:**
-- `JSON`: Header information and memo
+**Returns:** `Value`: The fields of `TransactionHeader` plus `memo` (the memo text), `cancel_role` and `cancel_partner_date`
 
-**Response Structure:**
-```javascript
-{
-    transaction_id: 123,
-    user_id: 2,
-    shop_id: 1,
-    transaction_date: "2025-12-05 10:00:00",
-    category1_code: "EXPENSE",
-    from_account_code: "CASH",
-    to_account_code: "NONE",
-    total_amount: 5000,
-    tax_rounding_type: 0,
-    tax_included_type: 1,
-    memo_id: 5,
-    is_disabled: 0,
-    entry_dt: "2025-12-05 10:00:00",
-    update_dt: null,
-    memo: "Shopping at supermarket"
-}
-```
-
-**Usage Example:**
-```javascript
-const header = await invoke('get_transaction_header', {
-    transactionId: 123
-});
-console.log(header.memo);
-```
-
----
+**Errors:**
+- `not_found`: No such transaction
 
 ### get_transaction_header_with_info
 
-Retrieves transaction header with related information (shop name, etc.).
+Returns one header with the shop and account names. Used by the detail screen.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
+- `transaction_id` (i64): Transaction id
 
-**Return Value:**
-- `TransactionHeaderWithInfo`: Extended header information
+**Returns:** `TransactionHeaderWithInfo`
 
-**TransactionHeaderWithInfo Structure:**
-```javascript
-{
-    transaction_id: 123,
-    user_id: 2,
-    shop_id: 1,
-    shop_name: "AEON Shinjuku",  // Additional info
-    transaction_date: "2025-12-05 10:00:00",
-    category1_code: "EXPENSE",
-    from_account_code: "CASH",
-    from_account_name: "Cash",  // Additional info
-    to_account_code: "NONE",
-    to_account_name: "-",  // Additional info
-    total_amount: 5000,
-    tax_rounding_type: 0,
-    tax_included_type: 1,
-    memo: "Shopping at supermarket",
-    is_disabled: 0
-}
-```
-
-**Usage Example:**
-```javascript
-const header = await invoke('get_transaction_header_with_info', {
-    transactionId: 123
-});
-console.log(`Shop: ${header.shop_name}`);
-```
-
-**Purpose:**
-- For screen display (includes shop name, account names)
-
----
+**Errors:**
+- `not_found`: No such transaction
 
 ### select_transaction_headers
 
-Retrieves multiple transaction headers in bulk.
+Returns several headers. No screen uses it today.
 
 **Parameters:**
-- `transaction_ids` (Vec<i64>): Array of transaction IDs
+- `transaction_ids` (`Vec<i64>`): Array of ids. Ids that are not found are skipped
 
-**Return Value:**
-- `Vec<TransactionHeader>`: Array of headers
-
-**Usage Example:**
-```javascript
-const headers = await invoke('select_transaction_headers', {
-    transactionIds: [1, 2, 3, 5]
-});
-```
-
-**Note:**
-- Non-existent IDs are skipped (no error)
-- For future bulk operations
-
----
+**Returns:** `Vec<TransactionHeader>`
 
 ### update_transaction_header
 
-Updates a transaction header.
+Changes a header.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
-- Other parameters same as `save_transaction_header`
+- `transaction_id` (i64): Transaction id
+- `shop_id` (`Option<i64>`): Shop id
+- `category1_code` (String): Category 1 code (`EXPENSE` / `INCOME` / `TRANSFER`)
+- `from_account_code` (String): Source account code. `NONE` on the side that is not used
+- `to_account_code` (String): Destination account code. `NONE` on the side that is not used
+- `transaction_date` (String): Date and time (`YYYY-MM-DD HH:MM:SS`)
+- `total_amount` (i64): Total (0 to 999,999,999)
+- `tax_rounding_type` (i64): Tax rounding: 0=down, 1=half up, 2=up
+- `tax_included_type` (i64): 0=tax included, 1=tax excluded
+- `memo` (`Option<String>`): Memo (1000 characters or less)
+- `is_scheduled` (`Option<i64>`): 1 for scheduled, 0 for actual. Keeps the current value when omitted
 
-**Return Value:** None
+**Returns:** None
 
-**Usage Example:**
-```javascript
-await invoke('update_transaction_header', {
-    transactionId: 123,
-    shopId: 2,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 11:00:00',
-    totalAmount: 6000,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: 'Updated memo'
-});
-```
+**Errors:**
+- `account_required`: The account the category needs is `NONE` (source for an expense, destination for an income, both for a transfer)
+- `transfer_same_account`: A transfer has the same source and destination
+- `category1_has_details`: The category 1 changes while details exist
+- `cancellation_locked`: The transaction is in a cancelled pair and its amount, category 1, account, scheduled flag or date order would change
+- `not_found`: No such transaction
+
+### confirm_scheduled_transaction
+
+Turns a scheduled transaction into an actual one.
+
+**Parameters:**
+- `transaction_id` (i64): Transaction id
+
+**Returns:** None
+
+**Errors:**
+- `account_required`: The account the category needs is `NONE`
+- `not_found`: No such scheduled transaction
 
 ---
 
-## Transaction Detail Management API
+## Detail API
 
 ### get_transaction_details
 
-Retrieves transaction detail list.
+Lists the details with category names, product name and memo.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
+- `transaction_id` (i64): Transaction id
 
-**Return Value:**
-- `Vec<TransactionDetailWithInfo>`: Array of details (with category names, etc.)
-
-**TransactionDetailWithInfo Structure:**
-```javascript
-{
-    detail_id: 1,
-    transaction_id: 123,
-    line_number: 1,
-    category1_code: "EXPENSE",
-    category1_name: "Expense",
-    category2_code: "C2_E_1",
-    category2_name: "Food",
-    category3_code: "C3_1",
-    category3_name: "Groceries",
-    item_name: "Vegetables",
-    quantity: 1,
-    amount: 500,
-    tax_rate: 10,
-    tax_amount: 50,
-    amount_including_tax: 550,
-    product_id: null,
-    manufacturer_id: null,
-    memo: null
-}
-```
-
-**Usage Example:**
-```javascript
-const details = await invoke('get_transaction_details', {
-    transactionId: 123
-});
-details.forEach(detail => {
-    console.log(`${detail.item_name}: ¥${detail.amount_including_tax}`);
-});
-```
-
----
+**Returns:** `Vec<TransactionDetailWithInfo>`
 
 ### add_transaction_detail
 
-Adds a transaction detail.
+Adds a detail.
 
 **Parameters:**
-- `transaction_id` (i64): Transaction ID
-- `category1_code` (String): Category1 code
-- `category2_code` (String): Category2 code
-- `category3_code` (String): Category3 code
-- `item_name` (String): Item name
-- `amount` (i64): Amount (tax-exclusive)
-- `tax_rate` (i32): Tax rate (%)
+- `transaction_id` (i64): Transaction id
+- `category1_code` (String): Category 1 code. It must match the header
+- `category2_code` (`Option<String>`): Category 2 code
+- `category3_code` (`Option<String>`): Category 3 code
+- `item_name` (String): Item name (required, 200 characters or less)
+- `amount` (i64): Amount without tax (0 to 999,999,999)
+- `tax_rate` (i32): Tax rate (0-100 %)
 - `tax_amount` (i64): Tax amount
-- `amount_including_tax` (Option<i64>): Amount including tax
-- `memo` (Option<String>): Memo
-- `quantity` (Option<i64>): Quantity
-- `product_id` (Option<i64>): Product ID
-- `manufacturer_id` (Option<i64>): Manufacturer ID
+- `amount_including_tax` (`Option<i64>`): Amount with tax
+- `product_id` (`Option<i64>`): Product id
+- `memo` (`Option<String>`): Memo (1000 characters or less)
 
-**Return Value:**
-- `i64`: Created detail_id
+**Returns:** `i64`: Id of the new detail
 
-**Usage Example:**
-```javascript
-const detailId = await invoke('add_transaction_detail', {
-    transactionId: 123,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: 'Vegetables',
-    amount: 500,
-    taxRate: 10,
-    taxAmount: 50,
-    amountIncludingTax: 550,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
-**Automatic Processing:**
-- Auto-numbering of `line_number`
-
----
+**Errors:**
+- `validation`: The item name, amount, tax rate, product or category 1 is invalid
+- `not_found`: No such transaction
 
 ### update_transaction_detail
 
-Updates a transaction detail.
+Changes a detail.
 
 **Parameters:**
-- `detail_id` (i64): Detail ID
-- Other parameters same as `add_transaction_detail` (except transaction_id)
+- `detail_id` (i64): Detail id
+- `category1_code` (String): Category 1 code. It must match the header
+- `category2_code` (`Option<String>`): Category 2 code
+- `category3_code` (`Option<String>`): Category 3 code
+- `item_name` (String): Item name (required, 200 characters or less)
+- `amount` (i64): Amount without tax (0 to 999,999,999)
+- `tax_rate` (i32): Tax rate (0-100 %)
+- `tax_amount` (i64): Tax amount
+- `amount_including_tax` (`Option<i64>`): Amount with tax
+- `product_id` (`Option<i64>`): Product id
+- `memo` (`Option<String>`): Memo (1000 characters or less)
 
-**Return Value:** None
+**Returns:** None
 
-**Usage Example:**
-```javascript
-await invoke('update_transaction_detail', {
-    detailId: 1,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: 'Vegetables (Updated)',
-    amount: 600,
-    taxRate: 10,
-    taxAmount: 60,
-    amountIncludingTax: 660,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
----
+**Errors:**
+- `validation`: Invalid input
+- `not_found`: No such detail
 
 ### delete_transaction_detail
 
-Deletes a transaction detail.
+Deletes a detail.
 
 **Parameters:**
-- `detail_id` (i64): Detail ID
+- `detail_id` (i64): Detail id
 
-**Return Value:** None
+**Returns:** None
 
-**Usage Example:**
-```javascript
-await invoke('delete_transaction_detail', { detailId: 1 });
-```
+**Errors:**
+- `not_found`: No such detail
 
 ---
 
-## Data Structures
+## Total recalculation API
 
-### Transaction (Simple Version)
+### compute_recommended_transaction_total
 
-```rust
-pub struct Transaction {
-    pub transaction_id: i64,
-    pub user_id: i64,
-    pub transaction_date: String,
-    pub category1_code: String,
-    pub category2_code: String,
-    pub category3_code: String,
-    pub amount: i64,
-    pub description: Option<String>,
-    pub memo: Option<String>,
-}
-```
+Returns the header total computed from the details. It saves nothing.
+
+**Parameters:**
+- `transaction_id` (i64): Transaction id
+
+**Returns:** `Option<i64>`: `null` when there are no details
+
+### update_transaction_header_total
+
+Changes only the total of a header.
+
+**Parameters:**
+- `transaction_id` (i64): Transaction id
+- `total_amount` (i64): New total (0 to 999,999,999)
+
+**Returns:** None
+
+**Errors:**
+- `cancellation_locked`: The transaction is in a cancelled pair
+- `not_found`: No such transaction
+
+### recalculate_all_transaction_totals
+
+Recomputes every total of yours from the details. Used by the dashboard.
+
+**Parameters:** None
+
+**Returns:** `RecalculationSummary`
+
+**Behavior:**
+- The database file is copied first. Nothing changes when it fails midway.
+- When another tax setting explains the current total, the setting is corrected and the total is kept.
+
+### restore_totals_from_backup
+
+Undoes a recalculation.
+
+**Parameters:**
+- `backup_path` (String): The `backup_path` returned by `recalculate_all_transaction_totals`
+
+**Returns:** `RestoreSummary`
+
+**Behavior:**
+- Only the totals and tax settings changed by the recalculation are restored. Headers edited since then are left alone.
 
 ---
+
+## Data structures
 
 ### TransactionHeader
 
@@ -518,195 +302,150 @@ pub struct TransactionHeader {
     pub from_account_code: String,
     pub to_account_code: String,
     pub total_amount: i64,
-    pub tax_rounding_type: i64,  // 0=floor, 1=ceiling, 2=round
-    pub tax_included_type: i64,  // 0=exclusive, 1=inclusive
+    pub tax_rounding_type: i64,
+    pub tax_included_type: i64,
     pub memo_id: Option<i64>,
     pub is_disabled: i64,
+    pub is_scheduled: i64,
     pub entry_dt: String,
     pub update_dt: Option<String>,
 }
 ```
 
----
-
-### TransactionDetail
+### TransactionHeaderWithInfo
 
 ```rust
-pub struct TransactionDetail {
+pub struct TransactionHeaderWithInfo {
+    pub transaction_id: i64,
+    pub user_id: i64,
+    pub shop_id: Option<i64>,
+    pub shop_name: Option<String>,
+    pub transaction_date: String,
+    pub category1_code: String,
+    pub from_account_code: String,
+    pub to_account_code: String,
+    pub from_account_name: Option<String>,
+    pub to_account_name: Option<String>,
+    pub total_amount: i64,
+    pub tax_rounding_type: i64,
+    pub tax_included_type: i64,
+    pub memo_id: Option<i64>,
+    pub memo_text: Option<String>,
+    pub is_disabled: i64,
+    pub is_scheduled: i64,
+    pub entry_dt: String,
+    pub update_dt: Option<String>,
+    pub cancel_role: Option<String>,
+    pub cancel_partner_date: Option<String>,
+}
+```
+
+### TransactionDetailWithInfo
+
+```rust
+pub struct TransactionDetailWithInfo {
     pub detail_id: i64,
     pub transaction_id: i64,
-    pub line_number: i64,
+    pub user_id: i64,
     pub category1_code: String,
-    pub category2_code: String,
-    pub category3_code: String,
+    pub category2_code: Option<String>,
+    pub category3_code: Option<String>,
+    pub category1_name: Option<String>,
+    pub category2_name: Option<String>,
+    pub category3_name: Option<String>,
     pub item_name: String,
-    pub quantity: i64,
-    pub amount: i64,           // Tax-exclusive
-    pub tax_rate: i32,         // %
+    pub amount: i64,
     pub tax_amount: i64,
-    pub amount_including_tax: Option<i64>,  // Tax-inclusive
+    pub tax_rate: i32,
+    pub amount_including_tax: Option<i64>,
     pub product_id: Option<i64>,
-    pub manufacturer_id: Option<i64>,
-    pub memo: Option<String>,
+    pub product_name: Option<String>,
+    pub manufacturer_name: Option<String>,
+    pub memo_id: Option<i64>,
+    pub memo_text: Option<String>,
+    pub entry_dt: String,
+    pub update_dt: Option<String>,
+}
+```
+
+### Transaction
+
+```rust
+pub struct Transaction {
+    pub transaction_id: i64,
+    pub user_id: i64,
+    pub transaction_date: String,
+    pub category1_code: String,
+    pub from_account_code: String,
+    pub to_account_code: String,
+    pub total_amount: i64,
+    pub tax_rounding_type: i64,
+    pub memo_id: Option<i64>,
+    pub is_scheduled: i64,
+    pub category1_name: Option<String>,
+    pub from_account_name: Option<String>,
+    pub to_account_name: Option<String>,
+    pub memo_text: Option<String>,
+    pub cancel_role: Option<String>,
+    pub first_item_name: Option<String>,
+    pub detail_count: i64,
+}
+```
+
+### TransactionListResponse
+
+```rust
+pub struct TransactionListResponse {
+    pub transactions: Vec<Transaction>,
+    pub total_count: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
+}
+```
+
+### RecalculationSummary
+
+```rust
+pub struct RecalculationSummary {
+    pub total_headers: i64,
+    pub settings_corrected: i64,
+    pub total_overwritten: i64,
+    pub skipped: i64,
+    pub backup_path: String,
+    pub changes: Vec<RecalculationChangeEntry>,
+}
+```
+
+### RecalculationChangeEntry
+
+```rust
+pub struct RecalculationChangeEntry {
+    pub transaction_date: String,
+    pub detail_amounts: Vec<i64>,
+    pub total_amount_before: i64,
+    pub total_amount_after: i64,
+    pub tax_rounding_type_before: i64,
+    pub tax_rounding_type_after: i64,
+    pub tax_included_type_before: i64,
+    pub tax_included_type_after: i64,
+    pub change_type: String,
+}
+```
+
+### RestoreSummary
+
+```rust
+pub struct RestoreSummary {
+    pub restored: i64,
 }
 ```
 
 ---
 
-## Error Handling
+## Implementation files
 
-### Common Error Patterns
-
-| Error Message | Cause | Solution |
-|--------------|-------|----------|
-| `"User not authenticated"` | Session not authenticated | Login required |
-| `"Failed to get transaction: ..."` | Retrieval error | Check database |
-| `"Failed to delete transaction: ..."` | Deletion error | Check database |
-
-### Frontend Error Handling Example
-
-```javascript
-// Add transaction
-async function addTransaction(data) {
-    try {
-        const transactionId = await invoke('add_transaction', data);
-        alert(`Transaction added (ID: ${transactionId})`);
-        return transactionId;
-    } catch (error) {
-        alert(`Error: ${error}`);
-        return null;
-    }
-}
-
-// Save transaction with details
-async function saveTransactionWithDetails(header, details) {
-    try {
-        // Save header
-        const transactionId = await invoke('save_transaction_header', header);
-        
-        // Add details sequentially
-        for (const detail of details) {
-            await invoke('add_transaction_detail', {
-                transactionId,
-                ...detail
-            });
-        }
-        
-        alert('Saved');
-        return transactionId;
-    } catch (error) {
-        alert(`Save error: ${error}`);
-        return null;
-    }
-}
-```
-
----
-
-## Usage Scenarios
-
-### Scenario 1: Simple Input (Without Details)
-
-```javascript
-// Record food expense of ¥1,500
-await invoke('add_transaction', {
-    transactionDate: '2025-12-05 10:30:00',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',  // Food
-    category3Code: 'C3_1',    // Groceries
-    amount: 1500,
-    description: 'Lunch',
-    memo: null
-});
-```
-
-### Scenario 2: Input with Details
-
-```javascript
-// 1. Create header
-const transactionId = await invoke('save_transaction_header', {
-    shopId: 1,
-    category1Code: 'EXPENSE',
-    fromAccountCode: 'CASH',
-    toAccountCode: 'NONE',
-    transactionDate: '2025-12-05 14:00:00',
-    totalAmount: 3250,
-    taxRoundingType: 0,
-    taxIncludedType: 1,
-    memo: 'Shopping at supermarket'
-});
-
-// 2. Add detail (vegetables)
-await invoke('add_transaction_detail', {
-    transactionId,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: 'Vegetables',
-    amount: 1500,
-    taxRate: 8,
-    taxAmount: 120,
-    amountIncludingTax: 1620,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-
-// 3. Add detail (meat)
-await invoke('add_transaction_detail', {
-    transactionId,
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',
-    category3Code: 'C3_1',
-    itemName: 'Meat',
-    amount: 1500,
-    taxRate: 8,
-    taxAmount: 120,
-    amountIncludingTax: 1620,
-    memo: null,
-    quantity: 1,
-    productId: null,
-    manufacturerId: null
-});
-```
-
----
-
-## Test Coverage
-
-**TransactionService:**
-- ✅ Transaction addition test
-- ✅ Transaction retrieval test
-- ✅ Transaction update test
-- ✅ Transaction deletion test
-- ✅ Header and detail integration test
-- ✅ Memo encryption/decryption test
-- ✅ Pagination test
-
----
-
-## Related Documents
-
-### Implementation Files
-
-- Transaction Service: `src/services/transaction.rs`
-- SQL Definitions: `src/sql_queries.rs`
-- Tauri Commands: `src/lib.rs`
-
-### Other API References
-
-- [Common API](./API_COMMON.md) - Session management
-- [Category Management API](./API_CATEGORY.md) - Category information
-- [Account Management API](./API_ACCOUNT.md) - Account information
-- [Master Data API](./API_MASTER_DATA.md) - Shop information
-
----
-
-**Change History:**
-- 2024-11-10: Initial version
-- 2025-12-05: Complete revision based on implementation code
-  - Added get_transaction_header_with_info
-  - Unified parameter names to camelCase
-  - Unified with new template
-  - Added usage scenarios
+- `src/commands/transaction.rs`
+- `src/commands/transaction_detail.rs`
+- `src/services/transaction.rs`
+- `src/types/transaction.rs`

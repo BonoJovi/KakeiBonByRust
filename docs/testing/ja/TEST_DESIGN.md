@@ -88,10 +88,10 @@ import には `.js` 拡張子を付ける。
 
 ## バックエンド (Rust)
 
-Rust のテストはコードの隣 (`#[cfg(test)]` モジュール) にあり、次を共有する：
+Rust のテストは各モジュールの横の `unit_tests/` にあり、次を共有する：
 
-- `src/test_helpers.rs`: データベースの準備 (`setup_test_db`、`create_test_admin` など)
-- `src/validation_tests.rs`: 複数のモジュールで使うパスワードのテストスイート
+- `src/unit_tests/test_helpers.rs`: データベースの準備 (`setup_test_db`、`create_test_admin` など)
+- `src/unit_tests/validation_tests.rs`: 複数のモジュールで使うパスワードのテストスイート
 
 ## テスト名
 

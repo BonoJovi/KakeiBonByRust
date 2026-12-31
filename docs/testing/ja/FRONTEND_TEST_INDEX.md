@@ -1,9 +1,10 @@
 # フロントエンドテストインデックス
 
-このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
+JavaScript のフロントエンドテストの一覧です。
 
-**最終更新**: 2026-12-16 JST  
-**総テスト数**: 829件 (jest suite 124 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-31 JST
+
+件数は各項目を書いた時点のもので、遅れることがあります。現在の件数は `npm test` で表示されます。ここに載せたファイルが今もあることは `docs-sync` の確認で検査します。
 
 ---
 
@@ -2271,6 +2272,84 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should refuse an empty user name under the field and send nothing even when the password is valid` | 名前が空白だけなら、パスワードが正しくても名前欄の下に `validation.required` を出して送らない |
 
 **ファイル**: tests/frontend/pages/_user-self-edit-checks.js
+
+### line-height-language.test.js
+
+言語を切り替えても行の高さが変わらないことのテスト。すべてのページが `menu.css` を読み込み、`body` に単位なしの line-height を与えてフォーム部品がそれを受け継ぐこと、どのスタイルシートも `normal` に戻さないことを確かめる。
+
+**テスト数**: 35件
+
+**ファイル**: tests/frontend/line-height-language.test.js
+
+---
+
+### pages/account-management-template-language.test.js
+
+口座マスタ画面のテンプレート名が表示言語に従うことのテスト。日本語で開くと日本語、ダイアログを開いたまま英語に切り替えると英語になり、選んだテンプレートはそのまま残る。
+
+**テスト数**: 3件
+
+**ファイル**: tests/frontend/pages/account-management-template-language.test.js
+
+---
+
+### pages/dashboard-changelog-labels.test.js
+
+「ヘッダ合計を一括再計算」の変更ログで、税の端数処理と税区分の名前を dashboard.js に書いた日英の語ではなく i18n キーで表示することのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/dashboard-changelog-labels.test.js
+
+---
+
+### pages/recurring-rule-language-change.test.js
+
+繰り返し予定画面で英語に切り替えると、費目の選択肢とルール一覧が英語で描き直され、選んでいた値は残ることのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/recurring-rule-language-change.test.js
+
+---
+
+### pages/transaction-detail-language-change.test.js
+
+明細画面で英語に切り替えると、明細一覧の費目名が英語で描き直されることのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/transaction-detail-language-change.test.js
+
+---
+
+### pages/transaction-management-account-groups-by-code.test.js
+
+入出金ウィンドウで出金元・入金先のどちらを出すかを、表示名ではなく費目コード（EXPENSE: 出金元、INCOME: 入金先、TRANSFER: 両方）で決めることのテスト。
+
+**テスト数**: 3件
+
+**ファイル**: tests/frontend/pages/transaction-management-account-groups-by-code.test.js
+
+---
+
+### pages/transaction-management-language-change.test.js
+
+入出金一覧の費目名が日本語で始まり、英語に切り替えると一覧とフィルターが英語で描き直されることのテスト。
+
+**テスト数**: 2件
+
+**ファイル**: tests/frontend/pages/transaction-management-language-change.test.js
+
+---
+
+### project-rules.test.js
+
+ソースを読んでプロジェクトのルールを確かめるテスト。SQL は sql_queries.rs だけ、すべての i18n キーに日英の文言、import に `.js`、定数は consts.rs / consts.js、型は src/types、本体ファイルに Rust テストを置かない、camelCase の名前、ファイルが分割の上限を超えない。
+
+**テスト数**: 9件
+
+**ファイル**: tests/frontend/project-rules.test.js
 
 ---
 

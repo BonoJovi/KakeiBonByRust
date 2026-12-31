@@ -1,217 +1,158 @@
 # 共通API リファレンス
 
-**最終更新**: 2025-12-05 01:11 JST
+**最終更新**: 2026-12-31 JST
 
 ## 概要
 
-本ドキュメントは、複数の画面で共通して使用されるAPIの仕様を定義します。
+複数の画面で使うコマンドと、すべてのAPIに共通する決まりを説明します。
 
 ---
 
-## 目次
+## 呼び出しの決まり
 
-1. [セッション管理API](#セッション管理api)
-2. [国際化 (I18n) API](#国際化-i18n-api)
-3. [暗号化管理API](#暗号化管理api)
-4. [システムAPI](#システムapi)
-5. [バリデーションAPI](#バリデーションapi)
+### 引数の名前
+
+このリファレンスは、引数を Rust 側の名前（snake_case）で書いています。JavaScript から呼ぶときは camelCase で渡します。戻り値の項目名は snake_case のままです。
+
+```javascript
+const shops = await invoke('get_shops', { includeDisabled: false });
+console.log(shops[0].shop_name);
+```
+
+型が `Option<...>` の引数は、省略するか `null` を渡せます。
+
+### エラーの形
+
+多くのコマンドは、失敗すると `ApiError` を返します。画面は `code` を見て、表示言語のメッセージを選びます。
+
+```javascript
+{ code: "duplicate_name", message: "Shop name already exists", entity: "shop" }
+```
+
+セッション、国際化、設定、集計などの一部のコマンドは、文字列のエラーを返します。
+
+| `code` | 意味 |
+|--------|------|
+| `duplicate_name` | 同じ名前がすでにある |
+| `duplicate_code` | 同じコードがすでにある |
+| `not_found` | 対象がない、または自分のものではない |
+| `manufacturer_not_found` | 商品に指定したメーカーがない |
+| `admin_protected` | 管理者には使えない操作 |
+| `in_use` | ほかのデータが使っているので削除できない |
+| `validation` | 入力が正しくない、未ログイン、または権限がない |
+| `database` | データベースのエラー |
+| `auth_invalid_credentials` | ユーザー名またはパスワードが違う |
+| `auth_setup_completed` | 初回セットアップは済んでいる |
+| `old_password_incorrect` | 今のパスワードが違う |
+| `transfer_same_account` | 振替の出金元と入金先が同じ |
+| `account_required` | 費目に必要な口座が選ばれていない |
+| `recurring_period_out_of_range` | 繰り返し予定の期間が範囲の外 |
+| `recurring_holiday_shift_too_long` | 休日のずらしが14日を超える |
+| `category1_has_details` | 明細があるので大分類を変えられない |
+| `last_general_user` | 最後の一般ユーザーは削除できない |
+| `password_reset_encrypted_data` | 暗号化データがあるのでパスワードを再設定できない |
+| `cancellation_not_allowed` | キャンセルできない入出金 |
+| `cancellation_date_before_expense` | 返金日が支出日より前 |
+| `cancellation_locked` | キャンセルの対になっているので変えられない |
 
 ---
 
 ## セッション管理API
 
-### データ構造
-
-#### User
-
-```rust
-pub struct User {
-    pub user_id: i64,
-    pub name: String,
-    pub role: i64,  // 0: Admin, 1: General User
-}
-```
-
-#### SessionInfo
-
-```rust
-pub struct SessionInfo {
-    pub source_screen: Option<String>,    // 遷移元画面名
-    pub category1_code: Option<String>,   // 選択中の大分類コード
-    pub modal_state: Option<String>,      // モーダルの状態
-}
-```
-
----
-
 ### get_current_session_user
 
-現在ログイン中のユーザー情報を取得します。
+ログイン中のユーザーを返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Option<User>`: ログイン中の場合はユーザー情報、未ログインの場合は`null`
-
-**使用例:**
-```javascript
-const user = await invoke('get_current_session_user');
-if (user) {
-    console.log(`User: ${user.name}, Role: ${user.role}`);
-}
-```
-
----
+**戻り値:** `Option<User>`：未ログインなら `null`
 
 ### is_session_authenticated
 
-セッションが認証済みかどうかを確認します。
+ログイン済みかどうかを返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `bool`: 認証済みの場合`true`、未認証の場合`false`
-
-**使用例:**
-```javascript
-const isAuth = await invoke('is_session_authenticated');
-if (!isAuth) {
-    window.location.href = 'index.html';
-}
-```
-
----
+**戻り値:** `bool`
 
 ### clear_session
 
-セッション情報をすべてクリアします（ログアウト処理）。
+ユーザーと画面の状態をすべて消します（ログアウト）。
 
 **パラメータ:** なし
 
 **戻り値:** なし
-
-**使用例:**
-```javascript
-await invoke('clear_session');
-window.location.href = 'index.html';
-```
-
-**注意:**
-- ユーザー情報と`SessionInfo`のすべてのフィールドがクリアされます
-
----
 
 ### set_session_source_screen
 
-遷移元画面名をセッションに保存します。
+マスタ画面へ寄り道するとき、戻り先の画面を記録します。
 
 **パラメータ:**
-- `source_screen` (String): 画面名（例: "transaction-management"）
+- `source_screen` (String): 画面名。使えるのは `transaction_mgmt` だけ（`consts::VALID_SOURCE_SCREENS`）
 
 **戻り値:** なし
-
-**使用例:**
-```javascript
-await invoke('set_session_source_screen', { 
-    sourceScreen: 'transaction-management' 
-});
-```
-
----
 
 ### get_session_source_screen
 
-セッションに保存された遷移元画面名を取得します。
+記録した戻り先の画面を返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Option<String>`: 画面名、未設定の場合は`null`
-
-**使用例:**
-```javascript
-const sourceScreen = await invoke('get_session_source_screen');
-if (sourceScreen) {
-    window.location.href = `${sourceScreen}.html`;
-}
-```
-
----
+**戻り値:** `Option<String>`：未設定なら `null`
 
 ### clear_session_source_screen
 
-セッションから遷移元画面名をクリアします。
+記録した戻り先の画面を消します。
 
 **パラメータ:** なし
 
 **戻り値:** なし
-
----
 
 ### set_session_category1_code
 
-選択中の大分類コードをセッションに保存します。
+選択中の大分類を記録します。
 
 **パラメータ:**
-- `category1_code` (String): 大分類コード（例: "EXPENSE"）
+- `category1_code` (String): 大分類コード（`EXPENSE` / `INCOME` / `TRANSFER`）
 
 **戻り値:** なし
-
-**使用例:**
-```javascript
-await invoke('set_session_category1_code', { 
-    category1Code: 'EXPENSE' 
-});
-```
-
----
 
 ### get_session_category1_code
 
-セッションに保存された大分類コードを取得します。
+記録した大分類を返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Option<String>`: 大分類コード、未設定の場合は`null`
-
----
+**戻り値:** `Option<String>`：未設定なら `null`
 
 ### clear_session_category1_code
 
-セッションから大分類コードをクリアします。
+記録した大分類を消します。
 
 **パラメータ:** なし
 
 **戻り値:** なし
-
----
 
 ### set_session_modal_state
 
-モーダルの状態をセッションに保存します。
+寄り道の前に、入力途中のモーダルの内容を記録します。
 
 **パラメータ:**
-- `modal_state` (String): モーダル状態（例: "add", "edit"）
+- `modal_state` (String): 画面側で組み立てた文字列（JSON）。バックエンドは中身を見ません
 
 **戻り値:** なし
 
----
-
 ### get_session_modal_state
 
-セッションに保存されたモーダルの状態を取得します。
+記録したモーダルの内容を返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Option<String>`: モーダル状態、未設定の場合は`null`
-
----
+**戻り値:** `Option<String>`：未設定なら `null`
 
 ### clear_session_modal_state
 
-セッションからモーダルの状態をクリアします。
+記録したモーダルの内容を消します。
 
 **パラメータ:** なし
 
@@ -223,108 +164,52 @@ await invoke('set_session_category1_code', {
 
 ### get_translations
 
-指定された言語のすべての翻訳リソースを取得します。
+指定した言語の翻訳をすべて返します。画面の `i18n.js` が使います。
 
 **パラメータ:**
-- `language` (String): 言語コード（"ja", "en"など）
+- `language` (String): 言語コード（`ja` / `en`）
 
-**戻り値:**
-- `HashMap<String, String>`: キーと翻訳のマップ
-
-**使用例:**
-```javascript
-const translations = await invoke('get_translations', { language: 'ja' });
-console.log(translations['common.save']); // "保存"
-```
-
----
+**戻り値:** `HashMap<String, String>`：キーと訳文の対応表
 
 ### get_i18n_resource
 
-指定されたキーの翻訳リソースを取得します。
+現在の言語設定で、キー1つの訳文を返します。
 
 **パラメータ:**
-- `key` (String): リソースキー（例: "common.save"）
-- `lang_code` (String): 言語コード
+- `key` (String): リソースキー（例: `common.save`）
 
-**戻り値:**
-- `String`: 翻訳文字列
+**戻り値:** `String`
 
-**フォールバック:**
-- 指定言語に翻訳がない場合、デフォルト言語（日本語）にフォールバック
-- デフォルト言語にもない場合はエラー
-
-**使用例:**
-```javascript
-const label = await invoke('get_i18n_resource', { 
-    key: 'common.save', 
-    langCode: 'en' 
-});
-```
-
----
+**動作:**
+- 現在の言語に訳がなければ、日本語の訳を返します。それもなければエラーです。
 
 ### get_i18n_resources_by_category
 
-カテゴリ別に翻訳リソースを取得します。
+現在の言語設定で、カテゴリに属する訳文をまとめて返します。
 
 **パラメータ:**
-- `lang_code` (String): 言語コード
-- `category` (String): カテゴリ名（例: "common", "user"）
+- `category` (String): リソースのカテゴリ名
 
-**戻り値:**
-- `HashMap<String, String>`: カテゴリに属するリソースのマップ
-
-**使用例:**
-```javascript
-const commonResources = await invoke('get_i18n_resources_by_category', { 
-    langCode: 'ja', 
-    category: 'common' 
-});
-```
-
----
+**戻り値:** `HashMap<String, String>`：キーと訳文の対応表
 
 ### get_available_languages
 
-利用可能な言語コードの一覧を取得します。
+翻訳がある言語コードの一覧を返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Vec<String>`: 言語コードの配列（例: `["ja", "en"]`）
-
-**使用例:**
-```javascript
-const languages = await invoke('get_available_languages');
-```
-
----
+**戻り値:** `Vec<String>`：例: `["en", "ja"]`
 
 ### get_language_names
 
-言語コードと表示名のペアを取得します。
+言語コードと表示名の組を、コード順で返します。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `Vec<(String, String)>`: `(言語コード, 表示名)`の配列
+**戻り値:** `Vec<(String, String)>`：例: `[["en", "English"], ["ja", "日本語"]]`
 
-**表示名の言語:**
-- 現在の設定言語に基づいて表示名を取得
-
-**使用例:**
-```javascript
-const langNames = await invoke('get_language_names');
-// [["ja", "日本語"], ["en", "English"]]
-
-langNames.forEach(([code, name]) => {
-    const option = document.createElement('option');
-    option.value = code;
-    option.textContent = name;
-    selectElement.appendChild(option);
-});
-```
+**動作:**
+- 名前は各言語自身の表記です。現在の言語設定では変わりません。
 
 ---
 
@@ -332,45 +217,29 @@ langNames.forEach(([code, name]) => {
 
 ### list_encrypted_fields
 
-データベース内の暗号化対象フィールドの一覧を取得します。
+暗号化の対象として登録された項目を返します。管理者専用です。
 
-**パラメータ:**
-- `user_id` (i64): ユーザーID
+**パラメータ:** なし
 
-**戻り値:**
-- `Vec<(String, String)>`: `(テーブル名, カラム名)`の配列
+**戻り値:** `Vec<Value>`：`field_id`、`table_name`、`column_name`、`description`、`is_active` を持つオブジェクトの配列
 
-**使用例:**
-```javascript
-const fields = await invoke('list_encrypted_fields', { userId: 1 });
-// [["TRANSACTION_MEMOS", "MEMO_TEXT"], ...]
-```
-
----
+**動作:**
+- 今の画面からは使っていません。登録済みの項目も初期状態ではありません。
 
 ### register_encrypted_field
 
-新しい暗号化対象フィールドを登録します。
+暗号化の対象にする項目を登録します。管理者専用です。
 
 **パラメータ:**
-- `user_id` (i64): ユーザーID
 - `table_name` (String): テーブル名
 - `column_name` (String): カラム名
+- `description` (`Option<String>`): 説明
 
-**戻り値:**
-- `String`: 成功メッセージ
+**戻り値:** `i64`：登録した項目のID
 
-**使用例:**
-```javascript
-await invoke('register_encrypted_field', {
-    userId: 1,
-    tableName: 'CUSTOM_TABLE',
-    columnName: 'SECRET_DATA'
-});
-```
-
-**注意:**
-- 既に登録済みの場合はエラー
+**動作:**
+- 登録できるのは、`USER_ID` を持つテーブル（`USERS` を除く）の TEXT カラムで、まだ値が1件も入っていないものだけです。
+- 今の画面からは使っていません。
 
 ---
 
@@ -378,60 +247,62 @@ await invoke('register_encrypted_field', {
 
 ### test_db_connection
 
-データベース接続をテストします。
+データベースにつながるかを確かめます。
 
 **パラメータ:** なし
 
-**戻り値:**
-- `String`: "OK" （接続成功時）
+**戻り値:** `String`：`"Database connection successful!"`
 
-**使用例:**
-```javascript
-try {
-    const result = await invoke('test_db_connection');
-    console.log('DB接続: ', result);
-} catch (error) {
-    console.error('DB接続エラー:', error);
-}
-```
+### center_window
 
----
+ウィンドウを画面の中央に移します。
 
-### adjust_window_size
-
-ウィンドウサイズを調整します。
-
-**パラメータ:**
-- `width` (f64): 幅（ピクセル）
-- `height` (f64): 高さ（ピクセル）
+**パラメータ:** なし
 
 **戻り値:** なし
 
-**使用例:**
-```javascript
-await invoke('adjust_window_size', { 
-    width: 1200, 
-    height: 800 
-});
-```
+### fit_window_to_monitor
 
-**注意:**
-- デスクトップアプリケーションでのみ有効
+Linux 用。ウィンドウを指定した大きさにし、今あるモニターの中央に置きます。ほかのOSでは何もしません。
 
----
+**パラメータ:**
+- `width` (f64): 希望する幅（論理ピクセル）
+- `height` (f64): 希望する高さ（論理ピクセル）
+
+**戻り値:** なし
+
+**動作:**
+- 最大化または全画面のときは何もしません。
+- 大きさはモニターに収まるように調整します（最小 800×600）。
+
+### fit_window_to_monitor_windows
+
+`fit_window_to_monitor` の Windows 版です。ほかのOSでは何もしません。
+
+**パラメータ:**
+- `width` (f64): 希望する幅（論理ピクセル）
+- `height` (f64): 希望する高さ（論理ピクセル）
+
+**戻り値:** なし
+
+### deactivate_fcitx_ime
+
+Linux の fcitx5 を直接入力に切り替えます。ログイン画面のユーザー名欄で使います。
+
+**パラメータ:** なし
+
+**戻り値:** なし
+
+**動作:**
+- fcitx5 がない環境やほかのOSでは、何もせず成功を返します。
 
 ### handle_quit
 
-アプリケーションを終了します。
+アプリを終了します。
 
 **パラメータ:** なし
 
 **戻り値:** なし
-
-**使用例:**
-```javascript
-await invoke('handle_quit');
-```
 
 ---
 
@@ -439,211 +310,63 @@ await invoke('handle_quit');
 
 ### validate_password_frontend
 
-パスワードの妥当性を検証します。
+パスワードの決まりを満たすかを確かめます。
 
 **パラメータ:**
-- `password` (String): 検証するパスワード
+- `password` (String): 確かめるパスワード
 
-**戻り値:**
-- 成功時: `null`
-- エラー時: エラーメッセージ
+**戻り値:** なし
 
-**バリデーションルール:**
-- 最小16文字
-
-**使用例:**
-```javascript
-try {
-    await invoke('validate_password_frontend', { 
-        password: 'MyPassword123456' 
-    });
-    console.log('パスワードは有効です');
-} catch (error) {
-    alert(error); // "Password must be at least 16 characters long"
-}
-```
-
----
+**動作:**
+- 空でないこと、16文字以上（`MIN_PASSWORD_LENGTH`）であることを確かめます。
 
 ### validate_passwords_frontend
 
-パスワードと確認用パスワードの妥当性を検証します。
+パスワードの決まりと、確認用との一致を確かめます。
 
 **パラメータ:**
 - `password` (String): パスワード
 - `password_confirm` (String): 確認用パスワード
 
-**戻り値:**
-- 成功時: `null`
-- エラー時: エラーメッセージ
+**戻り値:** なし
 
-**バリデーションルール:**
-1. パスワードが最小16文字
-2. パスワードと確認用パスワードが一致
+---
 
-**使用例:**
-```javascript
-try {
-    await invoke('validate_passwords_frontend', { 
-        password: 'MyPassword123456',
-        passwordConfirm: 'MyPassword123456'
-    });
-    console.log('パスワードは有効です');
-} catch (error) {
-    alert(error);
+## データ構造
+
+### User
+
+```rust
+pub struct User {
+    pub user_id: i64,
+    pub name: String,
+    pub role: i64,
+}
+```
+
+### SessionInfo
+
+```rust
+pub struct SessionInfo {
+    pub source_screen: Option<String>,
+    pub category1_code: Option<String>,
+    pub modal_state: Option<String>,
 }
 ```
 
 ---
 
-## エラーハンドリング
+## 実装ファイル
 
-### 共通エラーパターン
-
-| エラーメッセージ | 原因 | 対処方法 |
-|----------------|------|---------|
-| `"User not authenticated"` | セッション未認証 | ログイン画面にリダイレクト |
-| `"Resource not found: {key}"` | 翻訳リソースが存在しない | リソースキーを確認 |
-| `"Failed to get translations: ..."` | DB接続エラー | データベース確認 |
-| `"Password must be at least 16 characters long"` | パスワードが短い | 16文字以上に変更 |
-| `"Passwords do not match"` | パスワード不一致 | 入力を確認 |
-
-### フロントエンドでのエラーハンドリング例
-
-```javascript
-// セッションチェック
-async function checkSession() {
-    try {
-        const isAuth = await invoke('is_session_authenticated');
-        if (!isAuth) {
-            window.location.href = 'index.html';
-            return false;
-        }
-        return true;
-    } catch (error) {
-        console.error('Session check failed:', error);
-        return false;
-    }
-}
-
-// 翻訳取得（フォールバック付き）
-async function translate(key, fallback = key) {
-    try {
-        const lang = localStorage.getItem('language') || 'ja';
-        return await invoke('get_i18n_resource', { 
-            key, 
-            langCode: lang 
-        });
-    } catch (error) {
-        console.warn(`Translation not found for key: ${key}`);
-        return fallback;
-    }
-}
-```
-
----
-
-## セキュリティ考慮事項
-
-### セッション管理
-
-1. **タイムアウト**: セッションに有効期限はありません（アプリケーションレベルで実装が必要）
-2. **クリア**: ログアウト時は必ず`clear_session`を呼び出す
-3. **認証チェック**: 各画面で`is_session_authenticated`を必ず確認
-
-### パスワードバリデーション
-
-1. **最小長**: 16文字（`MIN_PASSWORD_LENGTH`定数）
-2. **文字種制限**: なし（Unicode対応）
-3. **クライアント・サーバー両側でバリデーション実施**
-
-### 暗号化
-
-1. **AES-256-GCM**: データ暗号化に使用
-2. **ユーザー単位**: 各ユーザーが独自の暗号化キーを保持
-3. **パスワード変更時**: 暗号化データの再暗号化が必要
-
----
-
-## テストカバレッジ
-
-**セッション管理:**
-- ✅ 初期化テスト
-- ✅ ユーザー設定・取得テスト
-- ✅ クリア操作テスト
-- ✅ 複数操作の連続実行テスト
-
-**I18n:**
-- ✅ リソース取得テスト
-- ✅ フォールバックテスト
-- ✅ パラメータ置換テスト
-
-**バリデーション:**
-- ✅ パスワード長チェック
-- ✅ パスワード一致チェック
-- ✅ Unicode文字対応テスト
-
----
-
-## 使用例：画面初期化の共通パターン
-
-```javascript
-// すべての画面で実行する初期化処理
-async function initializePage() {
-    // 1. セッションチェック
-    const isAuth = await invoke('is_session_authenticated');
-    if (!isAuth) {
-        window.location.href = 'index.html';
-        return;
-    }
-
-    // 2. ユーザー情報取得
-    const user = await invoke('get_current_session_user');
-    console.log(`Logged in as: ${user.name}`);
-
-    // 3. 翻訳リソース読み込み
-    const lang = localStorage.getItem('language') || 'ja';
-    const translations = await invoke('get_translations', { language: lang });
-    
-    // 4. UI要素に翻訳を適用
-    applyTranslations(translations);
-    
-    // 5. セッション情報を画面に反映
-    const category1Code = await invoke('get_session_category1_code');
-    if (category1Code) {
-        // 前回選択していたカテゴリを復元
-        restoreCategorySelection(category1Code);
-    }
-}
-
-// ページロード時に実行
-document.addEventListener('DOMContentLoaded', initializePage);
-```
-
----
-
-## 関連ドキュメント
-
-### 実装ファイル
-
-- セッション管理: `src/services/session.rs`
-- 国際化: `src/services/i18n.rs`
-- 暗号化: `src/services/encryption.rs`
-- バリデーション: `src/validation.rs`
-- Tauri Commands: `src/lib.rs`
-
-### 画面別APIリファレンス
-
-- [認証・セットアップAPI](./API_AUTH.md)
-- [ユーザー管理API](./API_USER.md)
-- [費目管理API](./API_CATEGORY.md)
-- [入出金管理API](./API_TRANSACTION.md)
-- [口座管理API](./API_ACCOUNT.md)
-- [マスタデータ管理API](./API_MASTER_DATA.md)
-- [集計API](./API_AGGREGATION.md)
-- [設定API](./API_SETTINGS.md)
-
----
-
-**変更履歴:**
-- 2025-12-05: 初版作成（実装コードに基づく）
+- `src/commands/auth.rs`
+- `src/commands/encryption.rs`
+- `src/commands/i18n.rs`
+- `src/commands/session.rs`
+- `src/commands/window.rs`
+- `src/api_error.rs`
+- `src/validation.rs`
+- `src/services/session.rs`
+- `src/services/i18n.rs`
+- `src/services/encryption.rs`
+- `src/types/auth.rs`
+- `src/types/session.rs`

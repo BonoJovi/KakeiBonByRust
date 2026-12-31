@@ -357,7 +357,7 @@ cargo test
 
 - [API仕様書（共通）](../developer/ja/api/API_COMMON.md) - 認証・暗号化API
 - [API仕様書（ユーザー管理）](../developer/ja/api/API_USER.md) - ユーザーCRUD API
-- [アーキテクチャ設計](./ARCHITECTURE.md) - システム全体構造
+- [アーキテクチャ設計](../developer/ja/design/ARCHITECTURE.md) - システム全体構造
 - [データベース設計](../developer/ja/design/DATABASE_DESIGN.md) - ENCRYPTED_FIELDSテーブル詳細
 
 ---

@@ -1,5 +1,7 @@
 # User Management UI Implementation Documentation
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 Implemented the frontend for the user management screen. This web interface allows administrators to add, edit, and delete general users.
 

@@ -1,5 +1,7 @@
 # Session Management Specification
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../INDEX_en.md).
+
 ## Purpose
 - Manage user session information during application runtime
 - Ensure secure handling of authentication state without disk persistence

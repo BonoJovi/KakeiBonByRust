@@ -5,9 +5,9 @@
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
 [![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#テスト結果)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1623%20passing-brightgreen.svg)](#test-テスト結果)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [[G][B] English Version](README_en.md) | [[Globe] Bilingual README](README.md)
@@ -59,18 +59,18 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 ## [Bookmark] 目次
 
-- [[WIP] 開発状況](#-開発状況)
-- [[Chart] リポジトリ統計](#-リポジトリ統計)
-- [[Books] 前身プロジェクト](#-前身プロジェクト)
+- [[WIP] 開発状況](#wip-開発状況)
+- [[Chart] リポジトリ統計](#chart-リポジトリ統計)
+- [[Books] 前身プロジェクト](#books-前身プロジェクト)
 - [✨ 主な特徴](#-主な特徴)
-- [[Rocket] 実装済み機能](#-実装済み機能)
-- [[PC] 技術スタック](#-技術スタック)
-- [[Package] インストール](#-インストール)
-- [[Test] テスト結果](#-テスト結果)
-- [[Books] ドキュメント](#-ドキュメント)
-- [[Handshake] コントリビューション](#-コントリビューション)
-- [[Doc] ライセンス](#-ライセンス)
-- [[Star] 開発ロードマップ](#-開発ロードマップ)
+- [[Rocket] 実装済み機能](#rocket-実装済み機能)
+- [[PC] 技術スタック](#pc-技術スタック)
+- [[Package] インストール](#package-インストール)
+- [[Test] テスト結果](#test-テスト結果)
+- [[Books] ドキュメント](#books-ドキュメント)
+- [[Handshake] コントリビューション](#handshake-コントリビューション)
+- [[Doc] ライセンス](#doc-ライセンス)
+- [[Star] 開発ロードマップ](#star-開発ロードマップ)
 
 ---
 
@@ -152,7 +152,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 ### [Text] 大きな文字で見やすい
 視認性を重視した設計で、長時間の使用でも目が疲れにくい
 
-### [Build]️ エンタープライズグレードのアーキテクチャ
+### [Build] エンタープライズグレードのアーキテクチャ
 **セッションベース認証**を全52個のAPI関数で実装
 
 - [Key] **セキュアなセッション管理**
@@ -224,7 +224,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 ソースからビルドする場合は、以下を参照してください。
 
 ### 前提条件
-- Rust 1.70+ ([rustup](https://rustup.rs/)でインストール)
+- Rust 1.96+ ([rustup](https://rustup.rs/)でインストール)
 - Node.js 20+ (Tauri CLI・フロントエンドテスト用)
 - SQLite3ネイティブライブラリ
   - **Windows**: [sqlite.org](https://www.sqlite.org/download.html)からダウンロード・インストール

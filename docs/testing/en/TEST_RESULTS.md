@@ -1,5 +1,7 @@
 # テスト実行結果
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../INDEX_en.md).
+
 最終更新: 2025-10-22
 
 > **Note:** This is a historical record of the 2025-10-22 test run. The files it names (`res/tests/run-all-tests.sh`, `login-test-standalone.js`, `backend-validation-standalone.js` and the `*.test.html` pages) have since been removed. To run all tests now, use `./scripts/run-all-tests.sh` (`cargo test` + `npm test`).

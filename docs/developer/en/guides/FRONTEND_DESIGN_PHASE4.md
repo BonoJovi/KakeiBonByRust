@@ -1,5 +1,7 @@
 # Phase 4: フロントエンド実装設計書
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## 概要
 
 費目管理画面のフロントエンド実装における、UIの動作仕様とバックエンド連携方法を定義する。

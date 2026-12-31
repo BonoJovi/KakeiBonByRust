@@ -16,9 +16,8 @@ grep -oP '(^\(|VALUES \()\K[0-9]+' res/sql/dbaccess.sql | sort -n | tail -1
 
 1. Check current MAX RESOURCE_ID
 2. Use `MAX_ID + 1` as starting ID
-3. Add to **both** files:
-   - `res/sql/dbaccess.sql` (primary — executed on DB init)
-   - Corresponding `sql/init/i18n/init_*_i18n.sql` (categorized reference)
+3. Add the `ja` and `en` rows to `res/sql/dbaccess.sql` only. The app does not read the root `sql/` folder (`sql/init/i18n/` is an old copy), so rows placed there have no effect
+4. Or use the `/i18n-add` skill, which does these steps
 
 ## Key Naming
 
@@ -37,11 +36,13 @@ Categories: `menu.*`, `common.*`, `user_mgmt.*`, `account_mgmt.*`, `category_mgm
 | 921-950 | Shop |
 | 951-2068 | Transaction details, dashboard |
 | 2069-2086 | Aggregation errors, scheduled |
-| 2087+ | Available |
+| 2087 onward | Allocated in order as features were added (recurring rules, cancellations, maintenance, and so on) |
+
+New IDs always start at the current maximum + 1 (the command above); the ranges are history, not reservations.
 
 ## DB Init Flow
 
-`src/db.rs` reads `res/sql/dbaccess.sql` on first launch to create all tables and insert resources.
+`src/db.rs` runs `res/sql/dbaccess.sql` at every start: tables are created if missing, and i18n rows are upserted, so new and changed texts reach existing databases.
 
 ## Verify
 

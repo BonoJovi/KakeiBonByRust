@@ -1,5 +1,7 @@
 # Dependabot Alert #1: glib VariantStrIter Unsoundness
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../INDEX_en.md).
+
 **Alert:** GHSA-wrw7-89jp-8q8g  
 **Severity:** Medium  
 **Status:** Open (Monitoring)  
