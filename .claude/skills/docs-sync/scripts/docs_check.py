@@ -347,6 +347,9 @@ class Checker:
         folders are told apart. The whole page when no heading names one."""
         folder = posixpath.dirname(path)
         while folder:
+            # Every section naming this folder counts (a folder may be split
+            # over several headings, such as screens and shared scripts).
+            sections = []
             for index, (number, level, title) in enumerate(titles):
                 if f"`{folder}/`" in title or f"`{folder}`" in title:
                     end = len(lines)
@@ -354,7 +357,9 @@ class Checker:
                         if later_level <= level:
                             end = later_number - 1
                             break
-                    return "\n".join(lines[number - 1:end])
+                    sections.append("\n".join(lines[number - 1:end]))
+            if sections:
+                return "\n".join(sections)
             folder = posixpath.dirname(folder)
         return "\n".join(lines)
 
