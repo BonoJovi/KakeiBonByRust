@@ -357,3 +357,22 @@ async fn should_finish_the_rename_at_login_when_the_app_stopped_after_the_commit
     user_database.close().await;
     assert!(path.exists());
 }
+
+#[tokio::test]
+async fn should_not_touch_the_moving_file_when_another_run_already_committed_the_key() {
+    let setup = setup_legacy().await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await.expect("admin");
+    let path = get_user_db_path(&setup.user_db_dir, TEST_ADMIN_ID);
+    let moving_path = crate::user_database::get_moving_user_db_path(&setup.user_db_dir, TEST_ADMIN_ID);
+    std::fs::rename(&path, &moving_path).expect("as if the winner has not renamed yet");
+    let admin_public_key = crate::user_database::get_admin_public_key(setup.common.pool()).await.expect("public key");
+
+    let mut tx = setup.common.pool().begin().await.expect("begin");
+    let result = move_legacy_user_data(
+        &mut tx, &setup.user_db_dir, &setup.legacy_path, TEST_ADMIN_ID, TEST_ADMIN_PASSWORD, &admin_public_key,
+    ).await;
+
+    assert!(result.is_err());
+    assert!(moving_path.exists());
+}
