@@ -529,38 +529,47 @@ impl UserManagementService {
             .await?;
         // A user who has not logged in since the upgrade still has their
         // rows in the older database: they move now, with the new password.
-        // If a later step fails, the rollback drops the new key and the
-        // next move replaces the file left behind.
-        let user_key_wrap = match rewrapped_key {
-            Some(wrap) => wrap,
-            None => {
-                let admin_public_key = user_database::get_admin_public_key(&mut *tx).await?;
-                legacy_database::move_legacy_user_data(
-                    &mut tx, &self.user_db_dir, &self.legacy_db_path, user_id, new_password, &admin_public_key,
-                ).await?
+        // The moved file keeps its moving name until the commit; if any
+        // step fails before that, it is discarded with the rollback.
+        let saved = async {
+            let user_key_wrap = match rewrapped_key {
+                Some(wrap) => wrap,
+                None => {
+                    let admin_public_key = user_database::get_admin_public_key(&mut *tx).await?;
+                    legacy_database::move_legacy_user_data(
+                        &mut tx, &self.user_db_dir, &self.legacy_db_path, user_id, new_password, &admin_public_key,
+                    ).await?
+                }
+            };
+            sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
+                .bind(password_hash)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+            key_store::reset_user_password_wrap(&mut *tx, user_id, &user_key_wrap, &reset_dt).await?;
+            key_store::add_password_reset_log(&mut *tx, &key_store::PasswordResetLogEntry {
+                log_id: 0,
+                admin_user_id: admin.user_id,
+                admin_name,
+                target_user_id: user_id,
+                target_name: user.name.clone(),
+                reset_dt,
+            }).await?;
+            if let Some(name) = new_username {
+                self.update_username_in_tx(&mut tx, user_id, name).await?;
             }
-        };
-        sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
-            .bind(password_hash)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
-        key_store::reset_user_password_wrap(&mut *tx, user_id, &user_key_wrap, &reset_dt).await?;
-        key_store::add_password_reset_log(&mut *tx, &key_store::PasswordResetLogEntry {
-            log_id: 0,
-            admin_user_id: admin.user_id,
-            admin_name,
-            target_user_id: user_id,
-            target_name: user.name.clone(),
-            reset_dt,
-        }).await?;
-        if let Some(name) = new_username {
-            self.update_username_in_tx(&mut tx, user_id, name).await?;
+            tx.commit().await?;
+            Ok::<(), UserManagementError>(())
+        }.await;
+        if has_database_key {
+            return saved;
         }
-        tx.commit().await?;
-        if !has_database_key {
-            legacy_database::remove_legacy_database_if_all_moved(&self.pool, &self.legacy_db_path).await;
+        if let Err(e) = saved {
+            user_database::discard_moved_user_database(&self.user_db_dir, user_id)?;
+            return Err(e);
         }
+        user_database::finish_moved_user_database(&self.user_db_dir, user_id)?;
+        legacy_database::remove_legacy_database_if_all_moved(&self.pool, &self.legacy_db_path).await;
         Ok(())
     }
 

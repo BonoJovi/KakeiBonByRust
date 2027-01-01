@@ -13,6 +13,7 @@ use zeroize::Zeroizing;
 use crate::consts::{
     ADMIN_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
     KEY_PURPOSE_USER_DATABASE, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_DIR_NAME, USER_DB_FILE_EXTENSION,
+    USER_DB_MOVING_SUFFIX,
 };
 use crate::database_key::{
     decode_admin_public_key, encode_admin_public_key, generate_admin_key_pair,
@@ -117,6 +118,44 @@ pub fn get_free_user_id(user_db_dir: &Path, next_id: i64) -> i64 {
     user_id
 }
 
+/// Where a user's database is built while their rows move from the older
+/// database, before it gets its real name.
+pub fn get_moving_user_db_path(user_db_dir: &Path, user_id: i64) -> PathBuf {
+    append_to_path(&get_user_db_path(user_db_dir, user_id), USER_DB_MOVING_SUFFIX)
+}
+
+/// Give a moved user's database its real name, once the key is committed.
+pub fn finish_moved_user_database(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
+    let moving_path = get_moving_user_db_path(user_db_dir, user_id);
+    let path = get_user_db_path(user_db_dir, user_id);
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
+    }
+    // Side files first: a WAL that was not checkpointed at close still holds
+    // committed rows, and must sit beside the main file under its new name.
+    for suffix in SQLITE_SIDE_FILE_SUFFIXES {
+        let side_from = append_to_path(&moving_path, suffix);
+        if side_from.exists() {
+            let side_to = append_to_path(&path, suffix);
+            std::fs::rename(&side_from, &side_to)
+                .map_err(|e| UserDatabaseError::File(format!("{}: {}", side_to.display(), e)))?;
+        }
+    }
+    std::fs::rename(&moving_path, &path)
+        .map_err(|e| UserDatabaseError::File(format!("{}: {}", path.display(), e)))
+}
+
+/// Remove a moved user's database whose key was never committed.
+pub fn discard_moved_user_database(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
+    remove_database_files(&get_moving_user_db_path(user_db_dir, user_id))
+}
+
+fn append_to_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut appended = path.as_os_str().to_os_string();
+    appended.push(suffix);
+    PathBuf::from(appended)
+}
+
 /// Open a user's database at login: unwrap its key with the password and
 /// bring the schema up to date. A wrong password gives
 /// `UserDatabaseError::Key(WrongSecret)`.
@@ -135,6 +174,11 @@ pub async fn open_user_database(
         &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id),
     )?;
     let path = get_user_db_path(user_db_dir, user_id);
+    // The key was committed after a move from the older database but the
+    // app stopped before the file got its real name: finish now.
+    if !path.exists() && get_moving_user_db_path(user_db_dir, user_id).exists() {
+        finish_moved_user_database(user_db_dir, user_id)?;
+    }
     // Opening would otherwise create an empty file: a missing one must be
     // restored from a backup, not replaced by an empty household book.
     if !path.exists() {

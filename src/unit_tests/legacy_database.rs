@@ -316,3 +316,44 @@ async fn should_accept_the_recovery_code_when_the_older_admin_name_has_surroundi
         .await
         .expect("reset with the recovery code");
 }
+
+#[tokio::test]
+async fn should_leave_no_file_when_a_reset_that_moves_the_user_fails_afterwards() {
+    let setup = setup_legacy().await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await.expect("admin");
+    let admin_secret_key = open_admin_secret_key(setup.common.pool(), TEST_ADMIN_ID, TEST_ADMIN_PASSWORD)
+        .await
+        .expect("open admin key")
+        .expect("admin key");
+    let service = user_management(&setup);
+    let admin = session::User { user_id: TEST_ADMIN_ID, name: "admin".to_string(), role: ROLE_ADMIN };
+
+    // Renaming to a name already taken fails after the move.
+    let failed = service
+        .reset_general_user_password(&admin, &admin_secret_key, TEST_USER_ID, TEST_RESET_PASSWORD, Some("other"))
+        .await;
+    assert!(failed.is_err());
+    assert!(!get_user_db_path(&setup.user_db_dir, TEST_USER_ID).exists());
+    assert!(!crate::user_database::get_moving_user_db_path(&setup.user_db_dir, TEST_USER_ID).exists());
+
+    prepare(&setup, TEST_USER_ID, ROLE_USER, TEST_USER_PASSWORD).await.expect("the user can still move at login");
+}
+
+#[tokio::test]
+async fn should_finish_the_rename_at_login_when_the_app_stopped_after_the_commit() {
+    let setup = setup_legacy().await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await.expect("admin");
+    let path = get_user_db_path(&setup.user_db_dir, TEST_ADMIN_ID);
+    let moving_path = crate::user_database::get_moving_user_db_path(&setup.user_db_dir, TEST_ADMIN_ID);
+    std::fs::rename(&path, &moving_path).expect("as if the rename never ran");
+
+    let user_database = open_user_database(setup.common.pool(), &setup.user_db_dir, TEST_ADMIN_ID, TEST_ADMIN_PASSWORD)
+        .await
+        .expect("open");
+
+    assert_eq!(count_by_user(user_database.pool(), sql_queries::TEST_COUNT_SHOPS_BY_USER, TEST_ADMIN_ID).await, 1);
+    user_database.close().await;
+    assert!(path.exists());
+}
