@@ -145,6 +145,155 @@ WHERE USER_ID = ?
 "#;
 
 // ============================================================================
+// Key Store Service Queries (common database only)
+// ============================================================================
+//
+// These tables live only in the common database, never in a user's
+// encrypted database: they are what opens those databases. Each user's
+// database key is stored twice, wrapped with the user's password and
+// sealed with the administrator's public key. See `database_key.rs`.
+
+pub const KEY_STORE_CREATE_USER_DATABASE_KEYS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS USER_DATABASE_KEYS (
+    USER_ID INTEGER NOT NULL,
+    PASSWORD_SALT TEXT NOT NULL,
+    PASSWORD_WRAPPED_KEY TEXT NOT NULL,
+    ADMIN_SEALED_KEY TEXT NOT NULL,
+    PASSWORD_RESET_DT DATETIME,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(USER_ID),
+    FOREIGN KEY(USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE
+)
+"#;
+
+/// One row at most (`ADMIN_KEY_ID = 1`): the administrator's key pair.
+pub const KEY_STORE_CREATE_ADMIN_KEYS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS ADMIN_KEYS (
+    ADMIN_KEY_ID INTEGER NOT NULL CHECK (ADMIN_KEY_ID = 1),
+    USER_ID INTEGER NOT NULL,
+    PUBLIC_KEY TEXT NOT NULL,
+    PASSWORD_SALT TEXT NOT NULL,
+    PASSWORD_WRAPPED_SECRET TEXT NOT NULL,
+    RECOVERY_SALT TEXT NOT NULL,
+    RECOVERY_WRAPPED_SECRET TEXT NOT NULL,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(ADMIN_KEY_ID),
+    FOREIGN KEY(USER_ID) REFERENCES USERS(USER_ID)
+)
+"#;
+
+/// A record of each time the administrator opened a user's sealed key to
+/// set a new password. Names are copied so the record still reads after a
+/// user is renamed or deleted; there is no foreign key for the same reason.
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS PASSWORD_RESET_LOG (
+    LOG_ID INTEGER NOT NULL,
+    ADMIN_USER_ID INTEGER NOT NULL,
+    ADMIN_NAME VARCHAR(128) NOT NULL,
+    TARGET_USER_ID INTEGER NOT NULL,
+    TARGET_NAME VARCHAR(128) NOT NULL,
+    RESET_DT DATETIME NOT NULL,
+    PRIMARY KEY(LOG_ID AUTOINCREMENT)
+)
+"#;
+
+/// The reset record cannot be changed or deleted through the app.
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_UPDATE_TRIGGER: &str = r#"
+CREATE TRIGGER IF NOT EXISTS PASSWORD_RESET_LOG_NO_UPDATE
+BEFORE UPDATE ON PASSWORD_RESET_LOG
+BEGIN
+    SELECT RAISE(ABORT, 'PASSWORD_RESET_LOG is append-only');
+END
+"#;
+
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_DELETE_TRIGGER: &str = r#"
+CREATE TRIGGER IF NOT EXISTS PASSWORD_RESET_LOG_NO_DELETE
+BEFORE DELETE ON PASSWORD_RESET_LOG
+BEGIN
+    SELECT RAISE(ABORT, 'PASSWORD_RESET_LOG is append-only');
+END
+"#;
+
+pub const KEY_STORE_CREATE_TABLES: [&str; 5] = [
+    KEY_STORE_CREATE_USER_DATABASE_KEYS_TABLE,
+    KEY_STORE_CREATE_ADMIN_KEYS_TABLE,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_TABLE,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_UPDATE_TRIGGER,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_DELETE_TRIGGER,
+];
+
+pub const KEY_STORE_INSERT_USER_DATABASE_KEY: &str = r#"
+INSERT INTO USER_DATABASE_KEYS
+    (USER_ID, PASSWORD_SALT, PASSWORD_WRAPPED_KEY, ADMIN_SEALED_KEY, ENTRY_DT)
+VALUES (?, ?, ?, ?, datetime('now'))
+"#;
+
+pub const KEY_STORE_GET_USER_DATABASE_KEY: &str = r#"
+SELECT USER_ID, PASSWORD_SALT, PASSWORD_WRAPPED_KEY, ADMIN_SEALED_KEY, PASSWORD_RESET_DT
+FROM USER_DATABASE_KEYS
+WHERE USER_ID = ?
+"#;
+
+/// New password wrap after the user changed their own password. Clears a
+/// pending reset notice: the user has chosen a password of their own.
+pub const KEY_STORE_UPDATE_USER_PASSWORD_WRAP: &str = r#"
+UPDATE USER_DATABASE_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_KEY = ?, PASSWORD_RESET_DT = NULL,
+    UPDATE_DT = datetime('now')
+WHERE USER_ID = ?
+"#;
+
+/// New password wrap set by the administrator, with the time of the reset
+/// so the user is told at their next login.
+pub const KEY_STORE_RESET_USER_PASSWORD_WRAP: &str = r#"
+UPDATE USER_DATABASE_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_KEY = ?, PASSWORD_RESET_DT = ?,
+    UPDATE_DT = datetime('now')
+WHERE USER_ID = ?
+"#;
+
+pub const KEY_STORE_COUNT_USERS_WITHOUT_DATABASE_KEY: &str = r#"
+SELECT COUNT(*)
+FROM USERS u
+LEFT JOIN USER_DATABASE_KEYS k ON k.USER_ID = u.USER_ID
+WHERE k.USER_ID IS NULL
+"#;
+
+pub const KEY_STORE_INSERT_ADMIN_KEYS: &str = r#"
+INSERT INTO ADMIN_KEYS
+    (ADMIN_KEY_ID, USER_ID, PUBLIC_KEY, PASSWORD_SALT, PASSWORD_WRAPPED_SECRET,
+     RECOVERY_SALT, RECOVERY_WRAPPED_SECRET, ENTRY_DT)
+VALUES (1, ?, ?, ?, ?, ?, ?, datetime('now'))
+"#;
+
+pub const KEY_STORE_GET_ADMIN_KEYS: &str = r#"
+SELECT USER_ID, PUBLIC_KEY, PASSWORD_SALT, PASSWORD_WRAPPED_SECRET,
+       RECOVERY_SALT, RECOVERY_WRAPPED_SECRET
+FROM ADMIN_KEYS
+WHERE ADMIN_KEY_ID = 1
+"#;
+
+pub const KEY_STORE_UPDATE_ADMIN_PASSWORD_WRAP: &str = r#"
+UPDATE ADMIN_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_SECRET = ?, UPDATE_DT = datetime('now')
+WHERE ADMIN_KEY_ID = 1
+"#;
+
+pub const KEY_STORE_INSERT_PASSWORD_RESET_LOG: &str = r#"
+INSERT INTO PASSWORD_RESET_LOG
+    (ADMIN_USER_ID, ADMIN_NAME, TARGET_USER_ID, TARGET_NAME, RESET_DT)
+VALUES (?, ?, ?, ?, ?)
+"#;
+
+pub const KEY_STORE_LIST_PASSWORD_RESET_LOG: &str = r#"
+SELECT LOG_ID, ADMIN_USER_ID, ADMIN_NAME, TARGET_USER_ID, TARGET_NAME, RESET_DT
+FROM PASSWORD_RESET_LOG
+ORDER BY LOG_ID DESC
+"#;
+
+// ============================================================================
 // Encryption Service Queries
 // ============================================================================
 
@@ -777,6 +926,10 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 // Test-Only Queries (用于测试代码)
 // ============================================================================
 
+#[cfg(test)]
+pub const TEST_KEY_STORE_UPDATE_PASSWORD_RESET_LOG: &str = "UPDATE PASSWORD_RESET_LOG SET TARGET_NAME = 'changed'";
+#[cfg(test)]
+pub const TEST_KEY_STORE_DELETE_PASSWORD_RESET_LOG: &str = "DELETE FROM PASSWORD_RESET_LOG";
 #[cfg(test)]
 pub const TEST_ENCRYPTED_DB_CREATE_TABLE: &str = "CREATE TABLE MEMOS_TEST (MEMO TEXT NOT NULL)";
 #[cfg(test)]
