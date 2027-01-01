@@ -32,3 +32,13 @@ pub struct AdminRegistration {
     /// back in if the administrator forgets their password.
     pub recovery_code: String,
 }
+
+/// What a successful login returns to the login screen.
+#[derive(serde::Serialize)]
+pub struct LoginResponse {
+    #[serde(flatten)]
+    pub user: crate::types::session::User,
+    /// When the administrator set this user's password, until the user sets
+    /// one of their own. The screen tells the user each time.
+    pub password_reset_dt: Option<String>,
+}

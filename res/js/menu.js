@@ -8,6 +8,7 @@ import * as session from './session.js';
 import { showToast } from './toast.js';
 import { HTML_FILES } from './html-files.js';
 import { formatApiError } from './master-crud.js';
+import { showRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
 import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 
 // PR14 (Fable-5 #21): map an auth-error object from the backend to a
@@ -379,6 +380,9 @@ function setupAdminMenu() {
     if (userSetupForm) {
         userSetupForm.addEventListener('submit', handleUserSetup);
     }
+
+    // "Forgot the administrator password?" on the login form
+    setupAdminRecovery();
     
     applyFontSize();
 }
@@ -498,19 +502,20 @@ async function handleAdminSetup(e) {
     }
     
     try {
-        await invoke('register_admin', {
+        const result = await invoke('register_admin', {
             username: username,
             password: password
         });
         
         messageDiv.textContent = i18n.t('admin.registration_success');
         messageDiv.className = 'message success';
-        
-        setTimeout(() => {
-            document.getElementById('admin-setup').classList.add('hidden');
+
+        // The recovery code is shown once, before the login form.
+        document.getElementById('admin-setup').classList.add('hidden');
+        showRecoveryCode(result.recovery_code, () => {
             document.getElementById('login-form').classList.remove('hidden');
             document.getElementById('username')?.focus();
-        }, 2000);
+        });
         
     } catch (error) {
         console.error('Admin registration error:', error);
@@ -606,6 +611,12 @@ async function handleLoginSubmit(e) {
         
         messageDiv.textContent = i18n.t('login.success') + ' ' + i18n.t('login.welcome', { name: user.name });
         messageDiv.className = 'message success';
+
+        // Until the user replaces a password the administrator set, say so
+        // at every login (it stays on screen until closed).
+        if (user.password_reset_dt) {
+            showToast(formatPasswordResetNotice(user.password_reset_dt), { variant: 'warning', duration: 0 });
+        }
         
         isLoggedIn = true;
         const generation = ++loginGeneration;

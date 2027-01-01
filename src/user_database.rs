@@ -16,7 +16,8 @@ use crate::consts::{
 };
 use crate::database_key::{
     decode_admin_public_key, encode_admin_public_key, generate_admin_key_pair,
-    generate_database_key, generate_recovery_code, key_wrap_aad, seal_for_admin, unwrap_key,
+    generate_database_key, generate_recovery_code, key_wrap_aad, normalize_recovery_code,
+    open_as_admin, seal_for_admin, unwrap_key,
     wrap_key, DatabaseKeyError, WrappedKey,
 };
 use crate::db::Database;
@@ -255,6 +256,58 @@ pub async fn rewrap_admin_secret_key<'e>(
     let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, user_id);
     let secret_key = unwrap_key(&admin_keys.password_wrap, old_password, &aad)?;
     Ok(Some(wrap_key(&secret_key, new_password, &aad)?))
+}
+
+/// The administrator's secret key, opened with the password at login, when
+/// `user_id` owns the key pair; `None` for anyone else. It stays in memory
+/// for the administrator's session, to open a user's sealed key when
+/// setting a new password for them.
+pub async fn open_admin_secret_key<'e>(
+    executor: impl SqliteExecutor<'e>,
+    user_id: i64,
+    password: &str,
+) -> Result<Option<Zeroizing<[u8; ADMIN_KEY_LEN]>>, UserDatabaseError> {
+    let admin_keys = match key_store::get_admin_keys(executor).await? {
+        Some(admin_keys) if admin_keys.user_id == user_id => admin_keys,
+        _ => return Ok(None),
+    };
+    let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, user_id);
+    Ok(Some(unwrap_key(&admin_keys.password_wrap, password, &aad)?))
+}
+
+/// A user's database key wrapped with a password the administrator set,
+/// opened from the copy sealed for the administrator.
+pub async fn rewrap_user_database_key_as_admin<'e>(
+    executor: impl SqliteExecutor<'e>,
+    user_id: i64,
+    admin_secret_key: &[u8; ADMIN_KEY_LEN],
+    new_password: &str,
+) -> Result<WrappedKey, UserDatabaseError> {
+    let stored = key_store::get_user_database_key(executor, user_id)
+        .await?
+        .ok_or(UserDatabaseError::NoDatabaseKey)?;
+    let key = open_as_admin(&stored.admin_sealed_key, admin_secret_key)?;
+    Ok(wrap_key(&key, new_password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?)
+}
+
+/// The administrator's secret key, opened with the recovery code shown at
+/// setup. A wrong code gives `UserDatabaseError::Key(WrongSecret)`.
+pub fn open_admin_secret_key_with_recovery_code(
+    admin_keys: &AdminKeys,
+    recovery_code: &str,
+) -> Result<Zeroizing<[u8; ADMIN_KEY_LEN]>, UserDatabaseError> {
+    let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE, admin_keys.user_id);
+    Ok(unwrap_key(&admin_keys.recovery_wrap, &normalize_recovery_code(recovery_code), &aad)?)
+}
+
+/// The administrator's secret key wrapped with a new password.
+pub fn wrap_admin_secret_key(
+    admin_user_id: i64,
+    admin_secret_key: &[u8; ADMIN_KEY_LEN],
+    new_password: &str,
+) -> Result<WrappedKey, UserDatabaseError> {
+    let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, admin_user_id);
+    Ok(wrap_key(admin_secret_key, new_password, &aad)?)
 }
 
 /// Remove a user's database file and the files SQLite keeps beside it.

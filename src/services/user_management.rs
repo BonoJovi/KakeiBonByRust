@@ -27,6 +27,7 @@ impl std::fmt::Display for UserManagementError {
             ),
             UserManagementError::Validation(message) => write!(f, "{}", message),
             UserManagementError::UserDatabase(e) => write!(f, "{}", e),
+            UserManagementError::RecoveryCodeIncorrect => write!(f, "Invalid name or recovery code"),
         }
     }
 }
@@ -94,6 +95,7 @@ impl From<UserManagementError> for ApiError {
             UserManagementError::SecurityError(e) => ApiError::validation(e.to_string()),
             UserManagementError::DatabaseError(e) => ApiError::database(e.to_string()),
             UserManagementError::UserDatabase(e) => ApiError::database(e.to_string()),
+            UserManagementError::RecoveryCodeIncorrect => ApiError::auth_invalid_credentials(),
         }
     }
 }
@@ -345,6 +347,17 @@ impl UserManagementService {
             return Err(UserManagementError::OldPasswordIncorrect);
         }
 
+        // Saving the same password again changes nothing: in particular it
+        // must not clear the notice of a password the administrator set.
+        if new_password == old_password {
+            let mut tx = self.pool.begin().await?;
+            if let Some(name) = new_username {
+                self.update_username_in_tx(&mut tx, user_id, name).await?;
+            }
+            tx.commit().await?;
+            return Ok(());
+        }
+
         // Hash the new password outside the tx (Argon2 is CPU-heavy;
         // holding the tx open while it runs would extend lock windows
         // for no correctness benefit).
@@ -450,14 +463,18 @@ impl UserManagementService {
 
     /// Set a new password for a general user who forgot theirs, without
     /// their current password (latent-audit L23). Only an administrator
-    /// may call this; the command checks the session. An optional rename
-    /// is saved in the same transaction, like the self-service path.
+    /// may call this; the command checks the session and passes the
+    /// administrator's secret key, opened at their login. An optional
+    /// rename is saved in the same transaction, like the self-service path.
     ///
-    /// Encrypted values are keyed by the user's password. Without the old
-    /// password they cannot be re-encrypted, so a user who has any is
-    /// refused (`EncryptedDataPresent`) instead of losing that data.
+    /// The user's database key is opened from the copy sealed for the
+    /// administrator and wrapped with the new password; the data itself is
+    /// never opened. The reset is recorded (who, whose, when), and the
+    /// user is told at each login until they set a password of their own.
     pub async fn reset_general_user_password(
         &self,
+        admin: &crate::types::session::User,
+        admin_secret_key: &[u8; crate::consts::ADMIN_KEY_LEN],
         user_id: i64,
         new_password: &str,
         new_username: Option<&str>,
@@ -472,28 +489,98 @@ impl UserManagementService {
 
         // Hash outside the tx (Argon2 is CPU-heavy), as change_password_in_tx does.
         let password_hash = hash_password(new_password)?;
+        let user_key_wrap = user_database::rewrap_user_database_key_as_admin(
+            &self.pool, user_id, admin_secret_key, new_password,
+        ).await?;
+        let reset_dt = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
         let mut tx = self.pool.begin().await?;
-        // Checked in the same transaction as the update, so an encrypted
-        // value written in between cannot end up under the new password.
-        let has_encrypted_values = self
-            .encryption_service
-            .user_has_encrypted_values_in_tx(&mut tx, user_id)
-            .await
-            .map_err(|e| UserManagementError::Validation(format!("Encrypted data check failed: {}", e)))?;
-        if has_encrypted_values {
-            return Err(UserManagementError::EncryptedDataPresent);
-        }
+        // The administrator's name as it is now: they may have renamed
+        // themselves since logging in, and the record cannot be corrected.
+        let admin_name: String = sqlx::query_scalar(sql_queries::USER_GET_NAME_BY_ID)
+            .bind(admin.user_id)
+            .fetch_one(&mut *tx)
+            .await?;
         sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
             .bind(password_hash)
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        key_store::reset_user_password_wrap(&mut *tx, user_id, &user_key_wrap, &reset_dt).await?;
+        key_store::add_password_reset_log(&mut *tx, &key_store::PasswordResetLogEntry {
+            log_id: 0,
+            admin_user_id: admin.user_id,
+            admin_name,
+            target_user_id: user_id,
+            target_name: user.name.clone(),
+            reset_dt,
+        }).await?;
         if let Some(name) = new_username {
             self.update_username_in_tx(&mut tx, user_id, name).await?;
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// The administrator forgot their password: the recovery code shown at
+    /// setup opens the administrator's secret key, which opens their own
+    /// sealed database key. Both are wrapped with the new password, and the
+    /// use of the code is recorded like any reset.
+    pub async fn reset_admin_password_with_recovery_code(
+        &self,
+        username: &str,
+        recovery_code: &str,
+        new_password: &str,
+    ) -> Result<(), UserManagementError> {
+        let row = sqlx::query(sql_queries::AUTH_GET_USER_BY_NAME)
+            .bind(username.trim())
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(UserManagementError::RecoveryCodeIncorrect)?;
+        let admin_id: i64 = row.get("USER_ID");
+        let admin_name: String = row.get("NAME");
+        let admin_keys = key_store::get_admin_keys(&self.pool)
+            .await?
+            .filter(|admin_keys| admin_keys.user_id == admin_id)
+            .ok_or(UserManagementError::RecoveryCodeIncorrect)?;
+        let admin_secret_key = user_database::open_admin_secret_key_with_recovery_code(&admin_keys, recovery_code)
+            .map_err(|e| match e {
+                UserDatabaseError::Key(crate::database_key::DatabaseKeyError::WrongSecret) => {
+                    UserManagementError::RecoveryCodeIncorrect
+                }
+                other => UserManagementError::UserDatabase(other),
+            })?;
+
+        let password_hash = hash_password(new_password)?;
+        let user_key_wrap = user_database::rewrap_user_database_key_as_admin(
+            &self.pool, admin_id, &admin_secret_key, new_password,
+        ).await?;
+        let admin_secret_wrap = user_database::wrap_admin_secret_key(admin_id, &admin_secret_key, new_password)?;
+        let reset_dt = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
+            .bind(password_hash)
+            .bind(admin_id)
+            .execute(&mut *tx)
+            .await?;
+        key_store::update_user_password_wrap(&mut *tx, admin_id, &user_key_wrap).await?;
+        key_store::update_admin_password_wrap(&mut *tx, &admin_secret_wrap).await?;
+        key_store::add_password_reset_log(&mut *tx, &key_store::PasswordResetLogEntry {
+            log_id: 0,
+            admin_user_id: admin_id,
+            admin_name: admin_name.clone(),
+            target_user_id: admin_id,
+            target_name: admin_name,
+            reset_dt,
+        }).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Every password reset, newest first.
+    pub async fn list_password_reset_log(&self) -> Result<Vec<key_store::PasswordResetLogEntry>, UserManagementError> {
+        Ok(key_store::list_password_reset_log(&self.pool).await?)
     }
 
     /// Update admin user (only for ROLE_ADMIN). Rename only — password

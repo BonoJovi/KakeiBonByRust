@@ -114,9 +114,9 @@ Enums and data structs, one file per service (`types/transaction.rs` belongs to 
 
 | Screen | HTML | Main scripts |
 |--------|------|--------------|
-| Login, first-run setup | `index.html` | `login-fit.js`, `login-ime.js` |
+| Login, first-run setup | `index.html` | `login-fit.js`, `login-ime.js`, `admin-recovery.js` |
 | Dashboard | `dashboard.html` | `dashboard.js`, `dashboard-charts.js`, `header-recalc.js` |
-| Users | `user-management.html` | `user-management.js` |
+| Users | `user-management.html` | `user-management.js`, `user-management-reset-log.js` |
 | Categories | `category-management.html` | `category-management.js`, `category-management-actions.js` |
 | Accounts | `account-management.html` | `account-management.js` |
 | Shops, manufacturers, products | `shop-management.html`, `manufacturer-management.html`, `product-management.html` | `shop-management.js`, `manufacturer-management.js`, `product-management.js`, `master-crud.js` |
@@ -135,6 +135,7 @@ Each screen has a stylesheet of the same name in `res/css/`, plus the shared `me
 | `html-files.js` | Page file names |
 | `i18n.js` | Loads translations, fills `data-i18n` elements |
 | `menu.js` | Menu bar, navigation, logout, auth errors |
+| `admin-recovery.js` | Login page: recovery code shown once after setup, administrator password reset with the code |
 | `language-menu.js`, `font-size.js` | Language and font size menus |
 | `session.js` | Session and screen state helpers |
 | `modal.js`, `modal-utils.js` | Modal dialogs, focus trap |

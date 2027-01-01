@@ -93,9 +93,31 @@ An administrator sets a new password for a general user who forgot theirs.
 
 **Behavior:**
 - The target's current password is not needed. It refuses the session user.
+- The administrator's secret key, opened at their login, opens the target's key from the copy sealed for the administrator, which is then wrapped with the new password. The household data itself is never opened.
+- Who reset whose password and when is recorded, and the target is told at each login until they set a password of their own.
+
+### reset_admin_password_with_recovery_code
+
+The administrator forgot their password: set a new one with the recovery code shown at first-run setup. Used from the login screen, so no session is needed.
+
+**Parameters:**
+- `username` (String): The administrator's name
+- `recovery_code` (String): The recovery code (case, spaces and separators do not matter)
+- `new_password` (String): New password (at least 16 characters)
+
+**Returns:** None
+
+**Behavior:**
+- The administrator's secret key and their own database key are wrapped with the new password. The use is recorded with the password resets.
 
 **Errors:**
-- `password_reset_encrypted_data`: The target has encrypted data, which would become unreadable without the old password
+- `auth_invalid_credentials`: The name is not the administrator's, or the code is wrong (it does not say which)
+
+### list_password_reset_log
+
+The record of password resets, newest first (administrator only). It cannot be changed or deleted.
+
+**Returns:** Array of `log_id`, `admin_user_id`, `admin_name`, `target_user_id`, `target_name`, `reset_dt` (UTC)
 
 ### update_general_user_with_reencryption
 

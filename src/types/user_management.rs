@@ -29,6 +29,9 @@ pub enum UserManagementError {
     /// bridge can map it to a dedicated `old_password_incorrect` code
     /// instead of the generic `validation` bucket.
     OldPasswordIncorrect,
+    /// The name is not the administrator's, or the recovery code does not
+    /// open the administrator's key. One answer for both, like a login.
+    RecoveryCodeIncorrect,
     /// Creating or changing the user's encrypted database failed.
     UserDatabase(crate::types::user_database::UserDatabaseError),
     /// Latent-audit L23 — an administrator cannot set a new password for a

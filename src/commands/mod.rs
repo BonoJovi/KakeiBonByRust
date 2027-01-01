@@ -62,9 +62,11 @@ async fn get_user_database(state: &tauri::State<'_, AppState>) -> Result<Arc<Use
         .ok_or_else(|| "User not authenticated. Please login first.".to_string())
 }
 
-/// Close the logged-in user's database, if one is open. Its key leaves
-/// memory with the last connection.
+/// Close the logged-in user's database, if one is open, and forget the
+/// administrator's secret key. The database key leaves memory with the
+/// last connection.
 pub(crate) async fn close_user_database(state: &AppState) {
+    state.admin_secret_key.lock().await.take();
     let user_database = state.user_database.write().await.take();
     if let Some(user_database) = user_database {
         user_database.close().await;
