@@ -54,6 +54,7 @@ KakeiBon のデータは SQLite のファイル1つに入っています。こ�
 | [TRANSACTIONS_HEADER](#transactions_header-テーブル) | 入出金: 入出金のヘッダー。1件の入出金に1行 |
 | [TRANSACTIONS_DETAIL](#transactions_detail-テーブル) | 入出金: 入出金の明細。ヘッダー1件に0行以上 |
 | [TRANSACTION_CANCELLATIONS](#transaction_cancellations-テーブル) | 入出金: キャンセルした支出と、その返金（収入）の組 |
+| [RECALCULATION_JOURNALS](#recalculation_journals-テーブル) | 入出金: 合計の一括再計算で変えた内容（元に戻すため） |
 | [RECURRING_RULES](#recurring_rules-テーブル) | 繰り返し予定: 繰り返し予定のルール |
 | [RECURRING_RULE_DETAILS](#recurring_rule_details-テーブル) | 繰り返し予定: 繰り返し予定の明細のひな形。ルール1件に1行 |
 | [HOLIDAYS_STANDARD](#holidays_standard-テーブル) | 祝日: 日本の祝日。起動のたびに今年の前5年から後10年までを作り直す |
@@ -368,6 +369,19 @@ KakeiBon のデータは SQLite のファイル1つに入っています。こ�
 - インデックス: `idx_transaction_cancellations_user` (USER_ID)
 - 一意: (REFUND_TRANSACTION_ID)
 - 一意: (EXPENSE_TRANSACTION_ID)
+
+### RECALCULATION_JOURNALS テーブル
+
+合計の一括再計算1回で変えた内容。元に戻すときに使います。金額を含むので、バックアップ横の平文ファイルではなく、本人の暗号化されたデータベースの中に置きます。
+
+| カラム | 型 | 必須 | 説明 |
+|---|---|---|---|
+| BACKUP_NAME | TEXT | ○ | 主キー。再計算の前に取ったバックアップのファイル名 |
+| USER_ID | INTEGER | ○ | 持ち主のユーザー（USERS.USER_ID） |
+| JOURNAL | TEXT | ○ | 変えたヘッダーの変更前と変更後（JSON） |
+| ENTRY_DT | DATETIME | | 作成日時（既定値 CURRENT_TIMESTAMP） |
+
+- 参照: (USER_ID) → USERS(USER_ID)、削除時 CASCADE
 
 ---
 

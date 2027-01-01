@@ -636,7 +636,8 @@ Transaction management service tests.
 | `latent_m2_header_category1_change_keeps_details_consistent` | Changing the category1 of a header with details is refused (`Category1HasDetails`); header and details stay consistent (latent-audit M2) | src/services/latent_audit/transaction.rs |
 | `latent_m2_header_without_details_can_change_category1` | A header without details can still change its category1 (latent-audit M2) | src/services/latent_audit/transaction.rs |
 | `latent_m2_detail_category1_must_match_header` | A detail cannot be added or edited with a category1 other than its header's (latent-audit M2) | src/services/latent_audit/transaction.rs |
-| `latent_m9_restore_without_journal_is_rejected` | Rollback without the change journal next to the backup is rejected and changes nothing (latent-audit M9) | src/services/latent_audit/transaction.rs |
+| `should_keep_the_change_journal_out_of_plain_files_when_totals_are_recalculated` | The recalculation's change journal is stored in the database (no `.json` file beside the backup) and the rollback still works | src/services/latent_audit/transaction.rs |
+| `latent_m9_restore_without_journal_is_rejected` | Rollback of a backup without a change journal is rejected and changes nothing (latent-audit M9) | src/services/latent_audit/transaction.rs |
 | `latent_l4_restore_detaches_backup_when_update_fails` | A failed rollback leaves no `recalc_backup` attached (resolved by M9: rollback no longer ATTACHes the backup) (latent-audit L4) | src/services/latent_audit/transaction.rs |
 | `latent_m9_back_to_back_recalcs_keep_separate_journals` | Two recalc runs in quick succession get separate backups / journals, so the first stays restorable (latent-audit M9) | src/services/latent_audit/transaction.rs |
 | `latent_l2_save_header_rejects_foreign_shop_id` | Saving a header with another user's SHOP_ID is rejected (latent-audit L2) | src/services/latent_audit/transaction.rs |

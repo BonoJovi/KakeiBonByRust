@@ -636,7 +636,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_m2_header_category1_change_keeps_details_consistent` | 明細があるヘッダーの大分類変更は拒否され (`Category1HasDetails`)、ヘッダーと明細は一致したまま (潜在監査 M2) | src/services/latent_audit/transaction.rs |
 | `latent_m2_header_without_details_can_change_category1` | 明細のないヘッダーは大分類を変更できる (潜在監査 M2) | src/services/latent_audit/transaction.rs |
 | `latent_m2_detail_category1_must_match_header` | ヘッダーと異なる大分類の明細は追加・編集できない (潜在監査 M2) | src/services/latent_audit/transaction.rs |
-| `latent_m9_restore_without_journal_is_rejected` | バックアップ横の変更記録が無いロールバックは拒否され何も変更しない (潜在監査 M9) | src/services/latent_audit/transaction.rs |
+| `should_keep_the_change_journal_out_of_plain_files_when_totals_are_recalculated` | 再計算の変更記録はデータベースの中に保存し（バックアップ横に `.json` を作らない）、ロールバックもできる | src/services/latent_audit/transaction.rs |
+| `latent_m9_restore_without_journal_is_rejected` | 変更記録の無いバックアップのロールバックは拒否され何も変更しない (潜在監査 M9) | src/services/latent_audit/transaction.rs |
 | `latent_l4_restore_detaches_backup_when_update_fails` | 失敗したロールバック後に `recalc_backup` が ATTACH されたまま残らない (M9 でロールバックが ATTACH しなくなり解消、潜在監査 L4) | src/services/latent_audit/transaction.rs |
 | `latent_m9_back_to_back_recalcs_keep_separate_journals` | 連続した一括再計算は別々のバックアップ・変更記録を使い、1 回目も取り消せる (潜在監査 M9) | src/services/latent_audit/transaction.rs |
 | `latent_l2_save_header_rejects_foreign_shop_id` | 他ユーザーの SHOP_ID でのヘッダー保存を拒否 (潜在監査 L2) | src/services/latent_audit/transaction.rs |

@@ -54,6 +54,7 @@ When you change a table, add a migration for existing databases to `src/db.rs`, 
 | [TRANSACTIONS_HEADER](#transactions_header-table) | Transactions: Transaction headers, one row per transaction |
 | [TRANSACTIONS_DETAIL](#transactions_detail-table) | Transactions: Transaction details, zero or more per header |
 | [TRANSACTION_CANCELLATIONS](#transaction_cancellations-table) | Transactions: Pairs of a cancelled expense and its refund (income) |
+| [RECALCULATION_JOURNALS](#recalculation_journals-table) | Transactions: What a bulk recalculation of header totals changed, for its rollback |
 | [RECURRING_RULES](#recurring_rules-table) | Recurring rules: Recurring rules |
 | [RECURRING_RULE_DETAILS](#recurring_rule_details-table) | Recurring rules: Detail template of a recurring rule, one row per rule |
 | [HOLIDAYS_STANDARD](#holidays_standard-table) | Holidays: Japanese holidays, rebuilt at every start for five years back to ten years ahead |
@@ -368,6 +369,19 @@ Pairs of a cancelled expense and its refund (income).
 - Indexes: `idx_transaction_cancellations_user` (USER_ID)
 - Unique: (REFUND_TRANSACTION_ID)
 - Unique: (EXPENSE_TRANSACTION_ID)
+
+### RECALCULATION_JOURNALS table
+
+What one bulk recalculation of the header totals changed, so it can be rolled back. It stays inside the user's encrypted database instead of a plain file beside the backup, because it holds amounts.
+
+| Column | Type | Required | Description |
+|---|---|---|---|
+| BACKUP_NAME | TEXT | Yes | Primary key. File name of the backup taken before the run |
+| USER_ID | INTEGER | Yes | Owner (USERS.USER_ID) |
+| JOURNAL | TEXT | Yes | The changed headers, before and after (JSON) |
+| ENTRY_DT | DATETIME | No | Created at (default CURRENT_TIMESTAMP) |
+
+- References: (USER_ID) → USERS(USER_ID), on delete CASCADE
 
 ---
 
