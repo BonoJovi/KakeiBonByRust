@@ -112,7 +112,7 @@ KakeiBon by Rust のドキュメントの一覧です。英語版は [INDEX_en.m
 当時の作業の記録です。今のコードとは違うところがあります。各ページの先頭に「履歴資料」と書いてあります。
 
 - **画面の実装ガイド**: [ユーザー管理UI](developer/ja/guides/USER_MANAGEMENT_UI.md)、[費目管理UI](developer/ja/guides/CATEGORY_MANAGEMENT_UI.md)、[口座管理UI](developer/ja/guides/ACCOUNT_MANAGEMENT_UI.md)、[入出金管理UI](developer/ja/guides/TRANSACTION_MANAGEMENT_UI.md)、[入出金管理UI V2](developer/ja/guides/TRANSACTION_MANAGEMENT_UI_V2.md)、[IS_DISABLED実装ガイド](developer/ja/guides/IS_DISABLED_IMPLEMENTATION_GUIDE.md)
-- **機能の実装記録**: [I18N実装](developer/ja/guides/I18N_IMPLEMENTATION.md)、[I18Nリソース](developer/ja/guides/I18N_RESOURCES.md)、[動的言語メニュー](developer/ja/guides/DYNAMIC_LANGUAGE_MENU.md)、[フォントサイズ](developer/ja/guides/font-size-implementation.md)、[設定管理](developer/ja/guides/SETTINGS_MANAGEMENT.md)、[ユーザー管理](developer/ja/guides/USER_MANAGEMENT.md)、[暗号化管理](developer/ja/guides/ENCRYPTION_MANAGEMENT.md)、[データベース設定](developer/ja/guides/DATABASE_CONFIGURATION.md)
+- **機能の実装記録**: [I18N実装](developer/ja/guides/I18N_IMPLEMENTATION.md)、[I18Nリソース](developer/ja/guides/I18N_RESOURCES.md)、[動的言語メニュー](developer/ja/guides/DYNAMIC_LANGUAGE_MENU.md)、[フォントサイズ](developer/ja/guides/font-size-implementation.md)、[設定管理](developer/ja/guides/SETTINGS_MANAGEMENT.md)、[ユーザー管理](developer/ja/guides/USER_MANAGEMENT.md)、[データベース設定](developer/ja/guides/DATABASE_CONFIGURATION.md)
 - **詳細設計**: [入出金設計 V2](design/architecture/TRANSACTION_DESIGN_V2_ja.md)、[セッション管理仕様](design/architecture/session-management-spec.md)、[税額計算ロジック](design/architecture/tax-calculation-logic.md)
 - **要件と判断の記録**: [入出金要件定義](design/requirements/TRANSACTION_REQUIREMENTS.md)、[設計問題と修正](design/decisions/DESIGN_ISSUES_AND_FIXES.md)
 - **テスト結果**: [テスト実行結果](testing/ja/TEST_RESULTS.md)

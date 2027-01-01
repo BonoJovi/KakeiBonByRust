@@ -457,18 +457,6 @@ async fn stored_password_hash(pool: &SqlitePool, user_id: i64) -> String {
     row.get(0)
 }
 
-/// A table with an encrypted column, registered before any value is in it.
-async fn register_encrypted_test_column(pool: &SqlitePool) {
-    sqlx::query("CREATE TABLE L23_SECRETS (USER_ID INTEGER NOT NULL, SECRET_NOTE TEXT)")
-        .execute(pool)
-        .await
-        .unwrap();
-    crate::services::encryption::EncryptionService::new(pool.clone())
-        .register_encrypted_field("L23_SECRETS", "SECRET_NOTE", None)
-        .await
-        .unwrap();
-}
-
 /// The administrator as the reset command sees them: the session user and
 /// the secret key opened at login.
 async fn test_admin_session(
@@ -627,30 +615,3 @@ async fn should_set_admin_password_when_recovery_code_is_right() {
     assert_eq!(service.list_password_reset_log().await.unwrap().len(), 1);
 }
 
-#[tokio::test]
-async fn should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it() {
-    let pool = setup_test_db().await;
-    let (admin, admin_secret) = test_admin_session(&pool).await;
-    let service = UserManagementService::new(pool.clone());
-    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
-    let other_id = service.register_general_user("other", "other_password_1234").await.unwrap();
-    register_encrypted_test_column(&pool).await;
-    // A NULL value of this user and a value of another user do not count.
-    sqlx::query("INSERT INTO L23_SECRETS (USER_ID, SECRET_NOTE) VALUES (?, NULL), (?, 'ciphertext')")
-        .bind(user_id)
-        .bind(other_id)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
-
-    assert!(verify_password("new_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
-}
-
-#[test]
-fn should_map_encrypted_data_present_to_its_own_api_code_when_converted() {
-    let err: ApiError = UserManagementError::EncryptedDataPresent.into();
-    assert_eq!(err.code, ApiError::CODE_PASSWORD_RESET_ENCRYPTED_DATA);
-    assert_eq!(err.code, "password_reset_encrypted_data");
-}

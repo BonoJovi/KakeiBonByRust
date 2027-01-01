@@ -96,7 +96,7 @@ pub mod validation {
 #[allow(dead_code)]
 pub mod database {
     use sqlx::sqlite::SqlitePool;
-    use crate::security::{generate_encryption_salt, hash_password};
+    use crate::security::hash_password;
     use crate::consts::{ROLE_ADMIN, ROLE_USER};
     use crate::db::connect_db;
 
@@ -152,20 +152,15 @@ pub mod database {
         pool
     }
 
-    /// Create a test admin user in the database. Seeds a per-user
-    /// `ENCRYPTION_SALT` so password-change tests exercising the
-    /// `_with_password` path (which calls `re_encrypt_user_data_in_tx`)
-    /// can fetch a salt like production users do.
+    /// Create a test admin user in the database.
     pub async fn create_test_admin(pool: &SqlitePool, username: &str, password: &str) -> i64 {
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let password_hash = hash_password(password).unwrap();
-        let salt = generate_encryption_salt();
 
-        let result = sqlx::query(crate::sql_queries::TEST_INSERT_USER_WITH_SALT)
+        let result = sqlx::query(crate::sql_queries::TEST_INSERT_USER)
         .bind(username)
         .bind(password_hash)
         .bind(ROLE_ADMIN)
-        .bind(salt.as_slice())
         .bind(now)
         .execute(pool)
         .await
@@ -195,18 +190,15 @@ pub mod database {
         crate::services::key_store::get_admin_keys(pool).await.unwrap().unwrap().user_id
     }
 
-    /// Create a test general user in the database. See
-    /// [`create_test_admin`] for the ENCRYPTION_SALT rationale.
+    /// Create a test general user in the database.
     pub async fn create_test_user(pool: &SqlitePool, username: &str, password: &str) -> i64 {
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let password_hash = hash_password(password).unwrap();
-        let salt = generate_encryption_salt();
 
-        let result = sqlx::query(crate::sql_queries::TEST_INSERT_USER_WITH_SALT)
+        let result = sqlx::query(crate::sql_queries::TEST_INSERT_USER)
         .bind(username)
         .bind(password_hash)
         .bind(ROLE_USER)
-        .bind(salt.as_slice())
         .bind(now)
         .execute(pool)
         .await

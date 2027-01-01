@@ -1,12 +1,11 @@
 use argon2::{
     password_hash::{
-        rand_core::{OsRng, RngCore},
+        rand_core::OsRng,
         PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
     },
     Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
 pub use crate::types::security::SecurityError;
-use crate::consts::{ENCRYPTION_KEY_CONTEXT, ENCRYPTION_SALT_LEN};
 
 impl std::fmt::Display for SecurityError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -64,34 +63,6 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, SecurityError
         Err(argon2::password_hash::Error::Password) => Ok(false),
         Err(e) => Err(SecurityError::VerifyError(e.to_string())),
     }
-}
-
-/// Generate a fresh cryptographically-secure salt for a new user's Argon2
-/// encryption-key derivation. Used at user creation and by the migration
-/// backfill that adds ENCRYPTION_SALT to USERS for legacy rows.
-///
-/// Fable-5 review #15: the pre-fix code used `user_id.to_le_bytes()` as
-/// the salt, which is 8 bytes wide and, worse, predictable across every
-/// installation (user_id=1 always had the same salt). Rainbow-table
-/// pre-computation against a stolen DB became feasible. A per-user
-/// random salt from `OsRng` closes both problems.
-pub fn generate_encryption_salt() -> [u8; ENCRYPTION_SALT_LEN] {
-    let mut salt = [0u8; ENCRYPTION_SALT_LEN];
-    OsRng.fill_bytes(&mut salt);
-    salt
-}
-
-/// Derive a 256-bit encryption key from a password and salt using Argon2
-///
-/// # Arguments
-/// * `password` - The password to derive the key from
-/// * `salt` - The salt (must be at least 8 bytes)
-///
-/// # Returns
-/// * `Ok([u8; 32])` - The derived 256-bit key
-/// * `Err(SecurityError)` - If derivation fails
-pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], SecurityError> {
-    derive_key_for(password, salt, ENCRYPTION_KEY_CONTEXT)
 }
 
 /// Derive a 256-bit key from a secret the user types (a password or a

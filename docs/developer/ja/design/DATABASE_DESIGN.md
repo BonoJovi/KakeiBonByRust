@@ -20,7 +20,7 @@ KakeiBon のデータは、全ユーザーで共有する共通ファイルと�
    - `migrate_transactions`: 明細に USER_ID、CATEGORY1_CODE、AMOUNT_INCLUDING_TAX、PRODUCT_ID を持たせる（テーブルを作り直す）。ヘッダーに IS_SCHEDULED を足す
    - `migrate_recurring`: ヘッダーに RULE_ID を足し、USERS に祝日の地域と週の始まりを足す。祝日データを作り直す
    - `migrate_period_customization`、`migrate_period_holiday_shift`: USERS に集計の起算日の列を足す
-   - `migrate_encryption_salt`: USERS に ENCRYPTION_SALT を足し、既存のユーザーに乱数を入れる
+   - `migrate_drop_field_encryption`: 旧方式の項目の暗号化が残した ENCRYPTED_FIELDS テーブルと USERS の ENCRYPTION_SALT 列を消す
    - `migrate_shops_unique`、`migrate_shops_user_id_cascade`: 店舗名の重複をまとめ、ユーザー削除で店舗も消えるようにする
    - `cleanup_orphan_user_categories`: 削除済みユーザーの費目を消す
 
@@ -41,7 +41,6 @@ KakeiBon のデータは、全ユーザーで共有する共通ファイルと�
 | テーブル | 内容 |
 |---|---|
 | [USERS](#users-テーブル) | ユーザー・セキュリティ: ユーザー。管理者1人と一般ユーザー |
-| [ENCRYPTED_FIELDS](#encrypted_fields-テーブル) | ユーザー・セキュリティ: 暗号化の対象にした項目の一覧。初期状態では空 |
 | [CATEGORY1](#category1-テーブル) | 費目: 大分類。ユーザーごとに EXPENSE、INCOME、TRANSFER の3件 |
 | [CATEGORY2](#category2-テーブル) | 費目: 中分類 |
 | [CATEGORY3](#category3-テーブル) | 費目: 小分類 |
@@ -84,26 +83,10 @@ KakeiBon のデータは、全ユーザーで共有する共通ファイルと�
 | MONTH_PERIOD_HOLIDAY_SHIFT | INTEGER |  | 起算日が土日祝のとき: 0=ずらさない、1=直前の平日、2=直後の平日（既定値 0） |
 | YEAR_PERIOD_START_MONTH | INTEGER |  | 年次集計の起算月（1〜12）（既定値 1） |
 | YEAR_PERIOD_START_DAY | INTEGER |  | 年次集計の起算日（1〜31）（既定値 1） |
-| ENCRYPTION_SALT | BLOB |  | 暗号鍵を作るための16バイトの乱数 |
 | ENTRY_DT | DATETIME | ○ | 作成日時 |
 | UPDATE_DT | DATETIME |  | 更新日時 |
 
 - 一意: (NAME)
-
-### ENCRYPTED_FIELDS テーブル
-
-暗号化の対象にした項目の一覧。初期状態では空。
-
-| カラム | 型 | 必須 | 説明 |
-|---|---|---|---|
-| FIELD_ID | INTEGER | ○ | 主キー。ID |
-| TABLE_NAME | VARCHAR(128) | ○ | テーブル名 |
-| COLUMN_NAME | VARCHAR(128) | ○ | カラム名 |
-| DESCRIPTION | VARCHAR(256) |  | 説明 |
-| IS_ACTIVE | INTEGER | ○ | 1=有効（既定値 1） |
-| ENTRY_DT | DATETIME | ○ | 作成日時 |
-
-- 一意: (TABLE_NAME, COLUMN_NAME)
 
 ---
 

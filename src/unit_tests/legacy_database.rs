@@ -1,7 +1,7 @@
 use super::*;
 use std::path::Path;
 use crate::consts::{COMMON_DB_FILE_NAME, ROLE_USER, USER_DB_DIR_NAME};
-use crate::security::{generate_encryption_salt, hash_password};
+use crate::security::hash_password;
 use crate::services::auth::AuthService;
 use crate::services::shop::add_shop;
 use crate::services::user_management::UserManagementService;
@@ -40,7 +40,6 @@ async fn add_legacy_user(pool: &SqlitePool, user_id: i64, name: &str, role: i64,
         .bind(name)
         .bind(hash_password(password).expect("hash"))
         .bind(role)
-        .bind(generate_encryption_salt().as_slice())
         .execute(&mut *tx)
         .await
         .expect("insert user");

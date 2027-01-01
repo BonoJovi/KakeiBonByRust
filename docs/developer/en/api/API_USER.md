@@ -133,7 +133,7 @@ A general user changes their own name, password, or both.
 
 **Behavior:**
 - The target is always the session user.
-- The name, the password and the re-encryption of encrypted data are saved in one transaction.
+- The name, the password and the data file key rewrapped with the new password are saved in one transaction (the "reencryption" in the command name is left from the old mechanism).
 
 **Errors:**
 - `old_password_incorrect`: The current password is wrong
@@ -193,4 +193,3 @@ Deletes a general user and all of their data. Administrators only.
 
 - `src/commands/user.rs`
 - `src/services/user_management.rs`
-- `src/services/encryption.rs`

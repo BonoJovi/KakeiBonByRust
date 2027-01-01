@@ -129,7 +129,7 @@ function initModals() {
             if (mode === 'add') {
                 title.textContent = i18n.t('user_mgmt.add_user');
                 passwordResetHint.style.display = 'none';
-                // New users have no encrypted data yet, so the "current
+                // New users have no password yet, so the "current
                 // password" prompt would be meaningless — hide it.
                 oldPasswordGroup.style.display = 'none';
                 oldPasswordInput.required = false;
@@ -143,20 +143,18 @@ function initModals() {
                 title.textContent = i18n.t('user_mgmt.edit_user');
                 editingUserId = data.userId;
 
-                // Fable-5 review #19 — password change is a self-only
-                // operation because re-encrypting every ENCRYPTED_FIELDS
-                // row needs the caller's old password to derive the
-                // decryption key. An admin editing someone else can only
-                // rename, so hide the password fields entirely for that
-                // case instead of showing inputs the save flow would
-                // reject. Self-edit keeps the full three-input shape.
+                // Fable-5 review #19 — changing one's own password needs
+                // the old password, which unwraps the database key. An
+                // admin editing someone else can only rename or set a new
+                // password (below). Self-edit keeps the full three-input
+                // shape.
                 const isSelfEdit = currentSessionUser
                     && data.userId === currentSessionUser.user_id;
                 // Latent-audit L23 — the administrator may set a new
                 // password for another (general) user who forgot theirs.
-                // The current password is not asked: the backend refuses
-                // the reset if that user has encrypted data, which only the
-                // old password could decrypt. Left blank, the save renames.
+                // The current password is not asked: the backend re-wraps
+                // the user's key with the administrator's sealed copy.
+                // Left blank, the save renames.
                 const isPasswordReset = !isSelfEdit && isSessionAdmin()
                     && data.role === ROLE_USER;
                 oldPasswordGroup.style.display = isSelfEdit ? 'block' : 'none';
@@ -626,11 +624,9 @@ async function handleUserSave() {
     }
 
     // Fable-5 review #1 — changing the password requires the caller to
-    // prove knowledge of the current one so the backend can decrypt
-    // every encrypted field with the old key before re-encrypting with
-    // the new one. Without this guard the frontend could send the new
-    // hash while every ciphertext still needs the old key, orphaning
-    // the data forever (see change_password_in_tx). Renaming oneself
+    // prove knowledge of the current one: the backend unwraps the
+    // database key with it and wraps the key with the new one (see
+    // change_password_in_tx). Renaming oneself
     // needs it too: the backend checks it against the stored password
     // before renaming. Not asked when an admin renames someone else or
     // sets a new password for them (latent-audit L23), or in add mode.
@@ -655,14 +651,6 @@ async function handleUserSave() {
         // there instead of dropping the generic classifier's toast.
         // Handled before mapMasterErrorCode because the shared
         // classifier has no concept of the current-password input.
-        // Latent-audit L23 — the user has encrypted data that a new
-        // password set by the administrator would make unreadable.
-        if (error && typeof error === 'object'
-            && error.code === API_ERROR_CODES.PASSWORD_RESET_ENCRYPTED_DATA) {
-            showMessage('form-message', i18n.t('user_mgmt.reset_password_encrypted_data'), 'error');
-            throw error;
-        }
-
         if (error && typeof error === 'object'
             && error.code === API_ERROR_CODES.OLD_PASSWORD_INCORRECT) {
             const oldPasswordInput = document.getElementById('old-password');
@@ -778,13 +766,12 @@ async function updateUser(userId, username, password, oldPassword) {
 
     if (isSelfEdit(userId)) {
         // Password change: route through the `_with_reencryption`
-        // command so re-encrypting every ENCRYPTED_FIELDS row and
-        // updating USERS.PAW commit as one atomic step. The `_info`
-        // command below deliberately can no longer accept a password
-        // argument (Fable-5 review #1, #5). Password change is
-        // self-only — an admin editing someone else's row cannot
-        // derive the target's encryption key, so the frontend must
-        // not offer this path for cross-user edits (Fable-5 #19).
+        // command (the name is historical) so re-wrapping the database
+        // key and updating USERS.PAW commit as one atomic step. The
+        // `_info` command below deliberately can no longer accept a
+        // password argument (Fable-5 review #1, #5). An admin setting a
+        // new password for someone else goes through the reset path
+        // below instead (Fable-5 #19, latent-audit L23).
         // Editing oneself always goes through the command that checks
         // the current password; newPassword null means rename only.
         const params = {

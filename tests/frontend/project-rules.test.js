@@ -46,7 +46,6 @@ test('should keep SQL in sql_queries.rs when the production Rust sources are rea
     // one is moved out; do not raise it.
     const ALLOWED = {
         'src/services/aggregation/sql.rs': 3,
-        'src/services/encryption.rs': 2,
         'src/services/transaction/list.rs': 2,
         'src/services/transaction/totals.rs': 1,
     };
@@ -112,7 +111,6 @@ test('should define enums and data structs in src/types when the production Rust
     const TYPE = /^(?:pub(?:\(\w+\))? )?(?:struct|enum) (?!\w*Service\b)\w+/gm;
     expect(countMatches(files, TYPE, productionPart)).toEqual({
         'src/api_error.rs': 1,
-        'src/crypto.rs': 1,
         'src/db.rs': 2,
         'src/lib.rs': 1,
         'src/services/session.rs': 1,

@@ -10,12 +10,11 @@
 1. [Overview](#overview)
 2. [Passwords](#passwords)
 3. [Data file encryption](#data-file-encryption)
-4. [Field encryption](#field-encryption)
-5. [Login and permissions](#login-and-permissions)
-6. [Input and screen protection](#input-and-screen-protection)
-7. [Threats and countermeasures](#threats-and-countermeasures)
-8. [Tests and reviews](#tests-and-reviews)
-9. [Related documents](#related-documents)
+4. [Login and permissions](#login-and-permissions)
+5. [Input and screen protection](#input-and-screen-protection)
+6. [Threats and countermeasures](#threats-and-countermeasures)
+7. [Tests and reviews](#tests-and-reviews)
+8. [Related documents](#related-documents)
 
 ---
 
@@ -64,7 +63,7 @@ Passwords themselves are never stored. Only an Argon2id hash (a one-way transfor
 | Rename another user | Administrator only | No password needed |
 | Rename oneself | The user | Current password required |
 
-- Changing one's own password rewraps the data file key with the new password (and, for the administrator, the secret key too). Any field-encrypted values are re-encrypted with the new key as well, and the new hash is stored, all in a single transaction (`change_password_in_tx` in `src/services/user_management.rs`). If anything fails, the data is left with either the old key and old password or the new key and new password, never a mix.
+- Changing one's own password rewraps the data file key with the new password (and, for the administrator, the secret key too), and stores the new hash, all in a single transaction (`change_password_in_tx` in `src/services/user_management.rs`). If anything fails, the data is left with either the old key and old password or the new key and new password, never a mix.
 - An administrator reset rewraps the data file key using the sealed copy ([Password reset by the administrator](#password-reset-by-the-administrator)).
 
 ---
@@ -99,52 +98,6 @@ Passwords themselves are never stored. Only an Argon2id hash (a one-way transfor
 
 ---
 
-## Field encryption
-
-> Now that whole data files are encrypted, this mechanism is unused and will be removed.
-
-### How it works
-
-Values of chosen columns can be stored encrypted with AES-256-GCM. AES-GCM also detects whether the encrypted value was modified.
-
-- Implementation: `src/crypto.rs` (encrypt / decrypt) and `src/services/encryption.rs` (which columns are encrypted, and preparing the key)
-- Stored format: `Base64(nonce 12 bytes || ciphertext || auth tag 16 bytes)`. A new random nonce is made for every encryption.
-- A ciphertext is bound to its table, column, user and row (`field_aad`). These are not stored; decryption must supply them again. A ciphertext copied to another row, column or user therefore fails to decrypt instead of being shown as if it belonged there.
-
-### How the key is made
-
-- The key is derived from the user's password with Argon2id (`derive_encryption_key` in `src/security.rs`). 256 bits.
-- The salt is 16 random bytes per user (`USERS.ENCRYPTION_SALT`, `ENCRYPTION_SALT_LEN`), made when the user is registered. Rows from older databases get one from the startup migration (`migrate_encryption_salt` in `src/db.rs`).
-- A fixed string naming the purpose (`ENCRYPTION_KEY_CONTEXT`) is mixed into the derivation, so the stored password hash cannot be used as the key even though both use the same parameters.
-- The key is never stored. It is derived from the password again for every encryption and decryption.
-
-### Registering fields to encrypt
-
-Which columns are encrypted is recorded in the `ENCRYPTED_FIELDS` table (the table itself holds no ciphertext).
-
-| Column | Meaning |
-|--------|---------|
-| `FIELD_ID` | Number |
-| `TABLE_NAME` / `COLUMN_NAME` | The table and column to encrypt |
-| `DESCRIPTION` | Description |
-| `IS_ACTIVE` | 1 when active |
-| `ENTRY_DT` | When it was registered |
-
-Only an administrator can register a field (command `register_encrypted_field`). Every registered field is re-encrypted on each password change, so only columns that meet all of these are accepted:
-
-- A TEXT column of a per-user table (one with a `USER_ID` column) other than `USERS`
-- An ordinary (rowid) table
-- No values in it yet (nothing encrypts values written before registration)
-- Table and column names of letters, digits and `_` only (the names are written into the SQL directly)
-
-### Current state
-
-- **No** column is registered for encryption by default.
-- Values entered on screen (memos included) are currently stored as plain text. The encryption mechanism exists, but the screens' save paths do not use it yet.
-- Encrypting memos would need, besides registering the column, calls to `encrypt_field` / `decrypt_field` in the save and display paths, and a decision on how those paths receive the password.
-
----
-
 ## Login and permissions
 
 ### Login and session
@@ -166,7 +119,6 @@ Only an administrator can register a field (command `register_encrypted_field`).
 |-----------|---------------|--------------|
 | Add users; rename or reset the password of other users | ✅ | ❌ |
 | User list | Everyone | Self only |
-| List and register encrypted fields | ✅ | ❌ |
 | Change one's own name and password | ✅ | ✅ |
 | Dashboard, transaction and transaction detail screens | ❌ (cannot open) | ✅ |
 
@@ -211,9 +163,7 @@ Only an administrator can register a field (command `register_encrypted_field`).
 | Passwords learned from the database file | Only Argon2id hashes are stored |
 | Household data read from a stolen file | Each user's file is encrypted with SQLCipher; the key is stored only wrapped with the password |
 | Opening another user's file | A separate key per user; wrapped keys are bound to the user ID |
-| Encrypted values read | AES-256-GCM; the key is derived from the password each time and never stored |
-| Encrypted values modified or copied elsewhere | The auth tag and the binding to row, column and user make decryption fail |
-| A failed password change leaving encrypted values unreadable | Re-encryption and the hash update are one transaction |
+| A failed password change locking the user out of their file | Rewrapping the key and the hash update are one transaction |
 | SQL injection | Values as parameters; names restricted to safe characters |
 | A general user performing administrator operations | The backend checks the role |
 | Seeing another user's data | User ID from the session; SQL filters by it |
@@ -237,7 +187,7 @@ Only an administrator can register a field (command `register_encrypted_field`).
 
 ## Tests and reviews
 
-- Backend tests cover password hashing, key derivation, encryption and decryption, re-encryption and permission checks. See [BACKEND_TEST_INDEX](../testing/en/BACKEND_TEST_INDEX.md).
+- Backend tests cover password hashing, making and rewrapping keys, data file encryption and permission checks. See [BACKEND_TEST_INDEX](../testing/en/BACKEND_TEST_INDEX.md).
 - `src/**/latent_audit/` holds tests that keep problems found in past reviews from coming back.
 - GitHub CodeQL (`.github/workflows/codeql.yml`) and Dependabot watch the code and its dependencies. Responses are recorded in `docs/security/alerts/`.
 - Run: `cargo test`
@@ -249,7 +199,6 @@ Only an administrator can register a field (command `register_encrypted_field`).
 - [API specification (common)](../developer/en/api/API_COMMON.md)
 - [API specification (authentication)](../developer/en/api/API_AUTH.md)
 - [API specification (user management)](../developer/en/api/API_USER.md)
-- [Encrypted field management](../developer/en/guides/ENCRYPTION_MANAGEMENT.md) (historical record: the design notes from when it was built)
 - [Architecture](../developer/en/design/ARCHITECTURE_en.md)
 - [Database design](../developer/en/design/DATABASE_DESIGN_en.md)
 - [Coding standards](../developer/en/guides/CODING_STANDARDS_en.md)

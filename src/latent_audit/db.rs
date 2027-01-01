@@ -23,7 +23,7 @@ async fn run_startup(db: &Database) {
     db.migrate_recurring().await.expect("migrate_recurring");
     db.migrate_period_customization().await.expect("migrate_period_customization");
     db.migrate_period_holiday_shift().await.expect("migrate_period_holiday_shift");
-    db.migrate_encryption_salt().await.expect("migrate_encryption_salt");
+    db.migrate_drop_field_encryption().await.expect("migrate_drop_field_encryption");
     db.migrate_shops_unique().await.expect("migrate_shops_unique");
     db.migrate_shops_user_id_cascade().await.expect("migrate_shops_user_id_cascade");
     db.cleanup_orphan_user_categories().await.expect("cleanup_orphan_user_categories");

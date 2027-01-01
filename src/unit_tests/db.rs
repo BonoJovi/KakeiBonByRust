@@ -1395,3 +1395,28 @@ async fn should_not_contain_plain_text_when_file_is_encrypted() {
     assert!(!bytes.windows(needle.len()).any(|window| window == needle));
     assert!(!bytes.starts_with(b"SQLite format 3"), "the header must be encrypted too");
 }
+
+#[tokio::test]
+async fn should_drop_the_field_encryption_when_an_older_database_is_migrated() {
+    let db = memory_db().await;
+    for statement in [
+        sql_queries::TEST_DB_CREATE_USERS_WITH_ENCRYPTION_SALT,
+        sql_queries::TEST_DB_CREATE_ENCRYPTED_FIELDS_TABLE,
+        sql_queries::TEST_DB_INSERT_USER_WITH_ENCRYPTION_SALT,
+    ] {
+        sqlx::query(statement).execute(db.pool()).await.unwrap();
+    }
+
+    db.migrate_drop_field_encryption().await.unwrap();
+    // A second run finds nothing to drop.
+    db.migrate_drop_field_encryption().await.unwrap();
+
+    assert_eq!(table_count(&db, "ENCRYPTED_FIELDS").await, 0);
+    assert_eq!(column_count(&db, "USERS", "ENCRYPTION_SALT").await, 0);
+    let name: String = sqlx::query_scalar(sql_queries::TEST_DB_GET_USER_NAME)
+        .bind(2)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(name, "alice");
+}
