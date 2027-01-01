@@ -11,7 +11,7 @@ use sqlx::{SqliteConnection, SqliteExecutor};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 use crate::consts::{
-    ADMIN_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
+    ADMIN_KEY_LEN, DATABASE_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
     KEY_PURPOSE_USER_DATABASE, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_DIR_NAME, USER_DB_FILE_EXTENSION,
     USER_DB_MOVING_SUFFIX,
 };
@@ -231,10 +231,35 @@ pub(crate) async fn add_empty_user_database(
     password: &str,
     admin_public_key: &[u8; ADMIN_KEY_LEN],
 ) -> Result<(Database, WrappedKey), UserDatabaseError> {
+    let (key, password_wrap) =
+        add_new_database_key(common_connection, user_id, password, admin_public_key).await?;
+    let db = create_empty_user_database(user_db_dir, path, &key).await?;
+    Ok((db, password_wrap))
+}
+
+/// A fresh database key for the user, stored in the common database inside
+/// the caller's transaction. The insert fails if the user already has one,
+/// and waits for any other writer first, so of two runs for the same user
+/// only one gets past this point.
+pub(crate) async fn add_new_database_key(
+    common_connection: &mut SqliteConnection,
+    user_id: i64,
+    password: &str,
+    admin_public_key: &[u8; ADMIN_KEY_LEN],
+) -> Result<(Zeroizing<[u8; DATABASE_KEY_LEN]>, WrappedKey), UserDatabaseError> {
     let key = generate_database_key();
     let password_wrap = wrap_key(&key, password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?;
     let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
     key_store::add_user_database_key(&mut *common_connection, user_id, &password_wrap, &admin_sealed_key).await?;
+    Ok((key, password_wrap))
+}
+
+/// An empty encrypted database at `path`, which must not exist yet.
+pub(crate) async fn create_empty_user_database(
+    user_db_dir: &Path,
+    path: &Path,
+    key: &[u8; DATABASE_KEY_LEN],
+) -> Result<Database, UserDatabaseError> {
 
     // Never replace a file that is already there: registration picks an id
     // without one (`get_free_user_id`), so an existing file belongs to
@@ -244,8 +269,7 @@ pub(crate) async fn add_empty_user_database(
     }
     std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
 
-    let db = Database::open_encrypted(path, &key).await?;
-    Ok((db, password_wrap))
+    Ok(Database::open_encrypted(path, key).await?)
 }
 
 /// The administrator's public key, which seals every user's database key.

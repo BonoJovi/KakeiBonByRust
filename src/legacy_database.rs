@@ -20,7 +20,7 @@ use crate::db::Database;
 use crate::services::key_store;
 use crate::sql_queries;
 use crate::user_database::{
-    add_empty_user_database, create_admin_keys, discard_moved_user_database,
+    add_new_database_key, create_admin_keys, create_empty_user_database, discard_moved_user_database,
     finish_moved_user_database, get_moving_user_db_path, get_user_db_path, remove_database_files,
     UserDatabaseError,
 };
@@ -131,7 +131,12 @@ pub async fn prepare_user_database(
         discard_moved_user_database(user_db_dir, user_id)?;
         return Err(e.into());
     }
-    finish_moved_user_database(user_db_dir, user_id)?;
+    // The key is committed. If the rename fails now, the next login
+    // finishes it (`open_user_database`); the recovery code is returned
+    // either way, since it is never created again.
+    if let Err(e) = finish_moved_user_database(user_db_dir, user_id) {
+        log::warn!("Could not rename the moved database of user {}: {}", user_id, e);
+    }
 
     remove_legacy_database_if_all_moved(common_pool, legacy_path).await;
     Ok(recovery_code)
@@ -169,13 +174,16 @@ pub async fn move_legacy_user_data(
             path.display()
         )));
     }
+    // The key first: if another run for this user (another copy of the app,
+    // or a reset at the same time) has committed, this fails here and
+    // touches no file.
+    let (key, password_wrap) =
+        add_new_database_key(common_connection, user_id, password, admin_public_key).await?;
+    // This run now holds the only key insert for the user, so a file under
+    // the moving name is left from a run that never committed.
     let moving_path = get_moving_user_db_path(user_db_dir, user_id);
-    // The user has no key yet, so a file under this name is left from a
-    // move whose transaction never committed: it can never be opened.
     remove_database_files(&moving_path)?;
-    let (db, password_wrap) = add_empty_user_database(
-        common_connection, user_db_dir, &moving_path, user_id, password, admin_public_key,
-    ).await?;
+    let db = create_empty_user_database(user_db_dir, &moving_path, &key).await?;
     let copied = copy_own_rows(&db, legacy_path, user_id).await;
     db.close().await;
     if let Err(e) = copied {
