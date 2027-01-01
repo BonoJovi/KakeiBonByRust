@@ -200,6 +200,10 @@ async fn should_delete_the_older_unencrypted_backups_with_the_older_database() {
     let journal = dir.join(format!("{}{}20261231_120000_000.changes.json", crate::consts::DB_FILE_NAME, RECALCULATION_BACKUP_MARKER));
     std::fs::write(&backup, b"everyone's data").expect("backup");
     std::fs::write(&journal, b"{}").expect("journal");
+    let numbered = dir.join(format!("{}{}20261231_120000_2", crate::consts::DB_FILE_NAME, RECALCULATION_BACKUP_MARKER));
+    std::fs::write(&numbered, b"everyone's data").expect("numbered backup");
+    let archive = dir.join(format!("{}{}20261231_120000_000.7z", crate::consts::DB_FILE_NAME, RECALCULATION_BACKUP_MARKER));
+    std::fs::write(&archive, b"the user's own archive").expect("archive");
     import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
 
     for (user_id, role, password) in [
@@ -213,6 +217,8 @@ async fn should_delete_the_older_unencrypted_backups_with_the_older_database() {
 
     assert!(!backup.exists());
     assert!(!journal.exists());
+    assert!(!numbered.exists());
+    assert!(archive.exists(), "a file the app did not make stays");
     assert!(dir.join(COMMON_DB_FILE_NAME).exists());
 }
 
