@@ -41,4 +41,8 @@ pub struct LoginResponse {
     /// When the administrator set this user's password, until the user sets
     /// one of their own. The screen tells the user each time.
     pub password_reset_dt: Option<String>,
+    /// Set only at the administrator's first login after upgrading from the
+    /// single-database version, which creates the administrator's keys.
+    /// Shown once, like the code `register_admin` returns.
+    pub recovery_code: Option<String>,
 }

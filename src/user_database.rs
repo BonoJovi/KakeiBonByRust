@@ -11,8 +11,9 @@ use sqlx::{SqliteConnection, SqliteExecutor};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 use crate::consts::{
-    ADMIN_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
+    ADMIN_KEY_LEN, DATABASE_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
     KEY_PURPOSE_USER_DATABASE, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_DIR_NAME, USER_DB_FILE_EXTENSION,
+    USER_DB_MOVING_SUFFIX,
 };
 use crate::database_key::{
     decode_admin_public_key, encode_admin_public_key, generate_admin_key_pair,
@@ -38,6 +39,7 @@ impl std::fmt::Display for UserDatabaseError {
             UserDatabaseError::NoAdminKeys => write!(f, "The administrator's keys are not set up"),
             UserDatabaseError::NoDatabaseKey => write!(f, "The user has no database key"),
             UserDatabaseError::Migration(message) => write!(f, "{}", message),
+            UserDatabaseError::NoLegacyDatabase => write!(f, "The database of the older version was not found"),
         }
     }
 }
@@ -116,6 +118,44 @@ pub fn get_free_user_id(user_db_dir: &Path, next_id: i64) -> i64 {
     user_id
 }
 
+/// Where a user's database is built while their rows move from the older
+/// database, before it gets its real name.
+pub fn get_moving_user_db_path(user_db_dir: &Path, user_id: i64) -> PathBuf {
+    append_to_path(&get_user_db_path(user_db_dir, user_id), USER_DB_MOVING_SUFFIX)
+}
+
+/// Give a moved user's database its real name, once the key is committed.
+pub fn finish_moved_user_database(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
+    let moving_path = get_moving_user_db_path(user_db_dir, user_id);
+    let path = get_user_db_path(user_db_dir, user_id);
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
+    }
+    // Side files first: a WAL that was not checkpointed at close still holds
+    // committed rows, and must sit beside the main file under its new name.
+    for suffix in SQLITE_SIDE_FILE_SUFFIXES {
+        let side_from = append_to_path(&moving_path, suffix);
+        if side_from.exists() {
+            let side_to = append_to_path(&path, suffix);
+            std::fs::rename(&side_from, &side_to)
+                .map_err(|e| UserDatabaseError::File(format!("{}: {}", side_to.display(), e)))?;
+        }
+    }
+    std::fs::rename(&moving_path, &path)
+        .map_err(|e| UserDatabaseError::File(format!("{}: {}", path.display(), e)))
+}
+
+/// Remove a moved user's database whose key was never committed.
+pub fn discard_moved_user_database(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
+    remove_database_files(&get_moving_user_db_path(user_db_dir, user_id))
+}
+
+fn append_to_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut appended = path.as_os_str().to_os_string();
+    appended.push(suffix);
+    PathBuf::from(appended)
+}
+
 /// Open a user's database at login: unwrap its key with the password and
 /// bring the schema up to date. A wrong password gives
 /// `UserDatabaseError::Key(WrongSecret)`.
@@ -134,6 +174,11 @@ pub async fn open_user_database(
         &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id),
     )?;
     let path = get_user_db_path(user_db_dir, user_id);
+    // The key was committed after a move from the older database but the
+    // app stopped before the file got its real name: finish now.
+    if !path.exists() && get_moving_user_db_path(user_db_dir, user_id).exists() {
+        finish_moved_user_database(user_db_dir, user_id)?;
+    }
     // Opening would otherwise create an empty file: a missing one must be
     // restored from a backup, not replaced by an empty household book.
     if !path.exists() {
@@ -163,27 +208,68 @@ pub async fn create_user_database(
     password: &str,
     admin_public_key: &[u8; ADMIN_KEY_LEN],
 ) -> Result<Database, UserDatabaseError> {
-    let key = generate_database_key();
-    let password_wrap = wrap_key(&key, password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?;
-    let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
-    key_store::add_user_database_key(&mut *common_connection, user_id, &password_wrap, &admin_sealed_key).await?;
-
-    // Never replace a file that is already there: registration picks an id
-    // without one (`get_free_user_id`), so an existing file belongs to
-    // someone, for example after the common database went missing.
     let path = get_user_db_path(user_db_dir, user_id);
-    if path.exists() {
-        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
-    }
-    std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
-
-    let db = Database::open_encrypted(&path, &key).await?;
+    let (db, _password_wrap) =
+        add_empty_user_database(common_connection, user_db_dir, &path, user_id, password, admin_public_key).await?;
     if let Err(message) = db.migrate_all().await {
         db.close().await;
         remove_user_database_files(user_db_dir, user_id)?;
         return Err(UserDatabaseError::Migration(message));
     }
     Ok(db)
+}
+
+/// A fresh key for the user, stored in the common database (inside the
+/// caller's transaction) wrapped with the password and sealed with the
+/// administrator's public key, and an empty encrypted file at `path`, opened with it.
+/// Also returns the password wrap, for a caller that records a reset.
+pub(crate) async fn add_empty_user_database(
+    common_connection: &mut SqliteConnection,
+    user_db_dir: &Path,
+    path: &Path,
+    user_id: i64,
+    password: &str,
+    admin_public_key: &[u8; ADMIN_KEY_LEN],
+) -> Result<(Database, WrappedKey), UserDatabaseError> {
+    let (key, password_wrap) =
+        add_new_database_key(common_connection, user_id, password, admin_public_key).await?;
+    let db = create_empty_user_database(user_db_dir, path, &key).await?;
+    Ok((db, password_wrap))
+}
+
+/// A fresh database key for the user, stored in the common database inside
+/// the caller's transaction. The insert fails if the user already has one,
+/// and waits for any other writer first, so of two runs for the same user
+/// only one gets past this point.
+pub(crate) async fn add_new_database_key(
+    common_connection: &mut SqliteConnection,
+    user_id: i64,
+    password: &str,
+    admin_public_key: &[u8; ADMIN_KEY_LEN],
+) -> Result<(Zeroizing<[u8; DATABASE_KEY_LEN]>, WrappedKey), UserDatabaseError> {
+    let key = generate_database_key();
+    let password_wrap = wrap_key(&key, password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?;
+    let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
+    key_store::add_user_database_key(&mut *common_connection, user_id, &password_wrap, &admin_sealed_key).await?;
+    Ok((key, password_wrap))
+}
+
+/// An empty encrypted database at `path`, which must not exist yet.
+pub(crate) async fn create_empty_user_database(
+    user_db_dir: &Path,
+    path: &Path,
+    key: &[u8; DATABASE_KEY_LEN],
+) -> Result<Database, UserDatabaseError> {
+
+    // Never replace a file that is already there: registration picks an id
+    // without one (`get_free_user_id`), so an existing file belongs to
+    // someone, for example after the common database went missing.
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
+    }
+    std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
+
+    Ok(Database::open_encrypted(path, key).await?)
 }
 
 /// The administrator's public key, which seals every user's database key.
@@ -313,7 +399,13 @@ pub fn wrap_admin_secret_key(
 /// Remove a user's database file and the files SQLite keeps beside it.
 /// Files that are not there are fine.
 pub fn remove_user_database_files(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
-    let path = get_user_db_path(user_db_dir, user_id);
+    remove_database_files(&get_user_db_path(user_db_dir, user_id))
+}
+
+/// Remove a database file and the files SQLite keeps beside it. Files that
+/// are not there are fine.
+pub fn remove_database_files(path: &Path) -> Result<(), UserDatabaseError> {
+    let path = path.to_path_buf();
     let mut paths = vec![path.clone()];
     for suffix in SQLITE_SIDE_FILE_SUFFIXES {
         let mut side_path = path.clone().into_os_string();

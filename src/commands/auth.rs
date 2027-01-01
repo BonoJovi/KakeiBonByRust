@@ -29,6 +29,10 @@ pub async fn login_user(
     // string to a Japanese label.
     match auth.authenticate_user(&username, &password).await? {
         Some(user) => {
+            // Upgrading from the single-database version: the user's rows
+            // move to their own database at this first login.
+            let recovery_code = auth.prepare_user_database(&user, &password).await?;
+
             // The password also unwraps the key of the user's own
             // database, which stays open until logout.
             let user_database = user_database::open_user_database(
@@ -58,7 +62,11 @@ pub async fn login_user(
                 role: user.role,
             };
             state.session.set_user(session_user.clone());
-            Ok(LoginResponse { user: session_user, password_reset_dt })
+            Ok(LoginResponse {
+                user: session_user,
+                password_reset_dt,
+                recovery_code: recovery_code.map(|code| code.to_string()),
+            })
         }
         None => Err(api_error::ApiError::auth_invalid_credentials()),
     }

@@ -31,4 +31,7 @@ pub enum UserDatabaseError {
     NoDatabaseKey,
     /// Bringing the user's database schema up to date failed.
     Migration(String),
+    /// The user's rows are to be moved from the database of an older
+    /// version, but that file is not there.
+    NoLegacyDatabase,
 }

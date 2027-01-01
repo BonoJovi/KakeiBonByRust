@@ -8,8 +8,8 @@ import * as session from './session.js';
 import { showToast } from './toast.js';
 import { HTML_FILES } from './html-files.js';
 import { formatApiError } from './master-crud.js';
-import { showRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
-import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
+import { showRecoveryCode, hideRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
+import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 
 // PR14 (Fable-5 #21): map an auth-error object from the backend to a
 // localised toast. Auth commands return structured `ApiError { code,
@@ -26,6 +26,8 @@ function mapAuthErrorCode(err) {
             return i18n.t('error.invalid_credentials');
         case AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED:
             return i18n.t('error.setup_completed');
+        case AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED:
+            return i18n.t('error.admin_login_required');
         case API_ERROR_CODES.VALIDATION: {
             const message = String(err.message || '');
             // Latent-audit L25: the backend now also validates the username
@@ -620,6 +622,16 @@ async function handleLoginSubmit(e) {
         
         isLoggedIn = true;
         const generation = ++loginGeneration;
+
+        // The administrator's first login after upgrading from the
+        // single-database version creates their recovery code: shown once,
+        // before anything else.
+        if (user.recovery_code) {
+            document.getElementById('login-form').classList.add('hidden');
+            await new Promise((resolve) => showRecoveryCode(user.recovery_code, resolve));
+            if (generation !== loginGeneration) return; // logged out meanwhile
+            document.getElementById('login-form').classList.remove('hidden');
+        }
         
         // Check if user setup is needed
         const needsUserSetup = await invoke('check_needs_user_setup');
@@ -683,6 +695,9 @@ async function handleLogout() {
         document.getElementById('login-message').textContent = '';
         loginForm.classList.remove('hidden');
         appContent.classList.add('hidden');
+        // A recovery code shown at the administrator's first login after
+        // the upgrade must not stay for the next person.
+        hideRecoveryCode();
         // The setup forms are for a logged-in admin; leaving one on screen
         // next to the login form lets it be submitted without a session
         // (scan2-C6).

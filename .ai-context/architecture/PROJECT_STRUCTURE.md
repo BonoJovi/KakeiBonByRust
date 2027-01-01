@@ -18,7 +18,8 @@ src/commands/<area>.rs          Tauri commands: read the session, call a service
 src/services/<area>.rs          business rules and SQL execution
 src/sql_queries.rs              every SQL statement
         │  sqlx
-~/.kakeibon/KakeiBonDB.sqlite3  SQLite (WAL, foreign keys on)
+~/.kakeibon/KakeiBonCommon.sqlite3   SQLite (WAL, foreign keys on): users and keys
+~/.kakeibon/users/<USER_ID>.sqlite3  SQLCipher, one per user: that user's data
 ```
 
 - A command takes the user from the session (`commands::get_session_user_id`), never from an argument.
@@ -42,6 +43,7 @@ src/sql_queries.rs              every SQL statement
 | `crypto.rs` | AES-256-GCM encryption |
 | `database_key.rs` | Keys of the per-user encrypted databases (wrap with password, seal for admin, recovery code) |
 | `user_database.rs` | Each user's encrypted database (`users/<USER_ID>.sqlite3`): create at registration, open at login |
+| `legacy_database.rs` | Upgrade from the single `KakeiBonDB.sqlite3`: copy the users at startup, move each user's rows at their first login, delete the old file when all have moved |
 | `settings.rs` | `~/.kakeibon/KakeiBon.json` (language, font size) |
 
 ### `src/commands/`

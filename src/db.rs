@@ -115,6 +115,14 @@ impl Database {
         Ok(Database { pool })
     }
     
+    /// Open an existing unencrypted database file without creating one:
+    /// the single database of versions before per-user encryption.
+    pub async fn open_existing(path: &Path) -> Result<Self, sqlx::Error> {
+        let db_url = format!("sqlite://{}?mode=rw", path.display());
+        let pool = connect_db(&db_url).await?;
+        Ok(Database { pool })
+    }
+
     /// Open (or create) one user's encrypted database.
     pub async fn open_encrypted(
         path: &Path,

@@ -28,6 +28,22 @@ pub const USER_DB_FILE_EXTENSION: &str = "sqlite3";
 /// the database file.
 pub const SQLITE_SIDE_FILE_SUFFIXES: [&str; 2] = ["-wal", "-shm"];
 
+/// A user's database is built under `<USER_ID>.sqlite3` + this suffix while
+/// their rows move from the older database, and renamed when complete, so a
+/// move that stops midway never leaves a file under the real name.
+pub const USER_DB_MOVING_SUFFIX: &str = ".moving";
+
+/// Inserted between a database's file name and the time stamp of the copy
+/// the bulk recalculation of totals takes first
+/// (`<db file>.backup_before_recalc_<time>`, plus its change journal in
+/// older versions).
+pub const RECALCULATION_BACKUP_MARKER: &str = ".backup_before_recalc_";
+/// `YYYYMMDD` and `HHMMSS` in that time stamp.
+pub const RECALCULATION_BACKUP_DATE_LEN: usize = 8;
+pub const RECALCULATION_BACKUP_TIME_LEN: usize = 6;
+/// Added to a backup's name for its change journal in older versions.
+pub const RECALCULATION_JOURNAL_EXTENSION: &str = ".changes.json";
+
 // Language constants
 pub const LANG_ENGLISH: &str = "en";
 pub const LANG_JAPANESE: &str = "ja";

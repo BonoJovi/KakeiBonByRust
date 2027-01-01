@@ -297,6 +297,76 @@ ORDER BY LOG_ID DESC
 "#;
 
 // ============================================================================
+// Legacy Database Queries (moving data out of the single database file of
+// versions before per-user encryption)
+// ============================================================================
+
+/// Whether the users of an older database were imported and their rows are
+/// still being moved (IS_DONE = 0). Only then may the older file be
+/// deleted: a file put back under the old name after the move finished
+/// (an old backup, say) is left alone.
+pub const LEGACY_CREATE_MIGRATION_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS LEGACY_MIGRATION (
+    MIGRATION_ID INTEGER PRIMARY KEY CHECK (MIGRATION_ID = 1),
+    IS_DONE INTEGER NOT NULL DEFAULT 0,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UPDATE_DT DATETIME
+)
+"#;
+
+pub const LEGACY_START_MIGRATION: &str =
+    "INSERT OR REPLACE INTO LEGACY_MIGRATION (MIGRATION_ID, IS_DONE) VALUES (1, 0)";
+
+pub const LEGACY_COUNT_PENDING_MIGRATION: &str = "SELECT COUNT(*) FROM LEGACY_MIGRATION WHERE IS_DONE = 0";
+
+pub const LEGACY_FINISH_MIGRATION: &str =
+    "UPDATE LEGACY_MIGRATION SET IS_DONE = 1, UPDATE_DT = datetime('now')";
+
+/// The database of older versions is attached under this schema name.
+pub const LEGACY_ATTACH: &str = "ATTACH DATABASE ? AS legacy";
+
+/// Attach the unencrypted older database to a user's encrypted one. The
+/// empty key says the attached file is not encrypted.
+pub const LEGACY_ATTACH_UNENCRYPTED: &str = "ATTACH DATABASE ? AS legacy KEY ''";
+
+pub const LEGACY_DETACH: &str = "DETACH DATABASE legacy";
+
+pub const LEGACY_COUNT_USERS: &str = "SELECT COUNT(*) FROM legacy.USERS";
+
+/// USERS columns of the common database, in table order. Both files have
+/// the same columns once migrated, but not always in the same order
+/// (ALTER TABLE adds a column at the end), so they are copied by name.
+pub const LEGACY_GET_USERS_COLUMNS: &str = "SELECT name FROM pragma_table_info('USERS') ORDER BY cid";
+
+/// `{columns}` is replaced with the quoted column list from
+/// `LEGACY_GET_USERS_COLUMNS`, names read from the schema itself.
+pub const LEGACY_COPY_USERS_TEMPLATE: &str =
+    "INSERT INTO USERS ({columns}) SELECT {columns} FROM legacy.USERS";
+
+/// Copy every table and row of the attached older database into the
+/// (empty) encrypted one.
+pub const LEGACY_EXPORT_INTO_MAIN: &str = "SELECT sqlcipher_export('main', 'legacy')";
+
+/// After the copy, drop every other user. Their rows in the tables with an
+/// FK to USERS go with the cascade; the category tables have none and are
+/// emptied by `LEGACY_DELETE_OTHER_USERS_CATEGORIES`.
+pub const LEGACY_DELETE_OTHER_USERS: &str = "DELETE FROM USERS WHERE USER_ID <> ?";
+
+/// Leaf → root, like `USER_DELETE_CATEGORIES`.
+pub const LEGACY_DELETE_OTHER_USERS_CATEGORIES: [&str; 6] = [
+    "DELETE FROM CATEGORY3_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY3 WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY2_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY2 WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY1_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY1 WHERE USER_ID <> ?",
+];
+
+/// Rewrite the file without the free pages the deletes left, so no other
+/// user's rows stay readable inside it.
+pub const LEGACY_VACUUM: &str = "VACUUM";
+
+// ============================================================================
 // Encryption Service Queries
 // ============================================================================
 
@@ -931,6 +1001,18 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 
 #[cfg(test)]
 pub const TEST_COUNT_CATEGORY1_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY1 WHERE USER_ID = ?";
+
+pub const TEST_COUNT_SHOPS_BY_USER: &str = "SELECT COUNT(*) FROM SHOPS WHERE USER_ID = ?";
+
+pub const TEST_LIST_TABLES_WITH_USER_ID: &str = r#"
+SELECT m.name AS name
+FROM sqlite_master m
+WHERE m.type = 'table'
+  AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'USER_ID')
+"#;
+
+/// `{table}` is a name from `TEST_LIST_TABLES_WITH_USER_ID`.
+pub const TEST_COUNT_OTHER_USERS_ROWS_TEMPLATE: &str = "SELECT COUNT(*) FROM \"{table}\" WHERE USER_ID <> ?";
 #[cfg(test)]
 pub const TEST_KEY_STORE_UPDATE_PASSWORD_RESET_LOG: &str = "UPDATE PASSWORD_RESET_LOG SET TARGET_NAME = 'changed'";
 #[cfg(test)]
