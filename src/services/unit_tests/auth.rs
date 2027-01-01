@@ -328,3 +328,47 @@ fn security_error_maps_to_validation_code_with_message() {
     assert!(err.entity.is_none());
     assert!(err.message.contains("boom"), "message must be preserved for logs: {}", err.message);
 }
+
+/// A user database file in a fresh directory, as if the common database
+/// (and with it every USERS row) had been lost while `users/` survived.
+fn write_orphan_user_database(user_db_dir: &std::path::Path) {
+    std::fs::create_dir_all(user_db_dir).unwrap();
+    std::fs::write(user_database::get_user_db_path(user_db_dir, 1), b"encrypted").unwrap();
+}
+
+#[tokio::test]
+async fn should_report_the_common_database_missing_when_user_files_exist_without_users() {
+    let pool = setup_test_db().await;
+    let user_db_dir = tempfile::tempdir().unwrap();
+    let auth_service = AuthService::with_user_db_dir(pool, user_db_dir.path().to_path_buf());
+    assert!(!auth_service.is_common_database_missing().await.unwrap());
+
+    write_orphan_user_database(user_db_dir.path());
+
+    assert!(auth_service.is_common_database_missing().await.unwrap());
+}
+
+#[tokio::test]
+async fn should_not_report_the_common_database_missing_when_users_exist() {
+    let pool = setup_test_db().await;
+    let user_db_dir = tempfile::tempdir().unwrap();
+    let auth_service = AuthService::with_user_db_dir(pool, user_db_dir.path().to_path_buf());
+    auth_service.register_admin_user("admin", &test_credential()).await.unwrap();
+
+    assert!(!auth_service.is_common_database_missing().await.unwrap());
+}
+
+#[tokio::test]
+async fn should_refuse_admin_registration_when_the_common_database_is_missing() {
+    let pool = setup_test_db().await;
+    let user_db_dir = tempfile::tempdir().unwrap();
+    write_orphan_user_database(user_db_dir.path());
+    let auth_service = AuthService::with_user_db_dir(pool, user_db_dir.path().to_path_buf());
+
+    let result = auth_service.register_admin_user("admin", &test_credential()).await;
+
+    assert!(matches!(result, Err(AuthError::CommonDatabaseMissing)));
+    assert!(!auth_service.has_users().await.unwrap());
+    let api_error: crate::api_error::ApiError = AuthError::CommonDatabaseMissing.into();
+    assert_eq!(api_error.code, crate::api_error::ApiError::CODE_COMMON_DATABASE_MISSING);
+}

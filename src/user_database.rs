@@ -106,6 +106,24 @@ pub fn get_user_db_path(user_db_dir: &Path, user_id: i64) -> PathBuf {
     user_db_dir.join(format!("{}.{}", user_id, USER_DB_FILE_EXTENSION))
 }
 
+/// Whether any user database file is in `user_db_dir`: `<USER_ID>.sqlite3`,
+/// or one still being built (`.moving`). With no USERS rows, such a file
+/// means the common database went missing while the user files survived.
+pub fn has_user_database_files(user_db_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(user_db_dir) else {
+        return false;
+    };
+    let suffix = format!(".{}", USER_DB_FILE_EXTENSION);
+    let moving_suffix = format!("{}{}", suffix, USER_DB_MOVING_SUFFIX);
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let id_part = name
+            .strip_suffix(&moving_suffix)
+            .or_else(|| name.strip_suffix(&suffix));
+        id_part.is_some_and(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
 /// The first id from `next_id` (MAX + 1 of USERS) that has no database file.
 /// A file can outlive its USERS row: a delete whose file removal has not
 /// run yet (or failed), or a common database that went missing. Skipping

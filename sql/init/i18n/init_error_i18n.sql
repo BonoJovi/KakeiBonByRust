@@ -62,3 +62,7 @@ VALUES
 (2462, 'error.username_duplicate', 'ja', 'このユーザー名は既に使われています。', 'error', '登録・初回セットアップでユーザー名が重複 (潜在監査 L25)', datetime('now')),
 (2613, 'error.admin_login_required', 'en', 'The administrator needs to log in first. After updating the app, your data becomes available once the administrator has logged in.', 'error', 'Upgrade: a general user logged in before the administrator', datetime('now')),
 (2614, 'error.admin_login_required', 'ja', '先に管理者がログインする必要があります。アプリの更新後は、管理者が一度ログインするとログインできるようになります。', 'error', '更新後、管理者より先に一般ユーザーがログインした', datetime('now'));
+
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES
+(2615, 'error.common_database_missing', 'en', 'The common file (KakeiBonCommon.sqlite3) is missing although users'' data files exist. Restore the .kakeibon folder from a backup.', 'error', 'Setup refused: user data files exist but the common database is missing', datetime('now')),
+(2616, 'error.common_database_missing', 'ja', 'ユーザーのデータファイルはありますが、共通ファイル（KakeiBonCommon.sqlite3）がありません。バックアップから .kakeibon フォルダを戻してください。', 'error', '初期設定を断った: ユーザーのデータファイルはあるが共通ファイルがない', datetime('now'));
