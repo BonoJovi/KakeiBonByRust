@@ -183,6 +183,18 @@ pub mod database {
         admin_id
     }
 
+    /// Register an administrator the way first-run setup does: with the
+    /// key pair and an encrypted database of their own (in a temporary
+    /// directory). Use this when a test changes the administrator's
+    /// password, which needs the administrator's database key.
+    pub async fn register_test_admin(pool: &SqlitePool, username: &str, password: &str) -> i64 {
+        crate::services::auth::AuthService::new(pool.clone())
+            .register_admin_user(username, password)
+            .await
+            .unwrap();
+        crate::services::key_store::get_admin_keys(pool).await.unwrap().unwrap().user_id
+    }
+
     /// Create a test general user in the database. See
     /// [`create_test_admin`] for the ENCRYPTION_SALT rationale.
     pub async fn create_test_user(pool: &SqlitePool, username: &str, password: &str) -> i64 {
