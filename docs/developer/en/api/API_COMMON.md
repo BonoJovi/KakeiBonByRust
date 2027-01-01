@@ -50,7 +50,6 @@ Some commands, such as the session, I18n, settings and aggregation ones, fail wi
 | `recurring_holiday_shift_too_long` | A holiday shift exceeds 14 days |
 | `category1_has_details` | The category 1 cannot change while details exist |
 | `last_general_user` | The last general user cannot be deleted |
-| `password_reset_encrypted_data` | The password cannot be reset because encrypted data exists |
 | `cancellation_not_allowed` | The transaction cannot be cancelled |
 | `cancellation_date_before_expense` | The refund date is before the expense date |
 | `cancellation_locked` | The transaction is in a cancelled pair and cannot be changed |
@@ -213,36 +212,6 @@ Returns pairs of language code and display name, ordered by code.
 
 ---
 
-## Encryption API
-
-### list_encrypted_fields
-
-Lists the fields registered for encryption. Administrators only.
-
-**Parameters:** None
-
-**Returns:** `Vec<Value>`: Array of objects with `field_id`, `table_name`, `column_name`, `description` and `is_active`
-
-**Behavior:**
-- No screen uses it today, and no field is registered by default.
-
-### register_encrypted_field
-
-Registers a field for encryption. Administrators only.
-
-**Parameters:**
-- `table_name` (String): Table name
-- `column_name` (String): Column name
-- `description` (`Option<String>`): Description
-
-**Returns:** `i64`: Id of the registered field
-
-**Behavior:**
-- Only a TEXT column of a table with `USER_ID` (other than `USERS`) that holds no value yet can be registered.
-- No screen uses it today.
-
----
-
 ## System API
 
 ### test_db_connection
@@ -359,7 +328,6 @@ pub struct SessionInfo {
 ## Implementation files
 
 - `src/commands/auth.rs`
-- `src/commands/encryption.rs`
 - `src/commands/i18n.rs`
 - `src/commands/session.rs`
 - `src/commands/window.rs`
@@ -367,6 +335,5 @@ pub struct SessionInfo {
 - `src/validation.rs`
 - `src/services/session.rs`
 - `src/services/i18n.rs`
-- `src/services/encryption.rs`
 - `src/types/auth.rs`
 - `src/types/session.rs`

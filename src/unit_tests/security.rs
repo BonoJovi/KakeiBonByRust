@@ -1,4 +1,5 @@
 use super::*;
+use crate::consts::KEY_WRAP_CONTEXT;
 
 #[test]
 fn test_hash_password() {
@@ -59,45 +60,45 @@ fn test_hash_uniqueness() {
 }
 
 #[test]
-fn test_derive_encryption_key() {
+fn test_derive_key_for() {
     let password = "testPassword123";
     let salt = b"testsalt12345678";
     
-    let key = derive_encryption_key(password, salt).expect("Failed to derive key");
+    let key = derive_key_for(password, salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
     
     assert_eq!(key.len(), 32);
 }
 
 #[test]
-fn test_derive_encryption_key_deterministic() {
+fn test_derive_key_for_deterministic() {
     let password = "testPassword123";
     let salt = b"testsalt12345678";
     
-    let key1 = derive_encryption_key(password, salt).expect("Failed to derive key");
-    let key2 = derive_encryption_key(password, salt).expect("Failed to derive key");
+    let key1 = derive_key_for(password, salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
+    let key2 = derive_key_for(password, salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
     
     // Same password and salt should produce same key
     assert_eq!(key1, key2);
 }
 
 #[test]
-fn test_derive_encryption_key_different_passwords() {
+fn test_derive_key_for_different_passwords() {
     let salt = b"testsalt12345678";
     
-    let key1 = derive_encryption_key("password1", salt).expect("Failed to derive key");
-    let key2 = derive_encryption_key("password2", salt).expect("Failed to derive key");
+    let key1 = derive_key_for("password1", salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
+    let key2 = derive_key_for("password2", salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
     
     // Different passwords should produce different keys
     assert_ne!(key1, key2);
 }
 
 #[test]
-fn test_derive_encryption_key_different_salts() {
+fn test_derive_key_for_different_salts() {
     let password = "testPassword123";
     
-    let key1 = derive_encryption_key(password, b"salt1_1234567890")
+    let key1 = derive_key_for(password, b"salt1_1234567890", KEY_WRAP_CONTEXT)
         .expect("Failed to derive key");
-    let key2 = derive_encryption_key(password, b"salt2_1234567890")
+    let key2 = derive_key_for(password, b"salt2_1234567890", KEY_WRAP_CONTEXT)
         .expect("Failed to derive key");
     
     // Different salts should produce different keys
@@ -105,11 +106,11 @@ fn test_derive_encryption_key_different_salts() {
 }
 
 #[test]
-fn test_derive_encryption_key_short_salt() {
+fn test_derive_key_for_short_salt() {
     let password = "testPassword123";
     let short_salt = b"short";
     
-    let result = derive_encryption_key(password, short_salt);
+    let result = derive_key_for(password, short_salt, KEY_WRAP_CONTEXT);
     
     assert!(result.is_err());
 }
@@ -147,8 +148,8 @@ fn test_special_characters_password() {
 /// Devin security review, round 3: password hashing and key derivation
 /// both use Argon2id with the same costs. Without a separate context, a
 /// key derived with the salt of a stored password hash equals that hash,
-/// so anyone who could copy the salt into USERS.ENCRYPTION_SALT could use
-/// the stored hash as the key.
+/// so anyone who could copy the salt next to a wrapped key could use the
+/// stored hash as the key.
 #[test]
 fn should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt() {
     let password = format!("pw-{}", "domain-separation");
@@ -163,7 +164,7 @@ fn should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt() {
         .expect("Failed to decode salt");
     let hash_bytes = parsed.hash.expect("hash has an output");
 
-    let key = derive_encryption_key(&password, salt).expect("Failed to derive key");
+    let key = derive_key_for(&password, salt, KEY_WRAP_CONTEXT).expect("Failed to derive key");
 
     assert_eq!(hash_bytes.len(), key.len());
     assert_ne!(hash_bytes.as_bytes(), &key[..]);

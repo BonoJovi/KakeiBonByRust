@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use crate::consts::ADMIN_KEY_LEN;
 use crate::user_database::{self, UserDatabaseError};
 use crate::legacy_database;
-use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
+use crate::security::{hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER};
 use crate::sql_queries;
 use crate::services::category;
@@ -254,11 +254,6 @@ impl AuthService {
         // Hash password using Argon2
         let password_hash = hash_password(password)?;
 
-        // Per-user salt for the Argon2 encryption-key derivation
-        // (services::encryption). Fable-5 review #15 — see the SQL
-        // schema comment for the full rationale.
-        let encryption_salt = generate_encryption_salt();
-
         // PR10 (Fable-5 #33): `AUTH_GET_NEXT_USER_ID` (MAX+1) is fetched
         // *inside* the transaction, so the read and the subsequent INSERT
         // observe the same snapshot.
@@ -274,7 +269,6 @@ impl AuthService {
             .bind(username)
             .bind(&password_hash)
             .bind(role)
-            .bind(encryption_salt.as_slice())
             .bind(&now)
             .execute(&mut *tx)
             .await
@@ -304,7 +298,6 @@ impl AuthService {
                 .bind(username)
                 .bind(&password_hash)
                 .bind(role)
-                .bind(encryption_salt.as_slice())
                 .bind(&now)
                 .execute(&mut *user_tx)
                 .await?;

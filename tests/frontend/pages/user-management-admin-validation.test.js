@@ -178,22 +178,6 @@ describe('editing another user', () => {
         expect(callsOf(invoke, 'reset_general_user_password')).toHaveLength(0);
     });
 
-    test('should explain the refusal when the user has encrypted data (L23)', async () => {
-        resetResult = () => Promise.reject({
-            code: 'password_reset_encrypted_data',
-            message: 'The password cannot be reset because the user has encrypted data',
-        });
-        try {
-            await openEditAlice();
-            fill('alice', SIXTEEN);
-            await submit();
-        } finally {
-            resetResult = () => null;
-        }
-
-        expect(formMessage()).toContain('user_mgmt.reset_password_encrypted_data');
-    });
-
     test('should rename that user when the user name is changed', async () => {
         await openEditAlice();
         field('username').value = 'alice2';

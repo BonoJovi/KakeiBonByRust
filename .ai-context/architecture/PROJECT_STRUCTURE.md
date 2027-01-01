@@ -40,7 +40,6 @@ src/sql_queries.rs              every SQL statement
 | `api_error.rs` | `ApiError` and the error codes |
 | `validation.rs` | Shared input checks (password, username, lengths) |
 | `security.rs` | Argon2id password hashing |
-| `crypto.rs` | AES-256-GCM encryption |
 | `database_key.rs` | Keys of the per-user encrypted databases (wrap with password, seal for admin, recovery code) |
 | `user_database.rs` | Each user's encrypted database (`users/<USER_ID>.sqlite3`): create at registration, open at login |
 | `legacy_database.rs` | Upgrade from the single `KakeiBonDB.sqlite3`: copy the users at startup, move each user's rows at their first login, delete the old file when all have moved |
@@ -59,7 +58,6 @@ One file per area. Each command checks the session and permission, then calls th
 | `settings.rs` | Language, font size, user settings |
 | `period.rs` | Aggregation period settings and month bounds |
 | `i18n.rs` | Translations and language names |
-| `encryption.rs` | Encrypted field registry |
 | `window.rs` | Window size and position, fcitx, quit |
 | `category.rs` | Category tree and category 2/3 edits |
 | `account.rs` | Accounts, templates, balances |
@@ -74,10 +72,9 @@ One file per area. Each command checks the session and permission, then calls th
 | File | Responsibility |
 |------|----------------|
 | `auth.rs` | Registration and login |
-| `user_management.rs` | User CRUD, re-encryption on password change |
+| `user_management.rs` | User CRUD, key re-wrap on password change |
 | `session.rs` | In-memory session |
 | `i18n.rs` | Text lookup with Japanese fallback |
-| `encryption.rs` | Field encryption, key derivation per user |
 | `category.rs` | `CategoryService` and shared helpers |
 | `category/tree.rs`, `category/edit.rs`, `category/order.rs` | Tree reading, add and rename, ordering and hiding |
 | `account.rs` | Accounts and balances |
@@ -100,7 +97,7 @@ One file per area. Each command checks the session and permission, then calls th
 
 ### `src/types/`
 
-Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `crypto.rs`, `database_key.rs`, `encryption.rs`, `holiday.rs`, `i18n.rs`, `key_store.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_database.rs`, `user_management.rs`.
+Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `database_key.rs`, `holiday.rs`, `i18n.rs`, `key_store.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_database.rs`, `user_management.rs`.
 
 ### Rust tests
 

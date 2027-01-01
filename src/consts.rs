@@ -215,21 +215,6 @@ pub const HOLIDAY_SHIFT_WINDOW_DAYS: u64 = 14;
 // Encryption
 // ============================================================================
 
-/// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
-/// 16 bytes is the sweet spot: comfortably above the 8-byte lower bound
-/// `derive_encryption_key` enforces (and comfortably above the 4-byte
-/// `user_id` width the pre-fix code used), while still small enough to
-/// go into the row without ceremony.
-pub const ENCRYPTION_SALT_LEN: usize = 16;
-
-/// Argon2 associated data for the field-encryption key (Devin security
-/// review, round 3). It keeps the key apart from the password hash in
-/// `USERS.PAW`: both use the same Argon2id parameters, and without this
-/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
-/// could use the stored hash bytes as the key. Changing it changes every
-/// key, so bump the version only together with a re-encryption step.
-pub const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
-
 /// Length in bytes of a SQLCipher database key. The key is random, not a
 /// password, so it is handed to SQLCipher as raw bytes and no key
 /// derivation runs when a connection opens.
@@ -272,10 +257,6 @@ pub const RECOVERY_CODE_GROUP_COUNT: usize = 6;
 pub const RECOVERY_CODE_GROUP_LEN: usize = 4;
 pub const RECOVERY_CODE_SEPARATOR: char = '-';
 
-/// Result-column name given to `ROWID` in the re-encryption SELECT
-/// (`EncryptionService` password change), so each row's ROWID is read by
-/// name. Not a table column; only lives inside that one query.
-pub const REENCRYPT_ROWID_ALIAS: &str = "REENCRYPT_ROWID";
 
 // ============================================================================
 // Settings file

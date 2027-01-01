@@ -2,7 +2,6 @@ mod db;
 mod validation;
 mod consts;
 mod security;
-mod crypto;
 mod database_key;
 mod user_database;
 mod legacy_database;
@@ -14,7 +13,6 @@ mod commands;
 mod services {
     pub mod auth;
     pub mod user_management;
-    pub mod encryption;
     pub mod category;
     pub mod i18n;
     pub mod transaction;
@@ -50,7 +48,6 @@ use tauri::Manager;
 use db::Database;
 use services::auth::AuthService;
 use services::user_management::UserManagementService;
-use services::encryption::EncryptionService;
 use services::i18n::I18nService;
 use services::session::SessionState;
 use settings::SettingsManager;
@@ -59,7 +56,6 @@ pub struct AppState {
     pub db: Arc<Database>,
     pub auth: Arc<Mutex<AuthService>>,
     pub user_management: Arc<Mutex<UserManagementService>>,
-    pub encryption: Arc<Mutex<EncryptionService>>,
     pub settings: Arc<Mutex<SettingsManager>>,
     pub i18n: Arc<Mutex<I18nService>>,
     /// The logged-in user's encrypted database; `None` while logged out.
@@ -107,8 +103,6 @@ pub fn run() {
             commands::user::update_admin_user_info,
             commands::user::update_admin_user_with_reencryption,
             commands::user::delete_general_user_info,
-            commands::encryption::list_encrypted_fields,
-            commands::encryption::register_encrypted_field,
             commands::settings::set_language,
             commands::settings::get_language,
             commands::i18n::get_i18n_resource,
@@ -203,7 +197,7 @@ pub fn run() {
             // Initialize database
             let rt = tokio::runtime::Runtime::new()
                 .map_err(|e| format!("Failed to create Tokio runtime: {}", e))?;
-            let (db, auth, user_management, encryption, settings, i18n) = rt.block_on(async {
+            let (db, auth, user_management, settings, i18n) = rt.block_on(async {
                 let database = Database::new().await
                     .map_err(|e| format!("Failed to connect to database: {}", e))?;
                 database.migrate_all().await?;
@@ -222,19 +216,17 @@ pub fn run() {
 
                 let auth_service = AuthService::new(database.pool().clone());
                 let user_management_service = UserManagementService::new(database.pool().clone());
-                let encryption_service = EncryptionService::new(database.pool().clone());
                 let settings_manager = SettingsManager::new()
                     .map_err(|e| format!("Failed to initialize settings: {}", e))?;
                 let i18n_service = I18nService::new(database.pool().clone());
 
-                Ok::<_, String>((database, auth_service, user_management_service, encryption_service, settings_manager, i18n_service))
+                Ok::<_, String>((database, auth_service, user_management_service, settings_manager, i18n_service))
             })?;
 
             app.manage(AppState {
                 db: Arc::new(db),
                 auth: Arc::new(Mutex::new(auth)),
                 user_management: Arc::new(Mutex::new(user_management)),
-                encryption: Arc::new(Mutex::new(encryption)),
                 settings: Arc::new(Mutex::new(settings)),
                 i18n: Arc::new(Mutex::new(i18n)),
                 user_database: tokio::sync::RwLock::new(None),

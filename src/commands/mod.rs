@@ -2,7 +2,6 @@ pub mod auth;
 pub mod window;
 pub mod session;
 pub mod user;
-pub mod encryption;
 pub mod settings;
 pub mod i18n;
 pub mod period;

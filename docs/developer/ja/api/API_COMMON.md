@@ -50,7 +50,6 @@ console.log(shops[0].shop_name);
 | `recurring_holiday_shift_too_long` | 休日のずらしが14日を超える |
 | `category1_has_details` | 明細があるので大分類を変えられない |
 | `last_general_user` | 最後の一般ユーザーは削除できない |
-| `password_reset_encrypted_data` | 暗号化データがあるのでパスワードを再設定できない |
 | `cancellation_not_allowed` | キャンセルできない入出金 |
 | `cancellation_date_before_expense` | 返金日が支出日より前 |
 | `cancellation_locked` | キャンセルの対になっているので変えられない |
@@ -213,36 +212,6 @@ console.log(shops[0].shop_name);
 
 ---
 
-## 暗号化管理API
-
-### list_encrypted_fields
-
-暗号化の対象として登録された項目を返します。管理者専用です。
-
-**パラメータ:** なし
-
-**戻り値:** `Vec<Value>`：`field_id`、`table_name`、`column_name`、`description`、`is_active` を持つオブジェクトの配列
-
-**動作:**
-- 今の画面からは使っていません。登録済みの項目も初期状態ではありません。
-
-### register_encrypted_field
-
-暗号化の対象にする項目を登録します。管理者専用です。
-
-**パラメータ:**
-- `table_name` (String): テーブル名
-- `column_name` (String): カラム名
-- `description` (`Option<String>`): 説明
-
-**戻り値:** `i64`：登録した項目のID
-
-**動作:**
-- 登録できるのは、`USER_ID` を持つテーブル（`USERS` を除く）の TEXT カラムで、まだ値が1件も入っていないものだけです。
-- 今の画面からは使っていません。
-
----
-
 ## システムAPI
 
 ### test_db_connection
@@ -359,7 +328,6 @@ pub struct SessionInfo {
 ## 実装ファイル
 
 - `src/commands/auth.rs`
-- `src/commands/encryption.rs`
 - `src/commands/i18n.rs`
 - `src/commands/session.rs`
 - `src/commands/window.rs`
@@ -367,6 +335,5 @@ pub struct SessionInfo {
 - `src/validation.rs`
 - `src/services/session.rs`
 - `src/services/i18n.rs`
-- `src/services/encryption.rs`
 - `src/types/auth.rs`
 - `src/types/session.rs`

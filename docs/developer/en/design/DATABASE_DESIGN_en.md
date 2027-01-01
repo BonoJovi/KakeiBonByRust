@@ -20,7 +20,7 @@ KakeiBon keeps its data in a common file shared by all users and one encrypted f
    - `migrate_transactions`: gives details USER_ID, CATEGORY1_CODE, AMOUNT_INCLUDING_TAX and PRODUCT_ID (rebuilding the table), and adds IS_SCHEDULED to headers
    - `migrate_recurring`: adds RULE_ID to headers and the holiday locale and week start to USERS, and rebuilds the holiday data
    - `migrate_period_customization`, `migrate_period_holiday_shift`: add the aggregation start-day columns to USERS
-   - `migrate_encryption_salt`: adds ENCRYPTION_SALT to USERS and fills it for existing users
+   - `migrate_drop_field_encryption`: drops the ENCRYPTED_FIELDS table and the USERS ENCRYPTION_SALT column left by the old field encryption
    - `migrate_shops_unique`, `migrate_shops_user_id_cascade`: merge duplicate shop names and delete shops together with their user
    - `cleanup_orphan_user_categories`: removes categories of deleted users
 
@@ -41,7 +41,6 @@ When you change a table, add a migration for existing databases to `src/db.rs`, 
 | Table | Contents |
 |---|---|
 | [USERS](#users-table) | Users and security: Users: one administrator and the general users |
-| [ENCRYPTED_FIELDS](#encrypted_fields-table) | Users and security: Fields registered for encryption. Empty by default |
 | [CATEGORY1](#category1-table) | Categories: Category 1: EXPENSE, INCOME and TRANSFER for each user |
 | [CATEGORY2](#category2-table) | Categories: Category 2 |
 | [CATEGORY3](#category3-table) | Categories: Category 3 |
@@ -84,26 +83,10 @@ Users: one administrator and the general users.
 | MONTH_PERIOD_HOLIDAY_SHIFT | INTEGER |  | When the start day is a weekend or holiday: 0=keep, 1=previous business day, 2=next business day (default 0) |
 | YEAR_PERIOD_START_MONTH | INTEGER |  | Start month of the yearly period (1-12) (default 1) |
 | YEAR_PERIOD_START_DAY | INTEGER |  | Start day of the yearly period (1-31) (default 1) |
-| ENCRYPTION_SALT | BLOB |  | 16 random bytes used to derive the encryption key |
 | ENTRY_DT | DATETIME | Yes | Created at |
 | UPDATE_DT | DATETIME |  | Updated at |
 
 - Unique: (NAME)
-
-### ENCRYPTED_FIELDS table
-
-Fields registered for encryption. Empty by default.
-
-| Column | Type | Required | Description |
-|---|---|---|---|
-| FIELD_ID | INTEGER | Yes | Primary key. Id |
-| TABLE_NAME | VARCHAR(128) | Yes | Table name |
-| COLUMN_NAME | VARCHAR(128) | Yes | Column name |
-| DESCRIPTION | VARCHAR(256) |  | Description |
-| IS_ACTIVE | INTEGER | Yes | 1=active (default 1) |
-| ENTRY_DT | DATETIME | Yes | Created at |
-
-- Unique: (TABLE_NAME, COLUMN_NAME)
 
 ---
 

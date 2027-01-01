@@ -5,10 +5,9 @@ use crate::services::key_store;
 use crate::user_database::{self, UserDatabaseError};
 use crate::legacy_database;
 use crate::api_error::ApiError;
-use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
+use crate::security::{hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER, USER_ENTITY_LABEL, USERNAME_LABEL};
 use crate::sql_queries;
-use super::encryption::EncryptionService;
 pub use crate::types::user_management::{UserInfo, UserManagementError};
 
 impl std::fmt::Display for UserManagementError {
@@ -22,10 +21,6 @@ impl std::fmt::Display for UserManagementError {
             UserManagementError::InvalidRole => write!(f, "Invalid role"),
             UserManagementError::DuplicateUsername => write!(f, "Username already exists"),
             UserManagementError::OldPasswordIncorrect => write!(f, "Current password is incorrect"),
-            UserManagementError::EncryptedDataPresent => write!(
-                f,
-                "The password cannot be reset because the user has encrypted data"
-            ),
             UserManagementError::Validation(message) => write!(f, "{}", message),
             UserManagementError::UserDatabase(e) => write!(f, "{}", e),
             UserManagementError::RecoveryCodeIncorrect => write!(f, "Invalid name or recovery code"),
@@ -77,7 +72,6 @@ impl From<SecurityError> for UserManagementError {
 ///   - `UserNotFound`               → `not_found` (entity="user")
 ///   - `AdminUserCannotBeDeleted`   → `admin_protected` (entity="user")
 ///   - `LastGeneralUser`            → `last_general_user`
-///   - `EncryptedDataPresent`       → `password_reset_encrypted_data`
 ///   - `DuplicateUsername`          → `duplicate_name` (entity="user")
 ///   - `InvalidRole`, `SecurityError`, `Validation(...)` → `validation`
 ///     (with a message that keeps the original English text for logs)
@@ -91,7 +85,6 @@ impl From<UserManagementError> for ApiError {
             UserManagementError::DuplicateUsername => ApiError::duplicate_name(USER_ENTITY_LABEL),
             UserManagementError::InvalidRole => ApiError::validation("Invalid role"),
             UserManagementError::OldPasswordIncorrect => ApiError::old_password_incorrect(),
-            UserManagementError::EncryptedDataPresent => ApiError::password_reset_encrypted_data(),
             UserManagementError::Validation(message) => ApiError::validation(message),
             UserManagementError::SecurityError(e) => ApiError::validation(e.to_string()),
             UserManagementError::DatabaseError(e) => ApiError::database(e.to_string()),
@@ -109,17 +102,14 @@ pub struct UserManagementService {
     /// The single database of older versions, read until every user's
     /// rows have moved to their own file.
     legacy_db_path: PathBuf,
-    encryption_service: EncryptionService,
 }
 
 impl UserManagementService {
     pub fn new(pool: SqlitePool) -> Self {
-        let encryption_service = EncryptionService::new(pool.clone());
         Self {
             pool,
             user_db_dir: user_database::get_user_db_dir(),
             legacy_db_path: legacy_database::get_legacy_db_path(),
-            encryption_service,
         }
     }
 
@@ -197,9 +187,6 @@ impl UserManagementService {
 
         let password_hash = hash_password(password)?;
 
-        // Per-user Argon2 encryption salt (Fable-5 review #15).
-        let encryption_salt = generate_encryption_salt();
-
         // The common USERS row and the database key in one transaction of
         // the common database; the user's USERS row and everything it needs
         // to be usable (unspecified master data + default categories) in one
@@ -220,7 +207,6 @@ impl UserManagementService {
             .bind(username)
             .bind(&password_hash)
             .bind(ROLE_USER)
-            .bind(encryption_salt.as_slice())
             .bind(&now)
             .execute(&mut *tx)
             .await?;
@@ -240,7 +226,6 @@ impl UserManagementService {
                 .bind(username)
                 .bind(&password_hash)
                 .bind(ROLE_USER)
-                .bind(encryption_salt.as_slice())
                 .bind(&now)
                 .execute(&mut *user_tx)
                 .await?;
@@ -276,9 +261,9 @@ impl UserManagementService {
 
     /// Update the username only. The password path is deliberately not
     /// reachable from here (Fable-5 review #1) — every password change
-    /// must go through [`change_password_in_tx`] so it is bundled with
-    /// re-encryption in a single transaction and never persists a
-    /// "new hash + old-key ciphertext" split state (Fable-5 review #5).
+    /// must go through [`change_password_in_tx`] so the new hash and the
+    /// key wrapped with the new password are stored in a single
+    /// transaction (Fable-5 review #5).
     async fn update_username(
         &self,
         user_id: i64,
@@ -307,7 +292,7 @@ impl UserManagementService {
 
     /// Update the username inside an existing transaction. Used by the
     /// combined password-change path so the name UPDATE commits with
-    /// the re-encryption and the `USERS.PAW` update as one atomic step.
+    /// the key re-wrap and the `USERS.PAW` update as one atomic step.
     async fn update_username_in_tx<'c>(
         &self,
         tx: &mut sqlx::Transaction<'c, sqlx::Sqlite>,
@@ -354,7 +339,7 @@ impl UserManagementService {
         new_username: Option<&str>,
     ) -> Result<(), UserManagementError> {
         // Validate the new username up front so we fail before touching
-        // any encrypted rows on validation errors.
+        // any keys on validation errors.
         if let Some(name) = new_username {
             validate_username(name)?;
         }
@@ -438,7 +423,7 @@ impl UserManagementService {
     }
 
     /// Update general user with password change (verifies the old
-    /// password and re-encrypts every encrypted field atomically).
+    /// password and re-wraps the user's database key atomically).
     /// `new_password` is optional so callers can rename the account
     /// while still authenticating with the old password.
     pub async fn update_general_user_with_password(

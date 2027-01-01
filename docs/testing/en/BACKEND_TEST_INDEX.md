@@ -17,7 +17,6 @@ The `docs-sync` check makes sure every test named here still exists and that its
 - [Inline Tests](#inline-tests)
   - [validation.rs](#validationrs)
   - [security.rs](#securityrs)
-  - [crypto.rs](#cryptors)
   - [db.rs](#dbrs)
   - [settings.rs](#settingsrs)
   - [api_error.rs](#api_errorrs)
@@ -30,7 +29,6 @@ The `docs-sync` check makes sure every test named here still exists and that its
   - [legacy_database.rs](#legacy_databasers)
   - [services/auth.rs](#servicesauthrs)
   - [services/user_management.rs](#servicesuser_managementrs)
-  - [services/encryption.rs](#servicesencryptionrs)
   - [services/account.rs](#servicesaccountrs)
   - [services/category.rs](#servicescategoryrs)
   - [services/manufacturer.rs](#servicesmanufacturerrs)
@@ -135,7 +133,7 @@ Password validation logic tests.
 
 ### security.rs
 
-Security functionality tests (password hashing, encryption key derivation).
+Security functionality tests (password hashing, key derivation).
 
 | Test Function | Description | File |
 |---------------|-------------|------|
@@ -143,11 +141,11 @@ Security functionality tests (password hashing, encryption key derivation).
 | `test_verify_password_success` | Test successful password verification | src/unit_tests/security.rs |
 | `test_verify_password_failure` | Test failed password verification | src/unit_tests/security.rs |
 | `test_hash_uniqueness` | Test hash uniqueness (same password, different hash) | src/unit_tests/security.rs |
-| `test_derive_encryption_key` | Test encryption key derivation | src/unit_tests/security.rs |
-| `test_derive_encryption_key_deterministic` | Test key derivation determinism (same input, same key) | src/unit_tests/security.rs |
-| `test_derive_encryption_key_different_passwords` | Generate different keys for different passwords | src/unit_tests/security.rs |
-| `test_derive_encryption_key_different_salts` | Generate different keys for different salts | src/unit_tests/security.rs |
-| `test_derive_encryption_key_short_salt` | Error handling for short salt | src/unit_tests/security.rs |
+| `test_derive_key_for` | Test encryption key derivation | src/unit_tests/security.rs |
+| `test_derive_key_for_deterministic` | Test key derivation determinism (same input, same key) | src/unit_tests/security.rs |
+| `test_derive_key_for_different_passwords` | Generate different keys for different passwords | src/unit_tests/security.rs |
+| `test_derive_key_for_different_salts` | Generate different keys for different salts | src/unit_tests/security.rs |
+| `test_derive_key_for_short_salt` | Error handling for short salt | src/unit_tests/security.rs |
 | `test_empty_password_hash` | Hash empty password | src/unit_tests/security.rs |
 | `test_long_password` | Hash long password | src/unit_tests/security.rs |
 | `test_unicode_password` | Hash Unicode password | src/unit_tests/security.rs |
@@ -155,31 +153,6 @@ Security functionality tests (password hashing, encryption key derivation).
 | `should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt` | A key derived with a stored hash's salt differs from that hash (Devin security review, round 3) | src/unit_tests/security.rs |
 
 **Total**: 14 tests
-
-### crypto.rs
-
-AES-256-GCM encryption/decryption tests.
-
-| Test Function | Description | File |
-|---------------|-------------|------|
-| `test_encrypt_decrypt_basic` | Basic encryption/decryption | src/unit_tests/crypto.rs |
-| `test_encrypt_produces_different_outputs` | Same plaintext produces different ciphertexts | src/unit_tests/crypto.rs |
-| `test_empty_string` | Encrypt empty string | src/unit_tests/crypto.rs |
-| `test_long_string` | Encrypt long string | src/unit_tests/crypto.rs |
-| `test_unicode_text` | Encrypt Unicode string | src/unit_tests/crypto.rs |
-| `test_special_characters` | Encrypt special characters | src/unit_tests/crypto.rs |
-| `test_newlines_and_whitespace` | Encrypt string with newlines and whitespace | src/unit_tests/crypto.rs |
-| `test_different_keys_produce_different_results` | Different keys produce different ciphertexts | src/unit_tests/crypto.rs |
-| `test_wrong_key_fails_decryption` | Decryption fails with wrong key | src/unit_tests/crypto.rs |
-| `test_corrupted_ciphertext` | Decryption fails with corrupted ciphertext | src/unit_tests/crypto.rs |
-| `test_invalid_base64` | Decryption fails with invalid Base64 | src/unit_tests/crypto.rs |
-| `test_too_short_ciphertext` | Decryption fails with too short ciphertext | src/unit_tests/crypto.rs |
-| `test_numeric_strings` | Encrypt numeric strings | src/unit_tests/crypto.rs |
-| `test_json_like_string` | Encrypt JSON-like string | src/unit_tests/crypto.rs |
-| `test_sql_like_string` | Encrypt SQL-like string | src/unit_tests/crypto.rs |
-| `should_fail_to_decrypt_when_the_associated_data_differs` | Decryption fails when the associated data differs (Devin security review, round 3) | src/unit_tests/crypto.rs |
-
-**Total**: 16 tests
 
 ### db.rs
 
@@ -210,8 +183,9 @@ Database initialization and migration tests.
 | `latent_m2_startup_repairs_header_category1_mismatch` | Startup sets a header whose category1 disagrees with its details back to the details' category1 and moves its account to that side; mixed-detail and consistent headers are left alone (latent-audit M2) | src/latent_audit/db.rs |
 | `latent_m2_accounts_follow_category1_side` | The account moves to the side the new category1 uses (expense: FROM, income: TO) (latent-audit M2) | src/latent_audit/db.rs |
 | `latent_scan2_r3_2021_holidays_are_correct_and_repaired` | A fresh DB has the real 2021 holidays (07-22, 07-23, 08-08, 08-09, not 07-19 / 08-11 / 10-11), and the startup seeding repairs a DB that an older build seeded with the wrong rows (latent-audit scan2-R3) | src/latent_audit/db.rs |
+| `should_drop_the_field_encryption_when_an_older_database_is_migrated` | The startup migration drops the old ENCRYPTED_FIELDS table and the USERS.ENCRYPTION_SALT column and keeps the user rows; a second run does nothing | src/unit_tests/db.rs |
 
-**Total**: 23 tests
+**Total**: 24 tests
 
 ### settings.rs
 
@@ -454,10 +428,8 @@ User management service tests (CRUD operations).
 | `should_rename_and_set_the_password_together_when_a_new_username_is_given` | A new user name given with the reset is saved in the same transaction (latent-audit L23) | src/services/unit_tests/user_management.rs |
 | `should_keep_the_old_password_when_the_new_username_is_taken` | A taken user name → `DuplicateUsername`, and the password is not changed (latent-audit L23) | src/services/unit_tests/user_management.rs |
 | `should_refuse_when_the_target_is_the_administrator` | The reset applies to general users only; the administrator → `InvalidRole`, password unchanged (latent-audit L23) | src/services/unit_tests/user_management.rs |
-| `should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets` | An administrator reset opens the user's key from the copy sealed for the administrator and wraps it with the new password: the new password opens the user's database, and the time (for the user's notice) and a record (who, whose) are kept. Encrypted values no longer stop it | src/services/unit_tests/user_management.rs |
+| `should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets` | An administrator reset opens the user's key from the copy sealed for the administrator and wraps it with the new password: the new password opens the user's database, and the time (for the user's notice) and a record (who, whose) are kept | src/services/unit_tests/user_management.rs |
 | `should_set_admin_password_when_recovery_code_is_right` | The administrator's recovery code sets a new password. A wrong code or a name that is not the administrator's gives `RecoveryCodeIncorrect`; lower case and surrounding spaces are accepted; the administrator's database and secret key open with the new password, and the use is recorded | src/services/unit_tests/user_management.rs |
-| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | A NULL value of the user, or a value of another user, in an encrypted field does not block the reset (latent-audit L23) | src/services/unit_tests/user_management.rs |
-| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` maps to the `password_reset_encrypted_data` ApiError code (latent-audit L23) | src/services/unit_tests/user_management.rs |
 | `latent_m3_delete_user_removes_categories` | Deleting a general user removes their CATEGORY1/2/3 and *_I18N rows (latent-audit M3) | src/services/latent_audit/user_management.rs |
 | `latent_m3_reused_user_id_gets_default_categories` | A new user reusing a deleted USER_ID gets the default categories, not the deleted user's (latent-audit M3) | src/services/latent_audit/user_management.rs |
 | `latent_m13_create_rejects_blank_username` | Creating a user with an empty / whitespace-only name is rejected (latent-audit M13) | src/services/latent_audit/user_management.rs |
@@ -467,30 +439,7 @@ User management service tests (CRUD operations).
 | `should_record_the_current_admin_name_when_the_admin_renamed_after_login` | The reset record uses the administrator's current name after a rename | src/services/unit_tests/user_management.rs |
 | `should_keep_the_reset_notice_when_the_user_saves_the_same_password` | Saving the same password keeps the reset notice | src/services/unit_tests/user_management.rs |
 
-**Total**: 34 tests
-
-### services/encryption.rs
-
-Encryption service tests (field encryption, re-encryption).
-
-| Test Function | Description | File |
-|---------------|-------------|------|
-| `test_register_encrypted_field` | Test encrypted field registration | src/services/unit_tests/encryption.rs |
-| `test_encrypt_decrypt_field` | Test field encryption/decryption | src/services/unit_tests/encryption.rs |
-| `test_re_encrypt_user_data` | Test user data re-encryption | src/services/unit_tests/encryption.rs |
-| `test_decrypt_with_wrong_password_fails` | Decryption fails with wrong password | src/services/unit_tests/encryption.rs |
-| `test_re_encrypt_user_data_preserves_per_row_plaintext` | Multi-row re-encryption keeps each row's own plaintext (Fable-5 #14) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_uses_per_user_salt_not_user_id` | Same password/plaintext produces distinct ciphertext across users (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_decrypt_salt_survives_service_reconstruction` | Salt is refetched from DB so a new service instance round-trips ciphertext (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_errors_when_user_missing` | Missing USERS row errors loudly instead of falling back to user_id salt (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_register_encrypted_field_rejects_ineligible_fields` | Registration rejects USERS, non-per-user tables, non-TEXT/missing columns, views, WITHOUT ROWID tables, tables declaring a ROWID column, and columns already holding plaintext; column names match case-insensitively (latent-audit L27) | src/services/unit_tests/encryption.rs |
-| `latent_l27_password_change_survives_plaintext_column_registration` | Password change still succeeds after an attempt to register USERS.NAME (latent-audit L27) | src/services/latent_audit/encryption.rs |
-| `latent_l27_password_change_survives_non_text_column_registration` | Password change still succeeds after an attempt to register an INTEGER column (latent-audit L27) | src/services/latent_audit/encryption.rs |
-| `should_fail_to_decrypt_when_a_value_is_copied_to_another_row` | A ciphertext copied to another row fails to decrypt (Devin security review, round 3) | src/services/unit_tests/encryption.rs |
-| `should_fail_to_decrypt_when_a_value_is_copied_to_another_column` | A ciphertext copied to another column fails to decrypt (Devin security review, round 3) | src/services/unit_tests/encryption.rs |
-| `should_decrypt_when_table_and_column_names_differ_only_in_case` | The cell context ignores the case of table and column names | src/services/unit_tests/encryption.rs |
-
-**Total**: 14 tests
+**Total**: 32 tests
 
 ### services/account.rs
 
@@ -925,11 +874,10 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **563** |
+| **Inline Tests** | **532** |
 | validation.rs | 25 |
 | security.rs | 14 |
-| crypto.rs | 16 |
-| db.rs | 23 |
+| db.rs | 24 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
 | sql_queries.rs | 3 |
@@ -940,8 +888,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | user_database.rs | 13 |
 | legacy_database.rs | 17 |
 | services/auth.rs | 28 |
-| services/user_management.rs | 34 |
-| services/encryption.rs | 14 |
+| services/user_management.rs | 32 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
 | services/manufacturer.rs | 17 |
@@ -954,7 +901,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **Total** | **586** |
+| **Total** | **555** |
 
 ---
 

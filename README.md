@@ -539,8 +539,6 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details / 詳細は [�
   - [English](docs/developer/en/guides/DATABASE_CONFIGURATION.md) / [日本語](docs/developer/ja/guides/DATABASE_CONFIGURATION.md)
 - [Refresh] **Database Migration / データベースマイグレーション**
   - [English](docs/developer/en/guides/DATABASE_MIGRATION.md) / [日本語](docs/developer/ja/guides/DATABASE_MIGRATION.md)
-- [Key] **Encryption Management / 暗号化管理**
-  - [English](docs/developer/en/guides/ENCRYPTION_MANAGEMENT.md) / [日本語](docs/developer/ja/guides/ENCRYPTION_MANAGEMENT.md)
 - [User] **User Management / ユーザー管理**
   - [English](docs/developer/en/guides/USER_MANAGEMENT.md) / [日本語](docs/developer/ja/guides/USER_MANAGEMENT.md)
 - ⚙️ **Settings Management / 設定管理**

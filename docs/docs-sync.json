@@ -28,7 +28,6 @@
       "docs/developer/*/guides/I18N_IMPLEMENTATION.md",
       "docs/developer/*/guides/SETTINGS_MANAGEMENT.md",
       "docs/developer/*/guides/USER_MANAGEMENT.md",
-      "docs/developer/*/guides/ENCRYPTION_MANAGEMENT.md",
       "docs/developer/*/guides/DATABASE_CONFIGURATION.md",
       "docs/developer/*/guides/I18N_RESOURCES.md",
       "docs/developer/*/guides/FRONTEND_DESIGN_PHASE4.md",
@@ -275,16 +274,13 @@
     {
       "code": [
         "src/security.rs",
-        "src/crypto.rs",
         "src/validation.rs",
         "src/services/auth.rs",
         "src/services/session.rs",
-        "src/services/encryption.rs",
         "src/services/user_management.rs",
         "src/commands/mod.rs",
         "src/commands/auth.rs",
         "src/commands/user.rs",
-        "src/commands/encryption.rs",
         "capabilities/*.json",
         "tauri.conf.json"
       ],

@@ -1,11 +1,4 @@
 -- SQL_10000001: Create USERS table
---
--- ENCRYPTION_SALT: 16-byte cryptographically-random salt for the user's
--- Argon2 encryption-key derivation (used by services::encryption). Stored
--- per user so an attacker with a stolen DB cannot pre-compute a rainbow
--- table shared across every install — see Fable-5 review #15.
--- Column is BLOB and nullable so ALTER TABLE on legacy DBs succeeds;
--- the migration path backfills every existing row with a fresh salt.
 CREATE TABLE IF NOT EXISTS USERS (
     USER_ID INTEGER NOT NULL,
     NAME VARCHAR(128) NOT NULL UNIQUE,
@@ -17,23 +10,9 @@ CREATE TABLE IF NOT EXISTS USERS (
     MONTH_PERIOD_HOLIDAY_SHIFT INTEGER DEFAULT 0,
     YEAR_PERIOD_START_MONTH INTEGER DEFAULT 1,
     YEAR_PERIOD_START_DAY INTEGER DEFAULT 1,
-    ENCRYPTION_SALT BLOB,
     ENTRY_DT DATETIME NOT NULL,
     UPDATE_DT DATETIME,
     PRIMARY KEY(USER_ID)
-);
-
--- SQL_10000002: Create ENCRYPTED_FIELDS table
--- This table manages which fields are encrypted in the database
-CREATE TABLE IF NOT EXISTS ENCRYPTED_FIELDS (
-    FIELD_ID INTEGER NOT NULL,
-    TABLE_NAME VARCHAR(128) NOT NULL,
-    COLUMN_NAME VARCHAR(128) NOT NULL,
-    DESCRIPTION VARCHAR(256),
-    IS_ACTIVE INTEGER NOT NULL DEFAULT 1,
-    ENTRY_DT DATETIME NOT NULL,
-    PRIMARY KEY(FIELD_ID),
-    UNIQUE(TABLE_NAME, COLUMN_NAME)
 );
 
 -- SQL_10000003: Create I18N_RESOURCES table
@@ -1765,9 +1744,9 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 
 -- ============================================================================
 -- Password change: current-password prompt + error copy (Fable-5 review #1/#5)
--- The edit modal now asks for the current password before changing it so
--- the backend can re-encrypt every ENCRYPTED_FIELDS row with the old key
--- and commit the new hash + new ciphertext together (change_password_in_tx).
+-- The edit modal asks for the current password before changing it so the
+-- backend can re-wrap the user's database key with the new password
+-- (change_password_in_tx).
 -- ============================================================================
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2443, 'user_mgmt.current_password', 'en', 'Current password:', 'user_mgmt', 'Current-password label on the user edit modal', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2444, 'user_mgmt.current_password', 'ja', '現在のパスワード:', 'user_mgmt', 'ユーザー編集モーダルの現在のパスワードラベル', datetime('now'));
@@ -1873,8 +1852,6 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 -- User management: the administrator sets a new password for a general user who forgot theirs (latent-audit L23)
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2509, 'user_mgmt.reset_password_hint', 'en', 'To set a new password for a user who forgot theirs, enter it below. Leave it blank to keep the current password.', 'user_mgmt', 'Note above the password fields when the administrator edits another user', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2510, 'user_mgmt.reset_password_hint', 'ja', 'パスワードを忘れたユーザーには、下に新しいパスワードを入力して設定できます。空欄のままなら変更しません。', 'user_mgmt', '管理者が他のユーザーを編集するときのパスワード欄の案内', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2511, 'user_mgmt.reset_password_encrypted_data', 'en', 'This user has encrypted data, so a new password cannot be set here. The data could only be read with the old password.', 'user_mgmt', 'Password reset refused because the user has encrypted data', datetime('now'));
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2512, 'user_mgmt.reset_password_encrypted_data', 'ja', 'このユーザーには暗号化されたデータがあるため、ここでは新しいパスワードを設定できません。そのデータは元のパスワードでしか読めません。', 'user_mgmt', '暗号化データがあるためパスワード再設定を断ったときのメッセージ', datetime('now'));
 -- Shop management: return to the transaction window from the side trip
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2513, 'shop_mgmt.back_to_transaction', 'en', '← Back to transaction entry', 'shop_mgmt', 'Button: return to the transaction window from the shop master side trip', datetime('now'));
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT) VALUES (2514, 'shop_mgmt.back_to_transaction', 'ja', '← 入出金入力に戻る', 'shop_mgmt', '店舗マスタへの寄り道から入出金ウィンドウへ戻るボタン', datetime('now'));

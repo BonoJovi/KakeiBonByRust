@@ -133,7 +133,7 @@
 
 **動作:**
 - 対象はセッションのユーザーです。
-- 名前、パスワード、暗号化データの再暗号化を1つのトランザクションで保存します。
+- 名前、パスワード、新しいパスワードで包み直したデータファイルの鍵を1つのトランザクションで保存します（コマンド名の reencryption は旧方式の名残りです）。
 
 **エラー:**
 - `old_password_incorrect`: 今のパスワードが違う
@@ -193,4 +193,3 @@
 
 - `src/commands/user.rs`
 - `src/services/user_management.rs`
-- `src/services/encryption.rs`

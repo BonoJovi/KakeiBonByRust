@@ -17,7 +17,6 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
 - [インラインテスト](#インラインテスト)
   - [validation.rs](#validationrs)
   - [security.rs](#securityrs)
-  - [crypto.rs](#cryptors)
   - [db.rs](#dbrs)
   - [settings.rs](#settingsrs)
   - [database_key.rs](#database_keyrs)
@@ -26,7 +25,6 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
   - [legacy_database.rs](#legacy_databasers)
   - [services/auth.rs](#servicesauthrs)
   - [services/user_management.rs](#servicesuser_managementrs)
-  - [services/encryption.rs](#servicesencryptionrs)
   - [services/account.rs](#servicesaccountrs)
   - [services/category.rs](#servicescategoryrs)
   - [api_error.rs](#api_errorrs)
@@ -135,7 +133,7 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
 
 ### security.rs
 
-セキュリティ機能（パスワードハッシュ化、暗号化鍵導出）のテスト。
+セキュリティ機能（パスワードハッシュ化、鍵の導出）のテスト。
 
 | テスト関数 | 説明 | ファイル |
 |-----------|------|---------|
@@ -143,11 +141,11 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
 | `test_verify_password_success` | パスワード検証成功テスト | src/unit_tests/security.rs |
 | `test_verify_password_failure` | パスワード検証失敗テスト | src/unit_tests/security.rs |
 | `test_hash_uniqueness` | ハッシュの一意性テスト（同じパスワードで異なるハッシュ） | src/unit_tests/security.rs |
-| `test_derive_encryption_key` | 暗号化鍵の導出テスト | src/unit_tests/security.rs |
-| `test_derive_encryption_key_deterministic` | 暗号化鍵の決定性テスト（同じ入力で同じ鍵） | src/unit_tests/security.rs |
-| `test_derive_encryption_key_different_passwords` | 異なるパスワードで異なる鍵を生成 | src/unit_tests/security.rs |
-| `test_derive_encryption_key_different_salts` | 異なるsaltで異なる鍵を生成 | src/unit_tests/security.rs |
-| `test_derive_encryption_key_short_salt` | 短いsaltでのエラーハンドリング | src/unit_tests/security.rs |
+| `test_derive_key_for` | 暗号化鍵の導出テスト | src/unit_tests/security.rs |
+| `test_derive_key_for_deterministic` | 暗号化鍵の決定性テスト（同じ入力で同じ鍵） | src/unit_tests/security.rs |
+| `test_derive_key_for_different_passwords` | 異なるパスワードで異なる鍵を生成 | src/unit_tests/security.rs |
+| `test_derive_key_for_different_salts` | 異なるsaltで異なる鍵を生成 | src/unit_tests/security.rs |
+| `test_derive_key_for_short_salt` | 短いsaltでのエラーハンドリング | src/unit_tests/security.rs |
 | `test_empty_password_hash` | 空パスワードのハッシュ化 | src/unit_tests/security.rs |
 | `test_long_password` | 長いパスワードのハッシュ化 | src/unit_tests/security.rs |
 | `test_unicode_password` | Unicodeパスワードのハッシュ化 | src/unit_tests/security.rs |
@@ -155,31 +153,6 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
 | `should_not_equal_the_stored_hash_when_the_key_uses_the_hash_salt` | 保存済みハッシュのソルトで作った鍵が、そのハッシュと一致しない (Devin セキュリティレビュー 3回目) | src/unit_tests/security.rs |
 
 **合計**: 14件
-
-### crypto.rs
-
-AES-256-GCM暗号化・復号化のテスト。
-
-| テスト関数 | 説明 | ファイル |
-|-----------|------|---------|
-| `test_encrypt_decrypt_basic` | 基本的な暗号化・復号化 | src/unit_tests/crypto.rs |
-| `test_encrypt_produces_different_outputs` | 同じ平文でも異なる暗号文を生成 | src/unit_tests/crypto.rs |
-| `test_empty_string` | 空文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_long_string` | 長い文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_unicode_text` | Unicode文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_special_characters` | 特殊文字の暗号化 | src/unit_tests/crypto.rs |
-| `test_newlines_and_whitespace` | 改行・空白を含む文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_different_keys_produce_different_results` | 異なる鍵で異なる暗号文を生成 | src/unit_tests/crypto.rs |
-| `test_wrong_key_fails_decryption` | 間違った鍵での復号化失敗 | src/unit_tests/crypto.rs |
-| `test_corrupted_ciphertext` | 破損した暗号文の復号化失敗 | src/unit_tests/crypto.rs |
-| `test_invalid_base64` | 無効なBase64の復号化失敗 | src/unit_tests/crypto.rs |
-| `test_too_short_ciphertext` | 短すぎる暗号文の復号化失敗 | src/unit_tests/crypto.rs |
-| `test_numeric_strings` | 数値文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_json_like_string` | JSON形式文字列の暗号化 | src/unit_tests/crypto.rs |
-| `test_sql_like_string` | SQL形式文字列の暗号化 | src/unit_tests/crypto.rs |
-| `should_fail_to_decrypt_when_the_associated_data_differs` | 関連データが違うと復号に失敗する (Devin セキュリティレビュー 3回目) | src/unit_tests/crypto.rs |
-
-**合計**: 16件
 
 ### db.rs
 
@@ -210,8 +183,9 @@ AES-256-GCM暗号化・復号化のテスト。
 | `latent_m2_startup_repairs_header_category1_mismatch` | 明細と大分類が食い違うヘッダーを起動時に明細側の大分類へ戻し、口座も対応する側へ移す。明細が混在するヘッダーと整合しているヘッダーは変えない (潜在監査 M2) | src/latent_audit/db.rs |
 | `latent_m2_accounts_follow_category1_side` | 口座は新しい大分類が使う側へ移る (支出: FROM、収入: TO) (潜在監査 M2) | src/latent_audit/db.rs |
 | `latent_scan2_r3_2021_holidays_are_correct_and_repaired` | 新しい DB に 2021 年の正しい祝日 (07-22、07-23、08-08、08-09。07-19・08-11・10-11 ではない) が入り、古い版が誤った行を入れた DB も起動時の登録で直る (潜在スキャン scan2-R3) | src/latent_audit/db.rs |
+| `should_drop_the_field_encryption_when_an_older_database_is_migrated` | 旧版の ENCRYPTED_FIELDS テーブルと USERS.ENCRYPTION_SALT 列を起動時の移行で消し、ユーザーの行は残す。2 回目は何もしない | src/unit_tests/db.rs |
 
-**合計**: 23件
+**合計**: 24件
 
 ### settings.rs
 
@@ -454,10 +428,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_rename_and_set_the_password_together_when_a_new_username_is_given` | 再設定と一緒に渡した新しいユーザー名は同じトランザクションで保存される (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `should_keep_the_old_password_when_the_new_username_is_taken` | 使用中のユーザー名 → `DuplicateUsername`。パスワードも変わらない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `should_refuse_when_the_target_is_the_administrator` | 再設定は一般ユーザーだけ。管理者 → `InvalidRole`、パスワードは変わらない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
-| `should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets` | 管理者の再設定は、管理者に封をした写しから鍵を開けて新しいパスワードで包み直す。新しいパスワードで本人の金庫が開き、本人への通知日時と記録(誰が・誰の)が残る。暗号化済みの値があっても止めない | src/services/unit_tests/user_management.rs |
+| `should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets` | 管理者の再設定は、管理者に封をした写しから鍵を開けて新しいパスワードで包み直す。新しいパスワードで本人の金庫が開き、本人への通知日時と記録(誰が・誰の)が残る | src/services/unit_tests/user_management.rs |
 | `should_set_admin_password_when_recovery_code_is_right` | 管理者の復旧コードで新しいパスワードを設定できる。違うコードや管理者でない名前は `RecoveryCodeIncorrect`。小文字や前後の空白も受け付け、管理者の金庫と秘密の鍵が新しいパスワードで開き、記録が残る | src/services/unit_tests/user_management.rs |
-| `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | 暗号化項目にあるのが本人の NULL や他のユーザーの値だけなら、再設定は止めない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
-| `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` は ApiError の `password_reset_encrypted_data` コードになる (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `latent_m3_delete_user_removes_categories` | 一般ユーザー削除で CATEGORY1/2/3 と *_I18N も削除される (潜在監査 M3) | src/services/latent_audit/user_management.rs |
 | `latent_m3_reused_user_id_gets_default_categories` | 削除済み USER_ID を再利用した新ユーザーは既定の費目を持ち、旧ユーザーの費目を引き継がない (潜在監査 M3) | src/services/latent_audit/user_management.rs |
 | `latent_m13_create_rejects_blank_username` | 空 / 空白のみの名前でのユーザー作成を拒否 (潜在監査 M13) | src/services/latent_audit/user_management.rs |
@@ -467,30 +439,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_record_the_current_admin_name_when_the_admin_renamed_after_login` | 記録の管理者名は、ログイン後に名前を変えても今の名前 | src/services/unit_tests/user_management.rs |
 | `should_keep_the_reset_notice_when_the_user_saves_the_same_password` | 同じパスワードを保存しても再設定のお知らせは消えない | src/services/unit_tests/user_management.rs |
 
-**合計**: 34件
-
-### services/encryption.rs
-
-暗号化サービス（フィールド暗号化・再暗号化）のテスト。
-
-| テスト関数 | 説明 | ファイル |
-|-----------|------|---------|
-| `test_register_encrypted_field` | 暗号化フィールド登録テスト | src/services/unit_tests/encryption.rs |
-| `test_encrypt_decrypt_field` | フィールドの暗号化・復号化テスト | src/services/unit_tests/encryption.rs |
-| `test_re_encrypt_user_data` | ユーザーデータの再暗号化テスト | src/services/unit_tests/encryption.rs |
-| `test_decrypt_with_wrong_password_fails` | 間違ったパスワードでの復号化失敗 | src/services/unit_tests/encryption.rs |
-| `test_re_encrypt_user_data_preserves_per_row_plaintext` | 複数行の再暗号化で各行の平文が保持される (Fable-5 #14) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_uses_per_user_salt_not_user_id` | 同じ password/plaintext でもユーザーごとに ciphertext が異なる (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_decrypt_salt_survives_service_reconstruction` | salt を DB から再取得するため、新しい service インスタンスで round-trip が成立 (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_encrypt_errors_when_user_missing` | USERS 行が無い場合は user_id 由来 salt に fallback せずエラー (Fable-5 #15) | src/services/unit_tests/encryption.rs |
-| `test_register_encrypted_field_rejects_ineligible_fields` | USERS・ユーザー別でないテーブル・TEXT 以外/存在しないカラム・ビュー・WITHOUT ROWID テーブル・ROWID 列を宣言したテーブル・平文が既に入っているカラムの登録を拒否。カラム名は大文字小文字を区別しない (潜在監査 L27) | src/services/unit_tests/encryption.rs |
-| `latent_l27_password_change_survives_plaintext_column_registration` | USERS.NAME の登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs |
-| `latent_l27_password_change_survives_non_text_column_registration` | INTEGER カラムの登録を試みた後もパスワード変更が成功する (潜在監査 L27) | src/services/latent_audit/encryption.rs |
-| `should_fail_to_decrypt_when_a_value_is_copied_to_another_row` | 別の行に写した暗号文は復号に失敗する (Devin セキュリティレビュー 3回目) | src/services/unit_tests/encryption.rs |
-| `should_fail_to_decrypt_when_a_value_is_copied_to_another_column` | 別の列に写した暗号文は復号に失敗する (Devin セキュリティレビュー 3回目) | src/services/unit_tests/encryption.rs |
-| `should_decrypt_when_table_and_column_names_differ_only_in_case` | テーブル名・列名の大文字小文字の違いは関連データに影響しない | src/services/unit_tests/encryption.rs |
-
-**合計**: 14件
+**合計**: 32件
 
 ### services/account.rs
 
@@ -925,11 +874,10 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **563件** |
+| **インラインテスト** | **532件** |
 | validation.rs | 25 |
 | security.rs | 14 |
-| crypto.rs | 16 |
-| db.rs | 23 |
+| db.rs | 24 |
 | settings.rs | 18 |
 | api_error.rs | 11 |
 | sql_queries.rs | 3 |
@@ -940,8 +888,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | user_database.rs | 13 |
 | legacy_database.rs | 17 |
 | services/auth.rs | 28 |
-| services/user_management.rs | 34 |
-| services/encryption.rs | 14 |
+| services/user_management.rs | 32 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
 | services/manufacturer.rs | 17 |
@@ -954,7 +901,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **総計** | **586件** |
+| **総計** | **555件** |
 
 ---
 

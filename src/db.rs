@@ -161,10 +161,9 @@ impl Database {
         self.migrate_period_holiday_shift().await
             .map_err(|e| format!("Failed to migrate period holiday shift column: {}", e))?;
 
-        // Fable-5 review #15 — add ENCRYPTION_SALT to USERS and
-        // backfill legacy rows with per-user random salts.
-        self.migrate_encryption_salt().await
-            .map_err(|e| format!("Failed to migrate encryption salt column: {}", e))?;
+        // v3.0.0 — drop the unused field-by-field encryption.
+        self.migrate_drop_field_encryption().await
+            .map_err(|e| format!("Failed to drop the field encryption: {}", e))?;
 
         // PR15 (Fable-5 #20) — dedupe SHOPS and add UNIQUE(USER_ID,
         // SHOP_NAME). No-op after the first successful run and on
@@ -682,49 +681,23 @@ impl Database {
         Ok(())
     }
 
-    /// Fable-5 review #15 — per-user random salt for Argon2 key derivation.
-    ///
-    /// Adds `ENCRYPTION_SALT BLOB` to USERS if the column is absent, then
-    /// backfills every legacy row that has `ENCRYPTION_SALT IS NULL` with
-    /// a fresh cryptographically-random 16-byte salt. Safe on live DBs
-    /// because `ENCRYPTED_FIELDS` is unseeded in production and no
-    /// frontend path invokes `encrypt_field` / `decrypt_field` /
-    /// `re_encrypt_user_data`, so there is no existing ciphertext whose
-    /// old (predictable) salt we would have to preserve.
-    pub async fn migrate_encryption_salt(&self) -> Result<(), sqlx::Error> {
-        // Add the column (idempotent).
-        let has_column: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM pragma_table_info('USERS') WHERE name = 'ENCRYPTION_SALT'"
-        )
-        .fetch_one(&self.pool)
-        .await?;
+    /// Drop what the field-by-field encryption of versions before 3.0.0
+    /// left behind: the `ENCRYPTED_FIELDS` table (never had a field
+    /// registered) and the `USERS.ENCRYPTION_SALT` column. Whole database
+    /// files are encrypted instead. No-op once both are gone.
+    pub async fn migrate_drop_field_encryption(&self) -> Result<(), sqlx::Error> {
+        sqlx::query(sql_queries::DB_DROP_ENCRYPTED_FIELDS)
+            .execute(&self.pool)
+            .await?;
 
-        if has_column == 0 {
-            sqlx::query("ALTER TABLE USERS ADD COLUMN ENCRYPTION_SALT BLOB")
+        let has_salt_column: i64 = sqlx::query_scalar(sql_queries::DB_COUNT_USERS_ENCRYPTION_SALT_COLUMN)
+            .fetch_one(&self.pool)
+            .await?;
+        if has_salt_column > 0 {
+            sqlx::query(sql_queries::DB_DROP_USERS_ENCRYPTION_SALT)
                 .execute(&self.pool)
                 .await?;
         }
-
-        // Backfill any row whose salt is still NULL (new column, or a row
-        // that skipped the register path somehow). One UPDATE per row so
-        // every user ends up with a *different* salt — the whole point of
-        // the fix is that attackers can't share a rainbow table across
-        // users.
-        let user_ids: Vec<i64> = sqlx::query_scalar(
-            "SELECT USER_ID FROM USERS WHERE ENCRYPTION_SALT IS NULL"
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        for user_id in user_ids {
-            let salt = crate::security::generate_encryption_salt();
-            sqlx::query("UPDATE USERS SET ENCRYPTION_SALT = ? WHERE USER_ID = ?")
-                .bind(salt.as_slice())
-                .bind(user_id)
-                .execute(&self.pool)
-                .await?;
-        }
-
         Ok(())
     }
 
