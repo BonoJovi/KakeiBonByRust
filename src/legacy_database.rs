@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use sqlx::sqlite::SqlitePool;
 use sqlx::{Row, SqliteConnection};
 use zeroize::Zeroizing;
-use crate::consts::{ADMIN_KEY_LEN, ROLE_ADMIN, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_MOVING_SUFFIX};
+use crate::consts::{ADMIN_KEY_LEN, ROLE_ADMIN};
 #[cfg(test)]
 use crate::consts::DB_FILE_NAME;
 use crate::database_key::{decode_admin_public_key, WrappedKey};
@@ -20,7 +20,8 @@ use crate::db::Database;
 use crate::services::key_store;
 use crate::sql_queries;
 use crate::user_database::{
-    add_empty_user_database, create_admin_keys, get_user_db_path, remove_database_files,
+    add_empty_user_database, create_admin_keys, discard_moved_user_database,
+    finish_moved_user_database, get_moving_user_db_path, get_user_db_path, remove_database_files,
     UserDatabaseError,
 };
 
@@ -127,9 +128,10 @@ pub async fn prepare_user_database(
     };
     move_legacy_user_data(&mut tx, user_db_dir, legacy_path, user_id, password, &admin_public_key).await?;
     if let Err(e) = tx.commit().await {
-        remove_database_files(&get_user_db_path(user_db_dir, user_id))?;
+        discard_moved_user_database(user_db_dir, user_id)?;
         return Err(e.into());
     }
+    finish_moved_user_database(user_db_dir, user_id)?;
 
     remove_legacy_database_if_all_moved(common_pool, legacy_path).await;
     Ok(recovery_code)
@@ -137,9 +139,13 @@ pub async fn prepare_user_database(
 
 /// Give the user a database key (inside the caller's transaction) and an
 /// encrypted database holding their own rows from the older database,
-/// wrapped with `password`. Returns the password wrap. If anything fails,
-/// nothing is left under the user's file name; the caller's rollback drops
-/// the key.
+/// wrapped with `password`. Returns the password wrap.
+///
+/// The file stays under its moving name (`get_moving_user_db_path`) until
+/// the caller has committed and calls `finish_moved_user_database`; if the
+/// caller fails before committing, it removes the moving file with
+/// `discard_moved_user_database`. An app stopped between the commit and
+/// the rename is finished at the next login (`open_user_database`).
 ///
 /// A file already under the user's name is never touched: without a key
 /// row it means the common database was lost or replaced after this user
@@ -163,49 +169,20 @@ pub async fn move_legacy_user_data(
             path.display()
         )));
     }
-    let moving_path = get_moving_path(&path);
-    // Only ever written by a move, so a leftover is from one that stopped.
+    let moving_path = get_moving_user_db_path(user_db_dir, user_id);
+    // The user has no key yet, so a file under this name is left from a
+    // move whose transaction never committed: it can never be opened.
     remove_database_files(&moving_path)?;
     let (db, password_wrap) = add_empty_user_database(
         common_connection, user_db_dir, &moving_path, user_id, password, admin_public_key,
     ).await?;
     let copied = copy_own_rows(&db, legacy_path, user_id).await;
     db.close().await;
-    let finished = copied.and_then(|()| finish_move(&moving_path, &path));
-    if let Err(e) = finished {
+    if let Err(e) = copied {
         remove_database_files(&moving_path)?;
         return Err(e);
     }
     Ok(password_wrap)
-}
-
-fn get_moving_path(path: &Path) -> PathBuf {
-    append_to_path(path, USER_DB_MOVING_SUFFIX)
-}
-
-/// Give the finished file its real name, unless one appeared meanwhile.
-fn finish_move(moving_path: &Path, path: &Path) -> Result<(), UserDatabaseError> {
-    if path.exists() {
-        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
-    }
-    // Side files first: a WAL that was not checkpointed at close still holds
-    // committed rows, and must sit beside the main file under its new name.
-    for suffix in SQLITE_SIDE_FILE_SUFFIXES {
-        let side_from = append_to_path(moving_path, suffix);
-        if side_from.exists() {
-            let side_to = append_to_path(path, suffix);
-            std::fs::rename(&side_from, &side_to)
-                .map_err(|e| UserDatabaseError::File(format!("{}: {}", side_to.display(), e)))?;
-        }
-    }
-    std::fs::rename(moving_path, path)
-        .map_err(|e| UserDatabaseError::File(format!("{}: {}", path.display(), e)))
-}
-
-fn append_to_path(path: &Path, suffix: &str) -> PathBuf {
-    let mut appended = path.as_os_str().to_os_string();
-    appended.push(suffix);
-    PathBuf::from(appended)
 }
 
 /// Copy the whole older database into the new encrypted one, then drop
