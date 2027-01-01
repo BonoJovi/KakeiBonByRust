@@ -193,6 +193,30 @@ async fn should_delete_the_older_database_only_when_every_user_has_moved() {
 }
 
 #[tokio::test]
+async fn should_delete_the_older_unencrypted_backups_with_the_older_database() {
+    let setup = setup_legacy().await;
+    let dir = setup.legacy_path.parent().expect("dir").to_path_buf();
+    let backup = dir.join(format!("{}{}20261231_120000_000", crate::consts::DB_FILE_NAME, RECALCULATION_BACKUP_MARKER));
+    let journal = dir.join(format!("{}{}20261231_120000_000.changes.json", crate::consts::DB_FILE_NAME, RECALCULATION_BACKUP_MARKER));
+    std::fs::write(&backup, b"everyone's data").expect("backup");
+    std::fs::write(&journal, b"{}").expect("journal");
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+
+    for (user_id, role, password) in [
+        (TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD),
+        (TEST_USER_ID, ROLE_USER, TEST_USER_PASSWORD),
+    ] {
+        prepare(&setup, user_id, role, password).await.expect("move");
+    }
+    assert!(backup.exists(), "kept while someone has not moved");
+    prepare(&setup, TEST_OTHER_USER_ID, ROLE_USER, TEST_USER_PASSWORD).await.expect("other");
+
+    assert!(!backup.exists());
+    assert!(!journal.exists());
+    assert!(dir.join(COMMON_DB_FILE_NAME).exists());
+}
+
+#[tokio::test]
 async fn should_do_nothing_when_the_user_has_already_moved() {
     let setup = setup_legacy().await;
     import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
