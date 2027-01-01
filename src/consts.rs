@@ -38,6 +38,11 @@ pub const USER_DB_MOVING_SUFFIX: &str = ".moving";
 /// (`<db file>.backup_before_recalc_<time>`, plus its change journal in
 /// older versions).
 pub const RECALCULATION_BACKUP_MARKER: &str = ".backup_before_recalc_";
+/// `YYYYMMDD` and `HHMMSS` in that time stamp.
+pub const RECALCULATION_BACKUP_DATE_LEN: usize = 8;
+pub const RECALCULATION_BACKUP_TIME_LEN: usize = 6;
+/// Added to a backup's name for its change journal in older versions.
+pub const RECALCULATION_JOURNAL_EXTENSION: &str = ".changes.json";
 
 // Language constants
 pub const LANG_ENGLISH: &str = "en";

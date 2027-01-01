@@ -12,7 +12,10 @@ use std::path::{Path, PathBuf};
 use sqlx::sqlite::SqlitePool;
 use sqlx::{Row, SqliteConnection};
 use zeroize::Zeroizing;
-use crate::consts::{ADMIN_KEY_LEN, RECALCULATION_BACKUP_MARKER, ROLE_ADMIN};
+use crate::consts::{
+    ADMIN_KEY_LEN, RECALCULATION_BACKUP_DATE_LEN, RECALCULATION_BACKUP_MARKER,
+    RECALCULATION_BACKUP_TIME_LEN, RECALCULATION_JOURNAL_EXTENSION, ROLE_ADMIN,
+};
 #[cfg(test)]
 use crate::consts::DB_FILE_NAME;
 use crate::database_key::{decode_admin_public_key, WrappedKey};
@@ -274,10 +277,31 @@ async fn try_remove_legacy_database(common_pool: &SqlitePool, legacy_path: &Path
     if pending == 0 || key_store::count_users_without_database_key(common_pool).await? > 0 {
         return Ok(());
     }
-    remove_database_files(legacy_path)?;
+    // Backups first: if one cannot be deleted, the older database is still
+    // there and the next start tries both again.
     remove_legacy_recalculation_backups(legacy_path)?;
+    remove_database_files(legacy_path)?;
     sqlx::query(sql_queries::LEGACY_FINISH_MIGRATION).execute(common_pool).await?;
     Ok(())
+}
+
+/// What the recalculation put after the marker: `YYYYMMDD_HHMMSS`, then
+/// milliseconds (`_mmm`, newer versions) and a counter (`_N`, when the name
+/// was taken), then `.changes.json` for the journal or a SQLite side file.
+/// Anything else (an archive the user made of a backup, say) is not ours.
+fn is_recalculation_backup_suffix(suffix: &str) -> bool {
+    let base = [RECALCULATION_JOURNAL_EXTENSION, "-wal", "-shm"]
+        .iter()
+        .find_map(|ending| suffix.strip_suffix(ending))
+        .unwrap_or(suffix);
+    let mut parts = base.split('_');
+    let is_digits = |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
+    let (Some(date), Some(time)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    is_digits(date, RECALCULATION_BACKUP_DATE_LEN)
+        && is_digits(time, RECALCULATION_BACKUP_TIME_LEN)
+        && parts.all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The bulk recalculation of older versions left unencrypted copies of the
@@ -290,7 +314,11 @@ fn remove_legacy_recalculation_backups(legacy_path: &Path) -> Result<(), UserDat
     let prefix = format!("{}{}", file_name.to_string_lossy(), RECALCULATION_BACKUP_MARKER);
     let entries = std::fs::read_dir(dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_recalculation_backup = name
+            .strip_prefix(&prefix)
+            .is_some_and(is_recalculation_backup_suffix);
+        if is_recalculation_backup {
             std::fs::remove_file(entry.path())
                 .map_err(|e| UserDatabaseError::File(format!("{}: {}", entry.path().display(), e)))?;
         }
