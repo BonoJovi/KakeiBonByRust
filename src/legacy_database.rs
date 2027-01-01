@@ -146,6 +146,9 @@ pub async fn move_legacy_user_data(
     if !legacy_path.exists() {
         return Err(UserDatabaseError::NoLegacyDatabase);
     }
+    // The user has no key yet, so a file under their id can only be left
+    // from a move that stopped midway; it cannot be opened without a key.
+    remove_user_database_files(user_db_dir, user_id)?;
     let (db, password_wrap) =
         add_empty_user_database(common_connection, user_db_dir, user_id, password, admin_public_key).await?;
     let copied = copy_own_rows(&db, legacy_path, user_id).await;
