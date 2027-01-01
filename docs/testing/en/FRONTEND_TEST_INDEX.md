@@ -53,6 +53,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/transaction-detail-hidden-category.test.js** - Boots the real detail page: editing a detail whose category2 (with its category3) or category3 alone is hidden keeps the category on a memo-only save, the hidden entry being offered with `common.disabled_label` (latent-audit scan2-T3) (2)
 - **pages/transaction-detail-product-suggest.test.js** - Boots the real detail page: the medium and minor categories come before the item name; the item name field has a short placeholder and a tooltip hint; focusing the empty field lists product suggestions with the detail's categories (`category1Code` / `category2Code` / `category3Code`); no list appears when focus has already left the field; typing while the focus search is pending does not show its stale answer; picking a suggestion closes the list for good (6)
 - **pages/transaction-management-page.test.js** - Boots the real transaction page against `transaction-management.html`: saving a header without details shows no ¥0 recalc prompt and completes the save flow (latent-audit H4); a blank transaction date is rejected with `validation.required` before sending (latent-audit L8); deleting the only row on the last page moves back to the last page, and a late older page response does not overwrite a newer one (latent-audit L5) (4)
+- **pages/user-management-reset-log.test.js** - The password reset record on the user management page (admin session): who reset whose password and when, in the order the backend returns it, with the time in local time; an empty record shows `user_mgmt.reset_log_empty` (2)
 - **pages/user-management-page.test.js** - Boots the real user management page (admin session): a whitespace-only username is rejected with the required-field message before `create_general_user`, while a normal name still reaches it (latent-audit M13); an admin sees the Add User button and its footer (latent-audit L30); created and updated times are shown in local time, not as stored UTC (4)
 - **pages/user-management-delete-last-user.test.js** - Boots the real user management page (admin session): when the backend refuses to delete the last general user (`last_general_user`), the screen shows `user_mgmt.last_general_user` instead of the generic failure with the English backend text (latent-audit scan2-C5) (1)
 - **pages/user-management-delete-page.test.js** - Boots the real user management page (admin session): only general user rows have a delete button; the delete button opens the delete window with the user name as it is; Cancel and × close it without deleting; after a cancel, the user picked last is deleted; a successful delete shows `user_mgmt.user_deleted`, reloads the list and closes the window; a `not_found` error shows `error.delete_user_failed` with the backend message and keeps the window open; `admin_protected` shows `user_mgmt.admin_protected`; a name with HTML markup is shown as plain text (9)
@@ -120,6 +121,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **pages/dashboard-recalc-confirm.test.js** - Boots the real dashboard: "Recalculate all header totals" asks in the app's confirmation window instead of the native confirm(); Cancel runs nothing and the confirm button runs the recalculation (2)
 - **confirm-dialog.test.js** - `confirm-dialog.js`: the app confirmation window shows the message (line breaks kept), title and button labels, answers true only for the confirm button (false for Cancel, ×, Esc and a click outside), moves Tab / Shift+Tab between its buttons with the focus on Cancel first, shows markup in the message as text, uses the danger color for deletions, and answers an earlier open question with false (10)
 - **no-native-confirm.test.js** - No script in `res/js` calls the native `confirm()`, either bare or through `window.` / `self.` / `globalThis.` (a method of another object such as `obj.confirm(` is not counted) (1)
+- **pages/index-admin-recovery.test.js** - Administrator recovery on the login page (admin-recovery.js via menu.js): after setup the recovery code is shown once before the login form and removed when confirmed; "Forgot the administrator password?" opens a form that sends the name, code and new password, an empty code is stopped before sending, a wrong name or code shows `recovery.invalid`, a right one returns to the login form with `recovery.success`; a login whose password the administrator set shows `login.password_reset_notice` as a warning that stays (5)
 - **pages/index-setup-page.test.js** - Boots the real setup forms (menu.js on index.html): a blank username is stopped before `register_admin`, a backend "Username cannot be empty" is reported as the username error (not the password one), and `duplicate_name` shows `error.username_duplicate` (latent-audit L25) (3)
 - **pages/category-management-page.test.js** - Boots the real category management page: moving or showing a category that no longer exists shows `category_mgmt.not_found` and reloads the tree (latent-audit L19) (2)
 - **pages/category-management-move-buttons.test.js** - Boots the real category management page: the first / last *visible* CATEGORY2 and CATEGORY3 have their ↑ / ↓ disabled, ignoring hidden siblings listed after them; hidden rows have no ↑/↓ (latent-audit scan2-M5) (2)
@@ -205,6 +207,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/transaction-detail-product-suggest.test.js | 6 |
 | pages/transaction-management-page.test.js | 4 |
 | pages/user-management-page.test.js | 4 |
+| pages/user-management-reset-log.test.js | 2 |
 | pages/user-management-delete-last-user.test.js | 1 |
 | pages/user-management-delete-page.test.js | 9 |
 | pages/index-logout-hides-user-setup.test.js | 3 |
@@ -271,6 +274,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | pages/dashboard-recalc-confirm.test.js | 2 |
 | confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
+| pages/index-admin-recovery.test.js | 5 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

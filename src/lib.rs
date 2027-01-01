@@ -63,6 +63,9 @@ pub struct AppState {
     pub i18n: Arc<Mutex<I18nService>>,
     /// The logged-in user's encrypted database; `None` while logged out.
     pub user_database: tokio::sync::RwLock<Option<Arc<user_database::UserDatabase>>>,
+    /// The administrator's secret key while the administrator is logged
+    /// in (to set a new password for a user); `None` otherwise.
+    pub admin_secret_key: Mutex<Option<zeroize::Zeroizing<[u8; consts::ADMIN_KEY_LEN]>>>,
     pub session: Arc<SessionState>,
 }
 
@@ -97,6 +100,8 @@ pub fn run() {
             commands::user::update_general_user_info,
             commands::user::update_general_user_with_reencryption,
             commands::user::reset_general_user_password,
+            commands::user::reset_admin_password_with_recovery_code,
+            commands::user::list_password_reset_log,
             commands::user::update_admin_user_info,
             commands::user::update_admin_user_with_reencryption,
             commands::user::delete_general_user_info,
@@ -224,6 +229,7 @@ pub fn run() {
                 settings: Arc::new(Mutex::new(settings)),
                 i18n: Arc::new(Mutex::new(i18n)),
                 user_database: tokio::sync::RwLock::new(None),
+                admin_secret_key: Mutex::new(None),
                 session: Arc::new(SessionState::new()),
             });
 

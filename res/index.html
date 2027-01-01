@@ -39,6 +39,42 @@
                     <div id="setup-message" class="message"></div>
                 </div>
             </div>
+
+            <div id="recovery-code-panel" class="hidden">
+                <div class="setup-container">
+                    <h2 data-i18n="recovery.code_title">Write down your recovery code</h2>
+                    <p class="recovery-description" data-i18n="recovery.code_description">If you forget the administrator password, this code is the only way to set a new one.</p>
+                    <p id="recovery-code-value" class="recovery-code"></p>
+                    <button type="button" id="recovery-code-done" class="btn-primary" data-i18n="recovery.code_done">I have written it down</button>
+                </div>
+            </div>
+
+            <div id="admin-recovery" class="hidden">
+                <div class="setup-container">
+                    <h2 data-i18n="recovery.title">Reset Administrator Password</h2>
+                    <form id="admin-recovery-form">
+                        <div class="form-group">
+                            <label for="recovery-username" data-i18n="recovery.username">Administrator name:</label>
+                            <input type="text" id="recovery-username" name="recovery-username" lang="en" inputmode="latin" required />
+                        </div>
+                        <div class="form-group">
+                            <label for="recovery-code" data-i18n="recovery.code_label">Recovery code:</label>
+                            <input type="text" id="recovery-code" name="recovery-code" lang="en" inputmode="latin" autocomplete="off" required />
+                        </div>
+                        <div class="form-group">
+                            <label for="recovery-password" data-i18n="recovery.new_password">New password (minimum 16 characters):</label>
+                            <input type="password" id="recovery-password" name="recovery-password" required minlength="16" />
+                        </div>
+                        <div class="form-group">
+                            <label for="recovery-password-confirm" data-i18n="recovery.new_password_confirm">New password (Confirm):</label>
+                            <input type="password" id="recovery-password-confirm" name="recovery-password-confirm" required />
+                        </div>
+                        <button type="submit" class="btn-primary" data-i18n="recovery.submit">Set New Password</button>
+                    </form>
+                    <button type="button" id="admin-recovery-back" class="link-button" data-i18n="recovery.back">Back to login</button>
+                    <div id="admin-recovery-message" class="message"></div>
+                </div>
+            </div>
             
             <div id="user-setup" class="hidden">
                 <div class="setup-container">
@@ -77,6 +113,7 @@
                     <button type="submit" class="btn-primary" data-i18n="login.button">Login</button>
                 </form>
                 <div id="login-message" class="message"></div>
+                <button type="button" id="forgot-admin-password" class="link-button" data-i18n="recovery.forgot_link">Forgot the administrator password?</button>
             </div>
             
             <div id="app-content" class="hidden">

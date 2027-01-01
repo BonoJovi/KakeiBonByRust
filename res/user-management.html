@@ -62,6 +62,25 @@
                     </div>
                 </div>
 
+                <!-- Password reset record (administrator only) -->
+                <div class="section hidden" id="password-reset-log-section">
+                    <div class="section-header">
+                        <h2 data-i18n="user_mgmt.reset_log_title">Password Reset Record</h2>
+                    </div>
+                    <p data-i18n="user_mgmt.reset_log_description">Each time the administrator set a new password for someone. This record cannot be changed or deleted.</p>
+                    <table id="password-reset-log-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="user_mgmt.reset_log_date">Date</th>
+                                <th data-i18n="user_mgmt.reset_log_admin">Administrator</th>
+                                <th data-i18n="user_mgmt.reset_log_target">User</th>
+                            </tr>
+                        </thead>
+                        <tbody id="password-reset-log"></tbody>
+                    </table>
+                    <p id="password-reset-log-empty" class="hidden" data-i18n="user_mgmt.reset_log_empty">No password has been reset.</p>
+                </div>
+
                 <!-- Period Settings Modal -->
                 <div id="period-settings-modal" class="modal hidden">
                     <div class="modal-content">

@@ -50,6 +50,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [pages/transaction-detail-product-suggest.test.js](#pagestransaction-detail-product-suggesttestjs)
   - [pages/transaction-management-page.test.js](#pagestransaction-management-pagetestjs)
   - [pages/user-management-page.test.js](#pagesuser-management-pagetestjs)
+  - [pages/user-management-reset-log.test.js](#pagesuser-management-reset-logtestjs)
   - [pages/user-management-delete-last-user.test.js](#pagesuser-management-delete-last-usertestjs)
   - [pages/user-management-delete-page.test.js](#pagesuser-management-delete-pagetestjs)
   - [pages/index-logout-hides-user-setup.test.js](#pagesindex-logout-hides-user-setuptestjs)
@@ -116,6 +117,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [pages/dashboard-recalc-confirm.test.js](#pagesdashboard-recalc-confirmtestjs)
   - [confirm-dialog.test.js](#confirm-dialogtestjs)
   - [no-native-confirm.test.js](#no-native-confirmtestjs)
+  - [pages/index-admin-recovery.test.js](#pagesindex-admin-recoverytestjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
   - [pages/category-management-move-buttons.test.js](#pagescategory-management-move-buttonstestjs)
@@ -822,6 +824,21 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should show the created and updated times in local time when they are stored in UTC` | 作成日時・更新日時を、保存された UTC のままではなくローカル時刻 (JST) で表示する。更新日時が空なら「-」 |
 
 **ファイル**: tests/frontend/pages/user-management-page.test.js
+
+---
+
+### pages/user-management-reset-log.test.js
+
+ユーザー管理画面のパスワード再設定の記録 (管理者セッション)。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should list who reset whose password and when for the administrator` | 誰が・誰の・いつ再設定したかを、バックエンドが返す順(新しい順)にローカル時刻で表示する |
+| `should say so when no password has been reset` | 記録がなければ `user_mgmt.reset_log_empty` を表示する |
+
+**ファイル**: tests/frontend/pages/user-management-reset-log.test.js
 
 ---
 
@@ -1856,6 +1873,24 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/index-admin-recovery.test.js
+
+ログイン画面の管理者の復旧 (menu.js から呼ぶ admin-recovery.js)。
+
+**テスト数**: 5件
+
+| テスト | 説明 |
+|--------|------|
+| `should show the recovery code once before the login form when setup succeeds` | 初回設定のあと、ログインフォームより先に復旧コードを1回だけ表示し、「書き留めました」で画面から消す |
+| `should show one message for a wrong name or code when the recovery is refused` | 名前かコードが違うときは、どちらでも `recovery.invalid` を表示 |
+| `should not send the form when the recovery code is empty` | 復旧コードが空なら送らず `recovery.code_required` を表示 |
+| `should return to the login form with a success message when the code is right` | 正しいコードなら名前・コード・新しいパスワードを送り、ログインフォームに戻って `recovery.success` を表示 |
+| `should show the reset notice when the administrator set the password` | 管理者が再設定したユーザーのログインでは `login.password_reset_notice` を消えない警告として表示 |
+
+**ファイル**: tests/frontend/pages/index-admin-recovery.test.js
+
+---
+
 ### pages/index-setup-page.test.js
 
 初回セットアップ画面 (`index.html` 上の menu.js) の回帰テスト (潜在監査 L25)。
@@ -2397,6 +2432,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/transaction-detail-product-suggest.test.js | 6 |
 | pages/transaction-management-page.test.js | 4 |
 | pages/user-management-page.test.js | 4 |
+| pages/user-management-reset-log.test.js | 2 |
 | pages/user-management-delete-last-user.test.js | 1 |
 | pages/user-management-delete-page.test.js | 9 |
 | pages/index-logout-hides-user-setup.test.js | 3 |
@@ -2463,6 +2499,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/dashboard-recalc-confirm.test.js | 2 |
 | confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
+| pages/index-admin-recovery.test.js | 5 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

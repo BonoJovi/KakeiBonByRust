@@ -7,14 +7,14 @@ use crate::sql_queries;
 use crate::validation::validate_password;
 use crate::validation::validate_password_confirmation;
 use super::{close_user_database, get_session_user};
-use crate::types::auth::AdminRegistration;
+use crate::types::auth::{AdminRegistration, LoginResponse};
 
 #[tauri::command]
 pub async fn login_user(
     username: String,
     password: String,
     state: tauri::State<'_, AppState>
-) -> Result<services::session::User, api_error::ApiError> {
+) -> Result<LoginResponse, api_error::ApiError> {
     // Every login attempt starts from a clean session so no user or
     // side-trip state from a previous login can leak into the new one
     state.session.clear_all();
@@ -40,6 +40,17 @@ pub async fn login_user(
             .await
             .map_err(services::auth::AuthError::from)?;
             *state.user_database.write().await = Some(Arc::new(user_database));
+            let admin_secret_key = user_database::open_admin_secret_key(
+                state.db.pool(),
+                user.user_id,
+                &password,
+            )
+            .await
+            .map_err(services::auth::AuthError::from)?;
+            *state.admin_secret_key.lock().await = admin_secret_key;
+            let password_reset_dt = services::key_store::get_user_database_key(state.db.pool(), user.user_id)
+                .await?
+                .and_then(|stored| stored.password_reset_dt);
 
             let session_user = services::session::User {
                 user_id: user.user_id,
@@ -47,7 +58,7 @@ pub async fn login_user(
                 role: user.role,
             };
             state.session.set_user(session_user.clone());
-            Ok(session_user)
+            Ok(LoginResponse { user: session_user, password_reset_dt })
         }
         None => Err(api_error::ApiError::auth_invalid_credentials()),
     }

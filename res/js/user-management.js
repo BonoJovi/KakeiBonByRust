@@ -15,6 +15,7 @@ import { fitWindowToScreen } from './window-fit.js';
 import { formatUtcAsLocalDateTime } from './format-local-date.js';
 import { showToast } from './toast.js';
 import { mapMasterErrorCode, formatApiError } from './master-crud.js';
+import { loadPasswordResetLog } from './user-management-reset-log.js';
 
 let currentUsers = [];
 let editingUserId = null;
@@ -82,6 +83,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     console.log('[DOMContentLoaded] Loading users');
     await loadUsers();
+    if (user.role === ROLE_ADMIN) {
+        await loadPasswordResetLog();
+    }
     
     console.log('[DOMContentLoaded] Fitting window to screen');
     await fitWindowToScreen();

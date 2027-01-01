@@ -360,7 +360,8 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_rename_and_set_the_password_together_when_a_new_username_is_given` | 再設定と一緒に渡した新しいユーザー名は同じトランザクションで保存される (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `should_keep_the_old_password_when_the_new_username_is_taken` | 使用中のユーザー名 → `DuplicateUsername`。パスワードも変わらない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `should_refuse_when_the_target_is_the_administrator` | 再設定は一般ユーザーだけ。管理者 → `InvalidRole`、パスワードは変わらない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
-| `should_refuse_when_the_user_has_encrypted_values` | 有効な暗号化項目に値を持つユーザー → `EncryptedDataPresent`、パスワードは変わらない。その値は古いパスワードでしか復号できないため (潜在監査 L23) | src/services/unit_tests/user_management.rs |
+| `should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets` | 管理者の再設定は、管理者に封をした写しから鍵を開けて新しいパスワードで包み直す。新しいパスワードで本人の金庫が開き、本人への通知日時と記録(誰が・誰の)が残る。暗号化済みの値があっても止めない | src/services/unit_tests/user_management.rs |
+| `should_set_admin_password_when_recovery_code_is_right` | 管理者の復旧コードで新しいパスワードを設定できる。違うコードや管理者でない名前は `RecoveryCodeIncorrect`。小文字や前後の空白も受け付け、管理者の金庫と秘密の鍵が新しいパスワードで開き、記録が残る | src/services/unit_tests/user_management.rs |
 | `should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it` | 暗号化項目にあるのが本人の NULL や他のユーザーの値だけなら、再設定は止めない (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `should_map_encrypted_data_present_to_its_own_api_code_when_converted` | `EncryptedDataPresent` は ApiError の `password_reset_encrypted_data` コードになる (潜在監査 L23) | src/services/unit_tests/user_management.rs |
 | `latent_m3_delete_user_removes_categories` | 一般ユーザー削除で CATEGORY1/2/3 と *_I18N も削除される (潜在監査 M3) | src/services/latent_audit/user_management.rs |

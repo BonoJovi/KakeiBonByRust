@@ -1,5 +1,6 @@
 use super::*;
 use crate::consts;
+use crate::services::key_store;
 use crate::test_helpers::database::{setup_test_db, create_test_admin, register_test_admin};
 
 #[tokio::test]
@@ -468,14 +469,27 @@ async fn register_encrypted_test_column(pool: &SqlitePool) {
         .unwrap();
 }
 
+/// The administrator as the reset command sees them: the session user and
+/// the secret key opened at login.
+async fn test_admin_session(
+    pool: &SqlitePool,
+) -> (crate::types::session::User, zeroize::Zeroizing<[u8; crate::consts::ADMIN_KEY_LEN]>) {
+    let admin_id = create_test_admin(pool, "admin", "admin_password123456").await;
+    let secret = crate::user_database::open_admin_secret_key(pool, admin_id, "admin_password123456")
+        .await
+        .unwrap()
+        .unwrap();
+    (crate::types::session::User { user_id: admin_id, name: "admin".to_string(), role: ROLE_ADMIN }, secret)
+}
+
 #[tokio::test]
 async fn should_set_the_new_password_when_an_administrator_resets_a_general_user() {
     let pool = setup_test_db().await;
-    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
     let service = UserManagementService::new(pool.clone());
     let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
 
-    service.reset_general_user_password(user_id, "new_password_123456", None).await.unwrap();
+    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
 
     let hash = stored_password_hash(&pool, user_id).await;
     assert!(verify_password("new_password_123456", &hash).unwrap());
@@ -488,12 +502,12 @@ async fn should_set_the_new_password_when_an_administrator_resets_a_general_user
 #[tokio::test]
 async fn should_rename_and_set_the_password_together_when_a_new_username_is_given() {
     let pool = setup_test_db().await;
-    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
     let service = UserManagementService::new(pool.clone());
     let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
 
     service
-        .reset_general_user_password(user_id, "new_password_123456", Some("renamed"))
+        .reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", Some("renamed"))
         .await
         .unwrap();
 
@@ -504,13 +518,13 @@ async fn should_rename_and_set_the_password_together_when_a_new_username_is_give
 #[tokio::test]
 async fn should_keep_the_old_password_when_the_new_username_is_taken() {
     let pool = setup_test_db().await;
-    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
     let service = UserManagementService::new(pool.clone());
     let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
     service.register_general_user("other", "other_password_1234").await.unwrap();
 
     let result = service
-        .reset_general_user_password(user_id, "new_password_123456", Some("other"))
+        .reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", Some("other"))
         .await;
 
     assert!(matches!(result, Err(UserManagementError::DuplicateUsername)), "{result:?}");
@@ -520,38 +534,72 @@ async fn should_keep_the_old_password_when_the_new_username_is_taken() {
 #[tokio::test]
 async fn should_refuse_when_the_target_is_the_administrator() {
     let pool = setup_test_db().await;
-    let admin_id = create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
+    let admin_id = admin.user_id;
     let service = UserManagementService::new(pool.clone());
 
-    let result = service.reset_general_user_password(admin_id, "new_password_123456", None).await;
+    let result = service.reset_general_user_password(&admin, &admin_secret, admin_id, "new_password_123456", None).await;
 
     assert!(matches!(result, Err(UserManagementError::InvalidRole)), "{result:?}");
     assert!(verify_password("admin_password123456", &stored_password_hash(&pool, admin_id).await).unwrap());
 }
 
 #[tokio::test]
-async fn should_refuse_when_the_user_has_encrypted_values() {
+async fn should_record_the_reset_and_keep_the_data_openable_when_an_administrator_resets() {
+    // The user's data no longer has to be re-encrypted (it used to be
+    // refused when the user had encrypted values): the database key is
+    // opened from the administrator's sealed copy and wrapped again.
     let pool = setup_test_db().await;
-    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
     let service = UserManagementService::new(pool.clone());
     let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
-    register_encrypted_test_column(&pool).await;
-    sqlx::query("INSERT INTO L23_SECRETS (USER_ID, SECRET_NOTE) VALUES (?, 'ciphertext')")
-        .bind(user_id)
-        .execute(&pool)
+
+    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
+
+    let user_database = crate::user_database::open_user_database(
+        &pool, service.user_db_dir(), user_id, "new_password_123456",
+    ).await.expect("the new password opens the user's database");
+    user_database.close().await;
+    let stored = key_store::get_user_database_key(&pool, user_id).await.unwrap().unwrap();
+    assert!(stored.password_reset_dt.is_some(), "the user is told at the next login");
+    let log = service.list_password_reset_log().await.unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].admin_name, "admin");
+    assert_eq!(log[0].target_name, "forgetful");
+}
+
+#[tokio::test]
+async fn should_set_admin_password_when_recovery_code_is_right() {
+    let pool = setup_test_db().await;
+    let auth = crate::services::auth::AuthService::new(pool.clone());
+    let recovery_code = auth.register_admin_user("admin", "admin_password123456").await.unwrap();
+    let service = UserManagementService::new(pool.clone());
+    let admin_id = key_store::get_admin_keys(&pool).await.unwrap().unwrap().user_id;
+
+    let wrong = service.reset_admin_password_with_recovery_code("admin", "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF", "new_password_123456").await;
+    assert!(matches!(wrong, Err(UserManagementError::RecoveryCodeIncorrect)), "{wrong:?}");
+    let not_admin = service.reset_admin_password_with_recovery_code("nobody", &recovery_code, "new_password_123456").await;
+    assert!(matches!(not_admin, Err(UserManagementError::RecoveryCodeIncorrect)), "{not_admin:?}");
+
+    service
+        .reset_admin_password_with_recovery_code(" admin ", &recovery_code.to_lowercase(), "new_password_123456")
         .await
         .unwrap();
 
-    let result = service.reset_general_user_password(user_id, "new_password_123456", None).await;
-
-    assert!(matches!(result, Err(UserManagementError::EncryptedDataPresent)), "{result:?}");
-    assert!(verify_password("old_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
+    assert!(verify_password("new_password_123456", &stored_password_hash(&pool, admin_id).await).unwrap());
+    let user_database = crate::user_database::open_user_database(
+        &pool, auth.user_db_dir(), admin_id, "new_password_123456",
+    ).await.expect("the new password opens the administrator's database");
+    user_database.close().await;
+    let secret = crate::user_database::open_admin_secret_key(&pool, admin_id, "new_password_123456").await.unwrap();
+    assert!(secret.is_some(), "the new password opens the administrator's secret key");
+    assert_eq!(service.list_password_reset_log().await.unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_in_it() {
     let pool = setup_test_db().await;
-    create_test_admin(&pool, "admin", "admin_password123456").await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
     let service = UserManagementService::new(pool.clone());
     let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
     let other_id = service.register_general_user("other", "other_password_1234").await.unwrap();
@@ -564,7 +612,7 @@ async fn should_reset_when_an_encrypted_column_exists_but_the_user_has_no_value_
         .await
         .unwrap();
 
-    service.reset_general_user_password(user_id, "new_password_123456", None).await.unwrap();
+    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
 
     assert!(verify_password("new_password_123456", &stored_password_hash(&pool, user_id).await).unwrap());
 }

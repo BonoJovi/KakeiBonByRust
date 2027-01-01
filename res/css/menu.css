@@ -523,3 +523,38 @@ select,
 textarea {
     line-height: inherit;
 }
+
+/* Administrator recovery code (shown once at setup) and its reset form */
+.recovery-description {
+    color: #666;
+    margin-bottom: 20px;
+    line-height: 1.6;
+}
+
+.recovery-code {
+    font-family: monospace;
+    font-size: 1.4em;
+    letter-spacing: 0.08em;
+    text-align: center;
+    padding: 12px;
+    margin-bottom: 20px;
+    border: 1px dashed #999;
+    border-radius: 4px;
+    user-select: all;
+}
+
+/* A quiet text button, for paths most people never need */
+.link-button {
+    display: block;
+    margin: 12px auto 0;
+    background: none;
+    border: none;
+    color: #666;
+    font-size: 0.85em;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.link-button:hover {
+    color: #333;
+}

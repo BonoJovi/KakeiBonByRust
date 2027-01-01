@@ -136,13 +136,51 @@ pub async fn reset_general_user_password(
     ).map_err(api_error::ApiError::validation)?;
     validate_password(&new_password).map_err(api_error::ApiError::validation)?;
 
+    let admin_secret_key = state.admin_secret_key.lock().await;
+    let admin_secret_key = admin_secret_key.as_ref().ok_or_else(|| {
+        api_error::ApiError::validation("Administrator privileges are required for this operation.")
+    })?;
     let user_management = state.user_management.lock().await;
     user_management.reset_general_user_password(
+        &session_user,
+        admin_secret_key,
         user_id,
         &new_password,
         username.as_deref(),
     ).await?;
     Ok(())
+}
+
+/// The administrator forgot their password: set a new one with the
+/// recovery code shown at setup. Used from the login screen, so there is
+/// no session; a wrong name or code gives the same answer as a failed
+/// login.
+#[tauri::command]
+pub async fn reset_admin_password_with_recovery_code(
+    username: String,
+    recovery_code: String,
+    new_password: String,
+    state: tauri::State<'_, AppState>
+) -> Result<(), api_error::ApiError> {
+    validate_password(&new_password).map_err(api_error::ApiError::validation)?;
+    let user_management = state.user_management.lock().await;
+    user_management.reset_admin_password_with_recovery_code(
+        &username,
+        &recovery_code,
+        &new_password,
+    ).await?;
+    Ok(())
+}
+
+/// Every password reset by the administrator, newest first (administrator
+/// only). The record cannot be changed or deleted.
+#[tauri::command]
+pub async fn list_password_reset_log(
+    state: tauri::State<'_, AppState>
+) -> Result<Vec<crate::services::key_store::PasswordResetLogEntry>, api_error::ApiError> {
+    require_admin_session(&state).map_err(api_error::ApiError::validation)?;
+    let user_management = state.user_management.lock().await;
+    Ok(user_management.list_password_reset_log().await?)
 }
 
 #[tauri::command]
