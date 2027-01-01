@@ -441,7 +441,7 @@ To build from source, see below. / ソースからビルドする場合は、以
 
 ### Prerequisites / 前提条件
 - Rust 1.96+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
-- Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
+- Node.js 20.19+ or 22.12+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行
 
@@ -475,7 +475,7 @@ Total / 合計:                      1746 passing ✅
 
 ```bash
 cargo test                          # Backend / バックエンド
-cd tests/frontend && npm test       # Frontend / フロントエンド (Node.js 20+)
+cd tests/frontend && npm test       # Frontend / フロントエンド (Node.js 20.19+ or 22.12+)
 ```
 
 See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details / 詳細は [テスト概要](docs/testing/ja/TEST_OVERVIEW.md) を参照

@@ -226,7 +226,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 ### 前提条件
 - Rust 1.96+ ([rustup](https://rustup.rs/)でインストール)
-- Node.js 20+ (Tauri CLI・フロントエンドテスト用)
+- Node.js 20.19 以上または 22.12 以上 (Tauri CLI・フロントエンドテスト用)
 - SQLite3ネイティブライブラリ
   - **Windows**: [sqlite.org](https://www.sqlite.org/download.html)からダウンロード・インストール
     - `sqlite-dll-win-x64-*.zip` (64ビットDLL) をダウンロード
@@ -269,7 +269,7 @@ cargo tauri build
 
 ```bash
 cargo test                          # バックエンド
-cd tests/frontend && npm test       # フロントエンド（Node.js 20 以上）
+cd tests/frontend && npm test       # フロントエンド（Node.js 20.19 以上または 22.12 以上）
 ```
 
 詳細は [テスト概要](docs/testing/ja/TEST_OVERVIEW.md) を参照
