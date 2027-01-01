@@ -8,7 +8,7 @@
  */
 
 import { jest } from '@jest/globals';
-import { mockPageModules, loadPageBody, bootPage, callsOf } from './_page-harness.js';
+import { mockPageModules, loadPageBody, bootPage, callsOf, flush } from './_page-harness.js';
 
 const { invoke } = mockPageModules(jest, {
     keepMenu: true,
@@ -25,7 +25,7 @@ const { invoke } = mockPageModules(jest, {
 });
 
 loadPageBody('index.html');
-await import('../../../res/js/menu.js');
+const { handleLogout } = await import('../../../res/js/menu.js');
 await bootPage();
 
 const isHidden = (id) => document.getElementById(id).classList.contains('hidden');
@@ -37,5 +37,14 @@ describe('start with the common database missing', () => {
         expect(isHidden('admin-setup')).toBe(true);
         expect(isHidden('login-form')).toBe(true);
         expect(isHidden('app-content')).toBe(true);
+    });
+
+    test('should keep only the restore guidance when File > Logout is chosen', async () => {
+        await handleLogout();
+        await flush();
+
+        expect(isHidden('common-database-missing')).toBe(false);
+        expect(isHidden('login-form')).toBe(true);
+        expect(isHidden('admin-setup')).toBe(true);
     });
 });

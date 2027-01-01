@@ -698,7 +698,14 @@ async function handleLogout() {
     const loginForm = document.getElementById('login-form');
     const appContent = document.getElementById('app-content');
     
-    if (loginForm && appContent) {
+    // With the common database missing there is no one to log in: keep
+    // only the restore guidance on screen.
+    const isCommonDatabaseMissing = document.getElementById('common-database-missing')
+        ?.classList.contains('hidden') === false;
+
+    if (loginForm && appContent && isCommonDatabaseMissing) {
+        appContent.classList.add('hidden');
+    } else if (loginForm && appContent) {
         // Index page - clear login form and show it
         document.getElementById('username').value = '';
         document.getElementById('password').value = '';
