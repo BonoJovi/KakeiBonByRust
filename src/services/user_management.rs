@@ -192,6 +192,7 @@ impl UserManagementService {
         let next_id: i64 = sqlx::query_scalar(sql_queries::USER_GET_NEXT_ID)
             .fetch_one(&mut *tx)
             .await?;
+        let next_id = user_database::get_free_user_id(&self.user_db_dir, next_id);
 
         sqlx::query(sql_queries::USER_INSERT)
             .bind(next_id)

@@ -226,6 +226,7 @@ impl AuthService {
         let next_id: i64 = sqlx::query_scalar(sql_queries::AUTH_GET_NEXT_USER_ID)
             .fetch_one(&mut *tx)
             .await?;
+        let next_id = user_database::get_free_user_id(&self.user_db_dir, next_id);
 
         sqlx::query(sql_queries::AUTH_INSERT_USER)
             .bind(next_id)
