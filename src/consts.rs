@@ -211,6 +211,39 @@ pub const DATABASE_KEY_LEN: usize = 32;
 /// before any other pragma on every new connection.
 pub const SQLCIPHER_KEY_PRAGMA: &str = "key";
 
+/// Argon2 associated data for the key that wraps a database key (or the
+/// administrator's secret key) with a password or recovery code. It keeps
+/// that key apart from the password hash and the old field key, which use
+/// the same Argon2id parameters. Changing it makes every stored wrap
+/// unreadable. At most 32 bytes (Argon2 limit).
+pub const KEY_WRAP_CONTEXT: &[u8] = b"KakeiBon database key wrap v1";
+
+/// Length in bytes of the random Argon2 salt stored with each wrapped key.
+pub const KEY_WRAP_SALT_LEN: usize = 16;
+
+/// Length in bytes of an AES-GCM nonce, stored in front of each wrapped key.
+pub const AES_GCM_NONCE_LEN: usize = 12;
+
+/// Length in bytes of an X25519 key (the administrator's public and
+/// secret keys for sealed boxes).
+pub const ADMIN_KEY_LEN: usize = 32;
+
+/// What a wrapped key is for. Each is authenticated together with the user
+/// id (`<purpose>:<user_id>`), so a wrap copied onto another user, or used
+/// for another purpose, does not open.
+pub const KEY_PURPOSE_USER_DATABASE: &str = "user-database-key";
+pub const KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD: &str = "admin-secret-by-password";
+pub const KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE: &str = "admin-secret-by-recovery-code";
+
+/// Letters of an administrator recovery code: Crockford base32, which
+/// leaves out I, L, O and U so a code copied by hand is not misread.
+pub const RECOVERY_CODE_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// A recovery code is 6 groups of 4 letters joined by `-`: 24 letters of
+/// 5 bits each, 120 random bits.
+pub const RECOVERY_CODE_GROUP_COUNT: usize = 6;
+pub const RECOVERY_CODE_GROUP_LEN: usize = 4;
+pub const RECOVERY_CODE_SEPARATOR: char = '-';
+
 /// Result-column name given to `ROWID` in the re-encryption SELECT
 /// (`EncryptionService` password change), so each row's ROWID is read by
 /// name. Not a table column; only lives inside that one query.

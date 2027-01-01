@@ -20,3 +20,4 @@ pub mod i18n;
 pub mod settings;
 pub mod security;
 pub mod crypto;
+pub mod database_key;

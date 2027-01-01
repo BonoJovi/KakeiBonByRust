@@ -3,6 +3,9 @@ mod validation;
 mod consts;
 mod security;
 mod crypto;
+// Used by the common database and the per-user databases that follow.
+#[allow(dead_code)]
+mod database_key;
 mod settings;
 mod sql_queries;
 mod api_error;
