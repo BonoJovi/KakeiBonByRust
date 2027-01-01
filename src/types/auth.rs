@@ -23,6 +23,10 @@ pub enum AuthError {
     DuplicateUsername,
     /// Creating or opening the user's encrypted database failed.
     UserDatabase(crate::types::user_database::UserDatabaseError),
+    /// No users in the common database, but user database files exist:
+    /// the common database was lost. Setup is refused so the user restores
+    /// it from a backup instead of starting over by mistake.
+    CommonDatabaseMissing,
 }
 
 /// What first-run setup returns to the setup screen.

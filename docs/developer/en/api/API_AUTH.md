@@ -20,6 +20,14 @@ Returns whether there is no user at all.
 
 **Returns:** `bool`: `true` when an administrator must be registered
 
+### check_common_database_missing
+
+Returns whether the common database is missing: no user is registered, but users' data files (`users/<USER_ID>.sqlite3`) exist.
+
+**Parameters:** None
+
+**Returns:** `bool`: `true` when the login page should explain how to restore the backup instead of showing setup
+
 ### check_needs_user_setup
 
 Returns whether there is no general user.
@@ -48,6 +56,7 @@ Registers the administrator as the first user.
 
 **Errors:**
 - `auth_setup_completed`: A user already exists
+- `common_database_missing`: No user exists, but users' data files do (the common database was lost)
 - `validation`: The username or password breaks a rule
 
 ### register_user
