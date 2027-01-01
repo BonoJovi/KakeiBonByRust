@@ -59,12 +59,12 @@ pub fn wrap_key(
     secret: &str,
     aad: &[u8],
 ) -> Result<WrappedKey, DatabaseKeyError> {
-    let mut salt = [0u8; KEY_WRAP_SALT_LEN];
-    OsRng.fill_bytes(&mut salt);
+    // Fresh random salt and nonce for every wrap (rand's thread RNG is a
+    // CSPRNG seeded from the OS, as in crypto.rs).
+    let salt: [u8; KEY_WRAP_SALT_LEN] = rand::random();
     let cipher = wrapping_cipher(secret, &salt)?;
 
-    let mut nonce_bytes = [0u8; AES_GCM_NONCE_LEN];
-    OsRng.fill_bytes(&mut nonce_bytes);
+    let nonce_bytes: [u8; AES_GCM_NONCE_LEN] = rand::random();
     let encrypted = cipher
         .encrypt(&nonce_bytes.into(), Payload { msg: key.as_slice(), aad })
         .map_err(|e| DatabaseKeyError::Crypto(e.to_string()))?;
