@@ -1,7 +1,7 @@
 # KakeiBon - Quick Reference
 
-**Version**: v2.10.0 | **Status**: Released
-**Last Updated**: 2026-12-31 JST
+**Version**: v3.0.0 | **Status**: Released
+**Last Updated**: 2027-01-01 JST
 
 The version line and the date above are checked by `scripts/check-release-docs.sh` at release time. The stack versions below are checked against `Cargo.toml` by the docs check (`docs/docs-sync.json`, `values`).
 

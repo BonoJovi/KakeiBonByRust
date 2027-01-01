@@ -4,10 +4,10 @@
 
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
-[![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
+[![Version](https://img.shields.io/badge/Version-3.0.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v3.0.0)
 [![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1623%20passing-brightgreen.svg)](#test-テスト結果)
+[![Tests](https://img.shields.io/badge/tests-1746%20passing-brightgreen.svg)](#test-テスト結果)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [[G][B] English Version](README_en.md) | [[Globe] Bilingual README](README.md)
@@ -25,22 +25,23 @@
 いつもKakeiBonに気を留めていただき、誠にありがとうございます。
 プロジェクト発案者のBonoJovi(Yoshihiro NAKAHARA)です。
 
-**Ver.2.10.0を正式リリースいたしました！**
+**Ver.3.0.0を正式リリースいたしました！**
 
-Ver.2.10.0 は、v2.9.0 から 3 か月分の作業をまとめたリリースです。2 回の潜在バグ調査、全画面の確認、3 回のセキュリティレビューで見つかった不具合をまとめて直し、いくつかの新機能を加えました。
+Ver.3.0.0 では、家計簿のデータの保存方法を変えました。データはユーザーごとに別のファイルに分けて保存し、それぞれ本人のパスワードがないと開けない形にしています。あわせて、コードの整理と資料の見直しを行い、表示言語の切り替えの不具合なども直しました。
 
-特に大事なお知らせとして、v2.7.0〜v2.9.0 のリリース版では、画面の JavaScript が動かない不具合がありました。この版で直っていますので、該当するバージョンをお使いの方は更新をお願いします。
+**更新するときのお願い**（データの保存形式が変わるため）：
+
+1. 更新の前に、ホームフォルダの `.kakeibon` フォルダをフォルダごとバックアップしてください。移したデータは旧版では開けません
+2. 更新後は、**最初に管理者でログイン**してください。管理者の**復旧コード**が一度だけ表示されるので、書き留めて保管してください。管理者のパスワードを忘れたときに使います
+3. そのあと、各ユーザーが最初にログインしたときに、その人のデータが新しいファイルへ移ります
 
 主な変化：
 
-- **取引のキャンセル**: 支出の編集ウィンドウから「キャンセル登録」をすると、同じ口座への返金を自動で作り、支出と結び付けます。キャンセルした取引は集計と件数から外れます。
-- **一覧の摘要**: 取引一覧の 2 行目に、先頭の明細の品名を表示します。明細が複数あるときは「etc.」が付きます。
-- **管理者によるパスワード再設定**: パスワードを忘れた一般ユーザーに、管理者が新しいパスワードを設定できます。
-- **使い勝手の改善**: 確認はアプリのウィンドウで行い、ボタンは「削除」「非表示」のように動作の名前になりました。最大化したまま画面を移れる、入力チェックの吹き出しが表示言語で出る、なども直しています。
-- **セキュリティの強化**: 画面に与える権限を最小限にし、CSP を厳しくしました。
-- **インストール手順**: Windows の SmartScreen の警告を越える手順と、Linux・macOS のパッケージの手順を、README とインストールガイドに書きました。
+- **データの保存方法**: 家計簿のデータを `.kakeibon/users` フォルダに、ユーザーごとに分けて保存します。今後のバックアップは `.kakeibon` フォルダごと取ってください。
+- **パスワードの再設定**: 管理者が一般ユーザーのパスワードを再設定すると、本人が次にログインしたときにお知らせが出ます。管理者自身のパスワードは、ログイン画面から復旧コードで再設定できます。
+- **表示言語**: 口座・取引・明細・定期登録の画面が、表示言語の設定に従うようになりました。日本語と英語で行の高さもそろえました。
 
-テストは 1623 件（Rust 798 件、JavaScript 825 件）で、すべて成功しています。詳しくは [CHANGELOG](CHANGELOG_ja.md) をご覧ください。
+テストは 1746 件（Rust 856 件、JavaScript 890 件）で、すべて成功しています。詳しくは [CHANGELOG](CHANGELOG_ja.md) をご覧ください。
 
 安定版リリースをご利用になりたい方は、[mainブランチ](https://github.com/BonoJovi/KakeiBonByRust/tree/main)をご参照ください。
 
@@ -51,7 +52,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 それでは、引き続き KakeiBon をご愛顧頂ますよう、お願い申し上げます。
 
-**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
+**2027-01-01 (JST) Written by Yoshihiro NAKAHARA**
 
 </div>
 
@@ -205,7 +206,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 | **バックエンド** | Rust + Tauri | v2.8.5 |
 | **データベース** | SQLite | WAL mode |
 | **セキュリティ** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **テスト** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
+| **テスト** | Jest + Cargo Test | 1746 tests passing (Rust: 856, JS: 890) |
 | **翻訳** | JSON-based | 992 resources (496 unique keys, 2 languages) |
 | **コード行数** | 合計 | ~35,478 lines (Rust: 13,870, JS: 8,810, HTML: 3,355, CSS: 6,109, SQL: 3,334) |
 
@@ -254,12 +255,12 @@ cargo tauri build
 
 ## [Test] テスト結果
 
-2026-12-16 時点（`dev`）:
+2027-01-01 時点（`dev`）:
 
 ```
-バックエンド (Rust):         798 passing ✅
-フロントエンド (JavaScript): 825 passing ✅（4 件スキップ）
-合計:                        1623 passing ✅
+バックエンド (Rust):         856 passing ✅
+フロントエンド (JavaScript): 890 passing ✅（4 件スキップ）
+合計:                        1746 passing ✅
 ```
 
 **件数の数え方**: `cargo test` と Jest が報告する、成功したテストケースの数です。スキップしたテストは数えていません。
