@@ -3,6 +3,7 @@ use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
 use crate::services::key_store;
 use crate::user_database::{self, UserDatabaseError};
+use crate::legacy_database;
 use crate::api_error::ApiError;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER, USER_ENTITY_LABEL, USERNAME_LABEL};
@@ -105,13 +106,33 @@ pub struct UserManagementService {
     pool: SqlitePool,
     /// Where each user's encrypted database file goes.
     user_db_dir: PathBuf,
+    /// The single database of older versions, read until every user's
+    /// rows have moved to their own file.
+    legacy_db_path: PathBuf,
     encryption_service: EncryptionService,
 }
 
 impl UserManagementService {
     pub fn new(pool: SqlitePool) -> Self {
         let encryption_service = EncryptionService::new(pool.clone());
-        Self { pool, user_db_dir: user_database::get_user_db_dir(), encryption_service }
+        Self {
+            pool,
+            user_db_dir: user_database::get_user_db_dir(),
+            legacy_db_path: legacy_database::get_legacy_db_path(),
+            encryption_service,
+        }
+    }
+
+    /// The same service, with users' databases in `user_db_dir`.
+    #[cfg(test)]
+    pub fn with_user_db_dir(self, user_db_dir: PathBuf) -> Self {
+        Self { user_db_dir, ..self }
+    }
+
+    /// The same service, reading the older database at `legacy_db_path`.
+    #[cfg(test)]
+    pub fn with_legacy_db_path(self, legacy_db_path: PathBuf) -> Self {
+        Self { legacy_db_path, ..self }
     }
 
     pub fn user_db_dir(&self) -> &std::path::Path {
@@ -477,12 +498,30 @@ impl UserManagementService {
 
         // Hash outside the tx (Argon2 is CPU-heavy), as change_password_in_tx does.
         let password_hash = hash_password(new_password)?;
-        let user_key_wrap = user_database::rewrap_user_database_key_as_admin(
-            &self.pool, user_id, admin_secret_key, new_password,
-        ).await?;
+        let has_database_key = key_store::get_user_database_key(&self.pool, user_id).await?.is_some();
+        let rewrapped_key = if has_database_key {
+            Some(user_database::rewrap_user_database_key_as_admin(
+                &self.pool, user_id, admin_secret_key, new_password,
+            ).await?)
+        } else {
+            None
+        };
         let reset_dt = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
         let mut tx = self.pool.begin().await?;
+        // A user who has not logged in since the upgrade still has their
+        // rows in the older database: they move now, with the new password.
+        // If a later step fails, the rollback drops the new key and the
+        // next move replaces the file left behind.
+        let user_key_wrap = match rewrapped_key {
+            Some(wrap) => wrap,
+            None => {
+                let admin_public_key = user_database::get_admin_public_key(&mut *tx).await?;
+                legacy_database::move_legacy_user_data(
+                    &mut tx, &self.user_db_dir, &self.legacy_db_path, user_id, new_password, &admin_public_key,
+                ).await?
+            }
+        };
         sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
             .bind(password_hash)
             .bind(user_id)
@@ -501,6 +540,9 @@ impl UserManagementService {
             self.update_username_in_tx(&mut tx, user_id, name).await?;
         }
         tx.commit().await?;
+        if !has_database_key {
+            legacy_database::remove_legacy_database_if_all_moved(&self.pool, &self.legacy_db_path).await;
+        }
         Ok(())
     }
 
@@ -670,6 +712,9 @@ impl UserManagementService {
         if let Err(e) = user_database::remove_user_database_files(&self.user_db_dir, user_id) {
             log::warn!("Could not remove the database file of deleted user {}: {}", user_id, e);
         }
+        // A user deleted before moving was the last one left in the older
+        // database.
+        legacy_database::remove_legacy_database_if_all_moved(&self.pool, &self.legacy_db_path).await;
 
         Ok(())
     }

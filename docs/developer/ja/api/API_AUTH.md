@@ -40,9 +40,10 @@
 - `username` (String): ユーザー名（128文字以内、前後に空白を置けない）
 - `password` (String): パスワード（16文字以上）
 
-**戻り値:** `String`：`"Admin user registered successfully"`
+**戻り値:** `AdminRegistration`：管理者の復旧コード（1回だけ表示する）
 
 **動作:**
+- 管理者の鍵のペア（秘密鍵はパスワードと復旧コードでそれぞれ包む）と、管理者の暗号化されたデータベースを作ります。
 - 初期費目と「指定なし」口座も、同じトランザクションで作ります。
 
 **エラー:**
@@ -79,14 +80,17 @@
 - `username` (String): ユーザー名
 - `password` (String): パスワード
 
-**戻り値:** `User`：ログインしたユーザー
+**戻り値:** `LoginResponse`：ログインしたユーザー
 
 **動作:**
 - 呼び出しのたびに、前のセッションを最初に消します。失敗したときもログアウトした状態になります。
+- パスワードで本人の暗号化されたデータベース（`~/.kakeibon/users/<USER_ID>.sqlite3`）の鍵を開き、ログアウトまで開いたままにします。
+- 1つのデータベースだった版から更新したあとは、この初回ログインで本人の行を `KakeiBonDB.sqlite3` から本人のデータベースへ移します。管理者の初回ログインでは管理者の鍵も作り、復旧コードを返します。全員が移ったら古いファイルを消します。
 - ログアウトは `clear_session`（[共通API](./API_COMMON.md)）です。
 
 **エラー:**
 - `auth_invalid_credentials`: ユーザー名またはパスワードが違う
+- `admin_login_required`: 更新後、管理者より先に一般ユーザーがログインした
 
 ---
 
@@ -99,6 +103,29 @@ pub struct User {
     pub user_id: i64,
     pub name: String,
     pub role: i64,
+}
+```
+
+### LoginResponse
+
+`User` の項目に加えて:
+
+```rust
+pub struct LoginResponse {
+    #[serde(flatten)]
+    pub user: User,
+    /// 管理者がパスワードを再設定した日時（本人が変えるまで）
+    pub password_reset_dt: Option<String>,
+    /// 更新後の管理者の初回ログインのときだけ
+    pub recovery_code: Option<String>,
+}
+```
+
+### AdminRegistration
+
+```rust
+pub struct AdminRegistration {
+    pub recovery_code: String,
 }
 ```
 

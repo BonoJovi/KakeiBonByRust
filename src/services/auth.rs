@@ -4,6 +4,7 @@ use sqlx::Row;
 use zeroize::Zeroizing;
 use crate::consts::ADMIN_KEY_LEN;
 use crate::user_database::{self, UserDatabaseError};
+use crate::legacy_database;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER};
 use crate::sql_queries;
@@ -51,6 +52,7 @@ impl From<SecurityError> for AuthError {
 ///   - `InvalidCredentials` → `auth_invalid_credentials`
 ///   - `DatabaseError(e)`   → `database`
 ///   - `SecurityError(e)`   → `validation` (message preserved for logs)
+///   - `UserDatabase(NoAdminKeys)` → `admin_login_required`
 impl From<AuthError> for crate::api_error::ApiError {
     fn from(err: AuthError) -> Self {
         use crate::api_error::ApiError;
@@ -60,6 +62,7 @@ impl From<AuthError> for crate::api_error::ApiError {
             AuthError::SecurityError(e) => ApiError::validation(e.to_string()),
             AuthError::Validation(message) => ApiError::validation(message),
             AuthError::DuplicateUsername => ApiError::duplicate_name("User"),
+            AuthError::UserDatabase(UserDatabaseError::NoAdminKeys) => ApiError::admin_login_required(),
             AuthError::UserDatabase(e) => ApiError::database(e.to_string()),
         }
     }
@@ -110,17 +113,50 @@ pub struct AuthService {
     pool: SqlitePool,
     /// Where each user's encrypted database file goes.
     user_db_dir: PathBuf,
+    /// The single database of older versions, read until every user's
+    /// rows have moved to their own file.
+    legacy_db_path: PathBuf,
 }
 
 impl AuthService {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool, user_db_dir: user_database::get_user_db_dir() }
+        Self {
+            pool,
+            user_db_dir: user_database::get_user_db_dir(),
+            legacy_db_path: legacy_database::get_legacy_db_path(),
+        }
     }
 
     /// A service whose users' databases go in `user_db_dir`.
     #[cfg(test)]
     pub fn with_user_db_dir(pool: SqlitePool, user_db_dir: PathBuf) -> Self {
-        Self { pool, user_db_dir }
+        Self { pool, user_db_dir, legacy_db_path: legacy_database::get_legacy_db_path() }
+    }
+
+    /// The same service, reading the older database at `legacy_db_path`.
+    #[cfg(test)]
+    pub fn with_legacy_db_path(self, legacy_db_path: PathBuf) -> Self {
+        Self { legacy_db_path, ..self }
+    }
+
+    /// Called at login, after the password is verified: a user upgrading
+    /// from an older version gets their own database now (see
+    /// `legacy_database`). Returns the administrator's recovery code when
+    /// this login created the administrator's keys.
+    pub async fn prepare_user_database(
+        &self,
+        user: &User,
+        password: &str,
+    ) -> Result<Option<Zeroizing<String>>, AuthError> {
+        Ok(legacy_database::prepare_user_database(
+            &self.pool,
+            &self.user_db_dir,
+            &self.legacy_db_path,
+            user.user_id,
+            user.role,
+            password,
+        )
+        .await?)
     }
 
     pub fn user_db_dir(&self) -> &std::path::Path {

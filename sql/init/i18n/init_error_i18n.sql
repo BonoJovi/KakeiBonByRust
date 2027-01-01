@@ -59,4 +59,6 @@ VALUES
 (2459, 'error.username_required', 'en', 'Please enter a username.', 'error', 'Registration / setup: blank or whitespace-only username (latent-audit L25)', datetime('now')),
 (2460, 'error.username_required', 'ja', 'ユーザー名を入力してください。', 'error', '登録・初回セットアップで空または空白のみのユーザー名 (潜在監査 L25)', datetime('now')),
 (2461, 'error.username_duplicate', 'en', 'This username is already taken.', 'error', 'Registration / setup: username already exists (latent-audit L25)', datetime('now')),
-(2462, 'error.username_duplicate', 'ja', 'このユーザー名は既に使われています。', 'error', '登録・初回セットアップでユーザー名が重複 (潜在監査 L25)', datetime('now'));
+(2462, 'error.username_duplicate', 'ja', 'このユーザー名は既に使われています。', 'error', '登録・初回セットアップでユーザー名が重複 (潜在監査 L25)', datetime('now')),
+(2613, 'error.admin_login_required', 'en', 'The administrator needs to log in first. After updating the app, your data becomes available once the administrator has logged in.', 'error', 'Upgrade: a general user logged in before the administrator', datetime('now')),
+(2614, 'error.admin_login_required', 'ja', '先に管理者がログインする必要があります。アプリの更新後は、管理者が一度ログインするとログインできるようになります。', 'error', '更新後、管理者より先に一般ユーザーがログインした', datetime('now'));

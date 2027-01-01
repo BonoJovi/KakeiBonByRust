@@ -55,6 +55,10 @@ impl ApiError {
     // raw English `Err` string next to a Japanese label.
     pub const CODE_AUTH_INVALID_CREDENTIALS: &'static str = "auth_invalid_credentials";
     pub const CODE_AUTH_SETUP_COMPLETED: &'static str = "auth_setup_completed";
+    // Upgrading from the single-database version: a general user cannot log
+    // in (or be added) until the administrator has logged in once, which
+    // creates the keys each user's database key is sealed with.
+    pub const CODE_ADMIN_LOGIN_REQUIRED: &'static str = "admin_login_required";
     // Fable-5 #1/#5 — password change rejected because the caller-supplied
     // "current password" did not verify against the stored hash. Distinct
     // from `auth_invalid_credentials` (login) so the user-management
@@ -186,6 +190,14 @@ impl ApiError {
         Self {
             code: Self::CODE_DATABASE.to_string(),
             message: message.into(),
+            entity: None,
+        }
+    }
+
+    pub fn admin_login_required() -> Self {
+        Self {
+            code: Self::CODE_ADMIN_LOGIN_REQUIRED.to_string(),
+            message: "The administrator must log in first".to_string(),
             entity: None,
         }
     }

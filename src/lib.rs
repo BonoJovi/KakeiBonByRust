@@ -5,6 +5,7 @@ mod security;
 mod crypto;
 mod database_key;
 mod user_database;
+mod legacy_database;
 mod settings;
 mod sql_queries;
 mod api_error;
@@ -210,6 +211,13 @@ pub fn run() {
                 // belong to the common database only.
                 services::key_store::create_key_tables(database.pool()).await
                     .map_err(|e| format!("Failed to create key tables: {}", e))?;
+
+                // Upgrading from a version with a single database file: copy
+                // its users now; each user's rows move at their first login.
+                let legacy_db_path = legacy_database::get_legacy_db_path();
+                legacy_database::import_legacy_users(database.pool(), &legacy_db_path).await
+                    .map_err(|e| format!("Failed to read the database of the older version: {}", e))?;
+                legacy_database::remove_legacy_database_if_all_moved(database.pool(), &legacy_db_path).await;
 
                 let auth_service = AuthService::new(database.pool().clone());
                 let user_management_service = UserManagementService::new(database.pool().clone());

@@ -95,6 +95,7 @@ An administrator sets a new password for a general user who forgot theirs.
 - The target's current password is not needed. It refuses the session user.
 - The administrator's secret key, opened at their login, opens the target's key from the copy sealed for the administrator, which is then wrapped with the new password. The household data itself is never opened.
 - Who reset whose password and when is recorded, and the target is told at each login until they set a password of their own.
+- A user who has not logged in since the upgrade from the single-database version has their rows moved to their own database now, with the new password. This is how the administrator moves a user who does not log in, so the old file can be deleted.
 
 ### reset_admin_password_with_recovery_code
 

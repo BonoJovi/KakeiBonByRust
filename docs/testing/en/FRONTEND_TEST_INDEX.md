@@ -122,6 +122,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 - **confirm-dialog.test.js** - `confirm-dialog.js`: the app confirmation window shows the message (line breaks kept), title and button labels, answers true only for the confirm button (false for Cancel, ×, Esc and a click outside), moves Tab / Shift+Tab between its buttons with the focus on Cancel first, shows markup in the message as text, uses the danger color for deletions, and answers an earlier open question with false (10)
 - **no-native-confirm.test.js** - No script in `res/js` calls the native `confirm()`, either bare or through `window.` / `self.` / `globalThis.` (a method of another object such as `obj.confirm(` is not counted) (1)
 - **pages/index-admin-recovery.test.js** - Administrator recovery on the login page (admin-recovery.js via menu.js): after setup the recovery code is shown once before the login form and removed when confirmed; "Forgot the administrator password?" opens a form that sends the name, code and new password, an empty code is stopped before sending, a wrong name or code shows `recovery.invalid`, a right one returns to the login form with `recovery.success`; a login whose password the administrator set shows `login.password_reset_notice` as a warning that stays (5)
+- **pages/index-upgrade-login.test.js** - Logging in after upgrading from the single-database version (menu.js on index.html): the administrator's first login shows the recovery code once before the app goes on, and a general user who logs in first gets `error.admin_login_required` (2)
 - **pages/index-setup-page.test.js** - Boots the real setup forms (menu.js on index.html): a blank username is stopped before `register_admin`, a backend "Username cannot be empty" is reported as the username error (not the password one), and `duplicate_name` shows `error.username_duplicate` (latent-audit L25) (3)
 - **pages/category-management-page.test.js** - Boots the real category management page: moving or showing a category that no longer exists shows `category_mgmt.not_found` and reloads the tree (latent-audit L19) (2)
 - **pages/category-management-move-buttons.test.js** - Boots the real category management page: the first / last *visible* CATEGORY2 and CATEGORY3 have their ↑ / ↓ disabled, ignoring hidden siblings listed after them; hidden rows have no ↑/↓ (latent-audit scan2-M5) (2)
@@ -275,6 +276,7 @@ For detailed Japanese version with all test cases, see [Japanese Frontend Test I
 | confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
 | pages/index-admin-recovery.test.js | 5 |
+| pages/index-upgrade-login.test.js | 2 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

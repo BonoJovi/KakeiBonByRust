@@ -38,6 +38,7 @@ impl std::fmt::Display for UserDatabaseError {
             UserDatabaseError::NoAdminKeys => write!(f, "The administrator's keys are not set up"),
             UserDatabaseError::NoDatabaseKey => write!(f, "The user has no database key"),
             UserDatabaseError::Migration(message) => write!(f, "{}", message),
+            UserDatabaseError::NoLegacyDatabase => write!(f, "The database of the older version was not found"),
         }
     }
 }
@@ -146,6 +147,27 @@ pub async fn create_user_database(
     password: &str,
     admin_public_key: &[u8; ADMIN_KEY_LEN],
 ) -> Result<Database, UserDatabaseError> {
+    let (db, _password_wrap) =
+        add_empty_user_database(common_connection, user_db_dir, user_id, password, admin_public_key).await?;
+    if let Err(message) = db.migrate_all().await {
+        db.close().await;
+        remove_user_database_files(user_db_dir, user_id)?;
+        return Err(UserDatabaseError::Migration(message));
+    }
+    Ok(db)
+}
+
+/// A fresh key for the user, stored in the common database (inside the
+/// caller's transaction) wrapped with the password and sealed with the
+/// administrator's public key, and an empty encrypted file opened with it.
+/// Also returns the password wrap, for a caller that records a reset.
+pub(crate) async fn add_empty_user_database(
+    common_connection: &mut SqliteConnection,
+    user_db_dir: &Path,
+    user_id: i64,
+    password: &str,
+    admin_public_key: &[u8; ADMIN_KEY_LEN],
+) -> Result<(Database, WrappedKey), UserDatabaseError> {
     let key = generate_database_key();
     let password_wrap = wrap_key(&key, password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?;
     let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
@@ -159,12 +181,7 @@ pub async fn create_user_database(
 
     let path = get_user_db_path(user_db_dir, user_id);
     let db = Database::open_encrypted(&path, &key).await?;
-    if let Err(message) = db.migrate_all().await {
-        db.close().await;
-        remove_user_database_files(user_db_dir, user_id)?;
-        return Err(UserDatabaseError::Migration(message));
-    }
-    Ok(db)
+    Ok((db, password_wrap))
 }
 
 /// The administrator's public key, which seals every user's database key.
@@ -294,7 +311,13 @@ pub fn wrap_admin_secret_key(
 /// Remove a user's database file and the files SQLite keeps beside it.
 /// Files that are not there are fine.
 pub fn remove_user_database_files(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
-    let path = get_user_db_path(user_db_dir, user_id);
+    remove_database_files(&get_user_db_path(user_db_dir, user_id))
+}
+
+/// Remove a database file and the files SQLite keeps beside it. Files that
+/// are not there are fine.
+pub fn remove_database_files(path: &Path) -> Result<(), UserDatabaseError> {
+    let path = path.to_path_buf();
     let mut paths = vec![path.clone()];
     for suffix in SQLITE_SIDE_FILE_SUFFIXES {
         let mut side_path = path.clone().into_os_string();

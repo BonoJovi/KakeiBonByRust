@@ -115,6 +115,8 @@ export const API_ERROR_CODES = Object.freeze({
 // Codes only the authentication commands return (menu.js mapAuthErrorCode).
 export const AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS = 'auth_invalid_credentials';
 export const AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED = 'auth_setup_completed';
+// Upgrading from the single-database version: the administrator logs in first.
+export const AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED = 'admin_login_required';
 
 // Category levels
 export const LEVEL_CATEGORY1 = 1;
