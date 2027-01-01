@@ -1,9 +1,10 @@
-use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::Acquire; // for `PoolConnection::begin`
 use sqlx::Executor;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME, NONE_ACCOUNT_CODE};
+use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
+use crate::consts::{DATABASE_KEY_LEN, DB_DIR_NAME, DB_FILE_NAME, NONE_ACCOUNT_CODE, SQLCIPHER_KEY_PRAGMA};
 use crate::sql_queries;
 
 /// Turn an i18n seed statement of dbaccess.sql (`INSERT OR IGNORE INTO
@@ -43,6 +44,43 @@ pub async fn connect_db(db_url: &str) -> Result<SqlitePool, sqlx::Error> {
         })
         .connect(db_url)
         .await
+}
+
+/// Open (or create) a database file encrypted with SQLCipher.
+///
+/// `key` is a random database key, not a password: it is passed to
+/// SQLCipher as a raw key (`x'...'`), so no key derivation runs when a
+/// connection opens. sqlx runs the `key` pragma first on every new
+/// connection, before `foreign_keys` and anything else. A wrong key is
+/// only noticed at the first statement, which fails with "file is not a
+/// database"; this function runs one so the caller gets that error here.
+// Not called outside tests until the per-user databases are wired in.
+#[allow(dead_code)]
+pub async fn connect_encrypted_db(
+    path: &Path,
+    key: &[u8; DATABASE_KEY_LEN],
+) -> Result<SqlitePool, sqlx::Error> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true)
+        .pragma(SQLCIPHER_KEY_PRAGMA, raw_key_pragma_value(key).to_string())
+        .foreign_keys(true);
+    let pool = SqlitePoolOptions::new().connect_with(options).await?;
+    sqlx::query(sql_queries::DB_TEST_CONNECTION).execute(&pool).await?;
+    sqlx::query(sql_queries::DB_PRAGMA_WAL).execute(&pool).await?;
+    Ok(pool)
+}
+
+#[allow(dead_code)]
+/// The `key` pragma value for a raw key: `"x'<64 hex digits>'"`.
+fn raw_key_pragma_value(key: &[u8; DATABASE_KEY_LEN]) -> Zeroizing<String> {
+    let mut value = Zeroizing::new(String::with_capacity(DATABASE_KEY_LEN * 2 + 5));
+    value.push_str("\"x'");
+    for byte in key {
+        value.push_str(&format!("{:02x}", byte));
+    }
+    value.push_str("'\"");
+    value
 }
 
 pub struct Database {

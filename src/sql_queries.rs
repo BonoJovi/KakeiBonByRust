@@ -778,6 +778,13 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 // ============================================================================
 
 #[cfg(test)]
+pub const TEST_ENCRYPTED_DB_CREATE_TABLE: &str = "CREATE TABLE MEMOS_TEST (MEMO TEXT NOT NULL)";
+#[cfg(test)]
+pub const TEST_ENCRYPTED_DB_INSERT: &str = "INSERT INTO MEMOS_TEST (MEMO) VALUES ('secret memo')";
+#[cfg(test)]
+pub const TEST_ENCRYPTED_DB_SELECT: &str = "SELECT MEMO FROM MEMOS_TEST";
+
+#[cfg(test)]
 pub const TEST_AUTH_GET_USER_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = 1";
 
 #[cfg(test)]
