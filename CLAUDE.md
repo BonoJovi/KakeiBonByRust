@@ -107,7 +107,7 @@ How to split:
 
 ```
 ROLE_ADMIN = 0, ROLE_USER = 1, MIN_PASSWORD_LENGTH = 16
-DB: ~/.kakeibon/KakeiBonDB.sqlite3
+DB: ~/.kakeibon/KakeiBonCommon.sqlite3 (common) + ~/.kakeibon/users/<USER_ID>.sqlite3 (per user, SQLCipher)
 ```
 
 ## Commands

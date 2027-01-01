@@ -270,7 +270,7 @@ WHERE LANG_CODE = ?1
 ```
 
 #### Implementation Details
-1. Get database path (`$HOME/.kakeibon/KakeiBonDB.sqlite3`)
+1. Get database path (`$HOME/.kakeibon/KakeiBonCommon.sqlite3`)
 2. Open SQLite connection
 3. Retrieve all resources for specified language
 4. Convert to HashMap and return
@@ -540,7 +540,8 @@ res/
       └── dbaccess.sql     # Database schema + initial data
 
 $HOME/.kakeibon/
-  ├── KakeiBonDB.sqlite3   # Database
+  ├── KakeiBonCommon.sqlite3   # Common database (texts included)
+  ├── users/                   # Encrypted per-user databases
   └── KakeiBon.json        # User settings (including language)
 ```
 

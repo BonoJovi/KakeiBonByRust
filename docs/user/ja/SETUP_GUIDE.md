@@ -65,7 +65,8 @@ Linux・Windows・macOS 向けのパッケージが [Releases ページ](https:/
 
 | ファイル | 中身 |
 |---------|------|
-| `KakeiBonDB.sqlite3` | 家計簿のデータベース |
+| `KakeiBonCommon.sqlite3` | ログイン情報など、全ユーザーで共有するデータ |
+| `users/<ユーザーID>.sqlite3` | ユーザーごとに暗号化した家計簿のデータ |
 | `KakeiBon.json` | 言語やフォントサイズなどの設定 |
 
 - Linux / macOS: `~/.kakeibon`
@@ -88,7 +89,7 @@ Linux・Windows・macOS 向けのパッケージが [Releases ページ](https:/
 
 - `.kakeibon` フォルダに書き込めるか確認してください
 - ディスクの空き容量を確認してください
-- 直らない場合は、バックアップしておいたファイルに戻してください
+- 直らない場合は、バックアップしておいた `.kakeibon` フォルダに戻してください
 
 ### パスワードを忘れた場合
 

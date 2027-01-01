@@ -112,22 +112,20 @@ Register the shops you often use in **Shop Management**, and you can attach a sh
 
 ### Using It Safely
 - **Use a long password** (16 characters or more)
-- **Do not forget the administrator's password**: If you do, the database has to be created again
+- **Keep the administrator's recovery code**: it is shown once, when you register the administrator (or, after updating from v2.10.0 or earlier, when the administrator first logs in). If you forget the administrator's password, reset it with this code from the login screen
 - **Back up regularly** (next section)
 
 ### Backing Up Your Data
 
 Your data is in the `.kakeibon` folder.
 
-**Linux / macOS:**
-- Database: `~/.kakeibon/KakeiBonDB.sqlite3`
-- Settings file: `~/.kakeibon/KakeiBon.json`
+- Login details and other shared data: `KakeiBonCommon.sqlite3`
+- Budget data (encrypted per user): the `users` folder
+- Settings file: `KakeiBon.json`
 
-**Windows:**
-- Database: `%USERPROFILE%\.kakeibon\KakeiBonDB.sqlite3`
-- Settings file: `%USERPROFILE%\.kakeibon\KakeiBon.json`
+The folder is `~/.kakeibon` on Linux / macOS and `%USERPROFILE%\.kakeibon` on Windows.
 
-The simplest way is to quit the app and copy the whole folder.
+`KakeiBonCommon.sqlite3` and the `users` folder only work together. Quit the app and copy the whole folder.
 
 ```bash
 # Linux / macOS

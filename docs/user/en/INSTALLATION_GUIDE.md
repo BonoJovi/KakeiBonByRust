@@ -252,10 +252,15 @@ When you launch KakeiBon for the first time:
 
 ### 2. Database Location
 
-KakeiBon stores data in:
-- **Linux**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
-- **Windows**: `%USERPROFILE%\.kakeibon\KakeiBonDB.sqlite3`
-- **macOS**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
+KakeiBon stores data in this folder:
+- **Linux / macOS**: `$HOME/.kakeibon/`
+- **Windows**: `%USERPROFILE%\.kakeibon\`
+
+It holds `KakeiBonCommon.sqlite3` (login details and other shared data) and each user's budget, encrypted, in `users/<user ID>.sqlite3`. Back up the whole folder.
+
+When you register the administrator, a **recovery code** is shown once. You need it if you forget the administrator's password, so write it down and keep it somewhere safe.
+
+If you updated from v2.10.0 or earlier, log in as the administrator first (the recovery code is shown then). Each user's data moves to their new file the first time they log in.
 
 ### 3. Next Steps
 
@@ -290,7 +295,7 @@ Ensure `~/.kakeibon/` directory has correct permissions:
 
 ```bash
 chmod 700 ~/.kakeibon/
-chmod 600 ~/.kakeibon/*.sqlite3
+chmod 600 ~/.kakeibon/*.sqlite3 ~/.kakeibon/users/*.sqlite3
 ```
 
 ### Application Won't Start

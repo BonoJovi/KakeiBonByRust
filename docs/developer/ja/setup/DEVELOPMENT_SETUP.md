@@ -124,13 +124,13 @@ cd tests/frontend && npm install     # Jest
 
 ## データベース
 
-準備は要りません。アプリが起動時に `~/.kakeibon/KakeiBonDB.sqlite3` を作り、テーブルと初期データを用意します。中身を見るときは次のようにします。
+準備は要りません。アプリが起動時に `~/.kakeibon/KakeiBonCommon.sqlite3`（ユーザー・鍵・文言）を作り、ユーザーの登録時に `~/.kakeibon/users/<USER_ID>.sqlite3`（そのユーザーの家計簿、SQLCipher で暗号化）を作ります。共通ファイルの中身は次のように見られます。ユーザーごとのファイルは鍵がないと開けません。
 
 ```bash
-sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3 ".tables"
+sqlite3 ~/.kakeibon/KakeiBonCommon.sqlite3 ".tables"
 ```
 
-最初からやり直すときは、アプリを閉じてから `~/.kakeibon/` のDBファイル（`-wal`、`-shm` も）を別の場所へ移します。テストは一時的なDBを使うので、このファイルには触れません。
+最初からやり直すときは、アプリを閉じてから `~/.kakeibon/` の `KakeiBonCommon.sqlite3`（`-wal`、`-shm` も）と `users` フォルダを一緒に別の場所へ移します。テストは一時的なDBを使うので、このファイルには触れません。
 
 ---
 

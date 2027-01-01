@@ -58,6 +58,7 @@ On the first start, the **Initial Setup - Register Administrator** screen appear
 1. Enter a **User name** (up to 128 characters, with no spaces at the start or end)
 2. Enter a **Password** (16 characters or more), and the same again in the confirmation field
 3. Click **Register Administrator**
+4. A **recovery code** appears. Write it down, keep it somewhere safe, and click **I have written it down**. You need it if you forget the administrator's password ([Forgot Your Password](#forgot-your-password))
 
 ### 3. Logging In as the Administrator
 
@@ -158,11 +159,11 @@ When a general user forgets their password, the administrator can set a new one.
 
 If you save with the password fields empty, the password does not change (only a change of user name is saved).
 
-**Note**: This cannot be done for a user who has encrypted data. Encrypted data can only be read with the original password, so a new password would make it unreadable.
+The reset is recorded, and the next time the user logs in they are told that the administrator reset their password.
 
 **This assumes you can trust the administrator**: An administrator who sets a new password can log in as that user with it and see or change their budget. Ask the user to change their password as soon as they log in. Once they have, the administrator can no longer log in as that user.
 
-Also, the database file (`KakeiBonDB.sqlite3` in the `.kakeibon` folder) is not encrypted. Anyone who can use the same OS account on the PC can read it without the app. To protect your budget, give each person their own OS account.
+Each user's budget is stored, encrypted, in a separate file (in the `users` folder inside `.kakeibon`), and cannot be opened without that user's password.
 
 ### Deleting a User
 
@@ -548,7 +549,7 @@ Choose the year, month and how many months of trend to show (3 / 6 / 12) in the 
 
 **Recalculate All Header Totals** recalculates every transaction's total amount from its details. Use it when totals and details have drifted apart.
 
-- A backup of the database is made automatically before it runs
+- A backup of that user's file is made automatically before it runs (it stays encrypted)
 - **View change log** lists the transactions that changed
 - **Roll Back to Pre-Recalc Backup** undoes only what the recalculation changed
 
@@ -586,22 +587,9 @@ In a month without the chosen day, the last day of that month is used.
 
 **General user**: Ask the administrator to set a new password ([Setting a New Password for a General User Who Forgot Theirs](#setting-a-new-password-for-a-general-user-who-forgot-theirs-administrator)).
 
-**Administrator**: There is no way to reset the administrator's password in the app. The database has to be created again, and **every user's data (transactions, categories, accounts and so on) becomes unavailable**.
+**Administrator**: On the login screen, click **Forgot the administrator password?**, enter the administrator's user name and the **recovery code**, and set a new password. The recovery code was shown once, when you registered the administrator (or, after updating from v2.10.0 or earlier, when the administrator first logged in). The code does not change, so keep it.
 
-1. Quit the app
-2. Open this folder:
-   - Linux / macOS: `.kakeibon` in your home folder (for example `~/.kakeibon`)
-   - Windows: `.kakeibon` in your user folder (for example `C:\Users\<user name>\.kakeibon`)
-   - If the `HOME` environment variable is set (development tools sometimes set it), it is `.kakeibon` in the folder `HOME` points to, on any OS
-3. Rename `KakeiBonDB.sqlite3` (for example to `KakeiBonDB.sqlite3.old`). If `KakeiBonDB.sqlite3-wal` / `KakeiBonDB.sqlite3-shm` are in the same place, rename them the same way
-4. Start the app. The administrator registration screen appears, so create the administrator again
-
-If you only rename the files instead of deleting them, you can go back to your old data if you remember the password later. To go back:
-
-1. Quit the app
-2. Move the newly created `KakeiBonDB.sqlite3` (and `-wal` / `-shm`, if any) to another folder, or rename them
-3. Give the old files their original names again (`KakeiBonDB.sqlite3`, `KakeiBonDB.sqlite3-wal`, `KakeiBonDB.sqlite3-shm`)
-4. Start the app
+If you have lost the recovery code too, there is no way to reset the administrator's password. General users can still use the app with their own passwords.
 
 ### Data Does Not Appear
 

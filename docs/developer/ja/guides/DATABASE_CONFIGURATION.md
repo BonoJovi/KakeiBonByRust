@@ -10,16 +10,15 @@ KakeiBonアプリケーションは、ユーザーデータと設定情報をSQL
 
 ### 本番環境
 
-正式なデータベースファイルは以下の場所に配置されます：
+データは `$HOME/.kakeibon/` に置きます。
 
-```
-$HOME/.kakeibon/KakeiBonDB.sqlite3
-```
+| ファイル | 中身 | 作るところ |
+|---------|------|-----------|
+| `KakeiBonCommon.sqlite3` | ユーザー、鍵、再設定の記録、文言（暗号化しない） | `src/db.rs` の `get_common_db_path` / `Database::new` |
+| `users/<USER_ID>.sqlite3` | ユーザーごとの家計簿のデータ（SQLCipher で暗号化） | `src/user_database.rs` |
+| `KakeiBonDB.sqlite3` | 旧版の1つのデータベース。全員の移行が済むと削除される | `src/db.rs` の `get_db_path`、`src/legacy_database.rs` |
 
-- **パス**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
-- **ディレクトリ**: `$HOME/.kakeibon/`
-- **ファイル名**: `KakeiBonDB.sqlite3`
-- **サイズ**: 約170KB（初期状態）
+ユーザーごとのファイルは鍵がないと `sqlite3` コマンドでは開けません。
 
 ### テスト環境
 
@@ -41,7 +40,7 @@ fn get_test_connection() -> Result<Connection> {
 ```rust
 // src/consts.rs
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 ```
 
 ### パス取得ヘルパー関数
@@ -51,16 +50,16 @@ pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
 ```rust
 // src/db.rs
 use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
+use crate::consts::{DB_DIR_NAME, COMMON_DB_FILE_NAME};
 
-pub fn get_db_path() -> PathBuf {
+pub fn get_common_db_path() -> PathBuf {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());
 
     PathBuf::from(home)
         .join(DB_DIR_NAME)
-        .join(DB_FILE_NAME)
+        .join(COMMON_DB_FILE_NAME)
 }
 ```
 
@@ -70,12 +69,12 @@ pub fn get_db_path() -> PathBuf {
 // src/db.rs
 impl Database {
     pub async fn new() -> Result<Self, sqlx::Error> {
-        let db_path = get_db_path();
+        let db_path = get_common_db_path();
         // ... フォルダを作成し、sqlite://<db_path>?mode=rwc でプールを開く
     }
 
     pub fn db_exists() -> bool {
-        let db_path = get_db_path();
+        let db_path = get_common_db_path();
         db_path.exists()
     }
 }
@@ -88,16 +87,16 @@ impl Database {
 ```rust
 // 1. consts.rsで定数を定義
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 
 // 2. ヘルパー関数を使用
-fn get_db_path() -> PathBuf {
+fn get_common_db_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(DB_DIR_NAME).join(DB_FILE_NAME)
+    PathBuf::from(home).join(DB_DIR_NAME).join(COMMON_DB_FILE_NAME)
 }
 
 // 3. すべての接続でヘルパー関数を使用
-let conn = Connection::open(get_db_path())?;
+let conn = Connection::open(get_common_db_path())?;
 ```
 
 ### ❌ 避けるべき方法
@@ -127,7 +126,7 @@ pub fn get_connection() -> Result<Connection> {
 #[cfg(not(test))]
 pub fn get_connection() -> Result<Connection> {
     // 本番: ファイルベースDB
-    Connection::open(get_db_path())
+    Connection::open(get_common_db_path())
 }
 ```
 
@@ -185,7 +184,7 @@ pub fn initialize_database() -> Result<()> {
     }
     
     // データベースファイルが存在しない場合は作成
-    let db_path = get_db_path();
+    let db_path = get_common_db_path();
     if !db_path.exists() {
         let conn = Connection::open(&db_path)?;
         create_tables(&conn)?;
@@ -243,26 +242,14 @@ CREATE TABLE CATEGORY1 (
 
 ## バックアップとリストア
 
-### 手動バックアップ
+アプリを終了してから、`$HOME/.kakeibon/` をフォルダごとコピーします。`KakeiBonCommon.sqlite3` と `users` フォルダは両方そろっていないと使えません（鍵は共通ファイルにあり、データはユーザーごとのファイルにあるため）。
 
 ```bash
-# バックアップ作成
-cp $HOME/.kakeibon/KakeiBonDB.sqlite3 \
-   $HOME/.kakeibon/KakeiBonDB.sqlite3.backup.$(date +%Y%m%d_%H%M%S)
+# バックアップ
+tar -czf ~/kakeibon_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C ~ .kakeibon
 
-# リストア
-cp $HOME/.kakeibon/KakeiBonDB.sqlite3.backup.20251028_120000 \
-   $HOME/.kakeibon/KakeiBonDB.sqlite3
-```
-
-### SQLダンプによるバックアップ
-
-```bash
-# バックアップ（SQLダンプ）
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 .dump > backup.sql
-
-# リストア
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < backup.sql
+# リストア（アプリを終了してから）
+tar -xzf ~/kakeibon_backup_20270101_120000.tar.gz -C ~
 ```
 
 ## トラブルシューティング
@@ -271,7 +258,7 @@ sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < backup.sql
 
 ```bash
 # データベースファイルの存在確認
-ls -lh $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -lh $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # ディレクトリの確認
 ls -la $HOME/.kakeibon/
@@ -281,21 +268,21 @@ ls -la $HOME/.kakeibon/
 
 ```bash
 # 権限確認
-ls -l $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -l $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # 権限修正
-chmod 644 $HOME/.kakeibon/KakeiBonDB.sqlite3
+chmod 644 $HOME/.kakeibon/KakeiBonCommon.sqlite3
 ```
 
 ### データベースの破損
 
 ```bash
 # 整合性チェック
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 "PRAGMA integrity_check;"
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 "PRAGMA integrity_check;"
 
 # 修復（新しいDBに再構築）
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 ".dump" | \
-  sqlite3 $HOME/.kakeibon/KakeiBonDB_new.sqlite3
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 ".dump" | \
+  sqlite3 $HOME/.kakeibon/KakeiBonCommon_new.sqlite3
 ```
 
 ## .gitignoreの設定

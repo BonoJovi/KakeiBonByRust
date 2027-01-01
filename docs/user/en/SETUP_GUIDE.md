@@ -65,7 +65,8 @@ Your data is in the `.kakeibon` folder in your home folder.
 
 | File | Contents |
 |------|----------|
-| `KakeiBonDB.sqlite3` | The budget database |
+| `KakeiBonCommon.sqlite3` | Login details and other data shared by all users |
+| `users/<user ID>.sqlite3` | Each user's budget, encrypted |
 | `KakeiBon.json` | Settings such as the language and font size |
 
 - Linux / macOS: `~/.kakeibon`
@@ -88,7 +89,7 @@ For other causes, see the [Troubleshooting Guide](TROUBLESHOOTING.md).
 
 - Check that the `.kakeibon` folder can be written to
 - Check the free disk space
-- If that does not help, go back to the files you backed up
+- If that does not help, go back to the `.kakeibon` folder you backed up
 
 ### If You Forgot Your Password
 

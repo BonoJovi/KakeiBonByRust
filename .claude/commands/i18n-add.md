@@ -16,7 +16,7 @@ grep -oP '(^\(|VALUES \()\K[0-9]+' res/sql/dbaccess.sql | sort -n | tail -1
 
 Or from database:
 ```bash
-sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3 "SELECT MAX(RESOURCE_ID) FROM I18N_RESOURCES;"
+sqlite3 ~/.kakeibon/KakeiBonCommon.sqlite3 "SELECT MAX(RESOURCE_ID) FROM I18N_RESOURCES;"
 ```
 
 ### 2. Choose Starting ID
@@ -47,7 +47,7 @@ VALUES
 
 Delete DB and restart app, or:
 ```bash
-sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3 "SELECT RESOURCE_KEY, RESOURCE_VALUE FROM I18N_RESOURCES WHERE RESOURCE_ID >= NEW_START_ID;"
+sqlite3 ~/.kakeibon/KakeiBonCommon.sqlite3 "SELECT RESOURCE_KEY, RESOURCE_VALUE FROM I18N_RESOURCES WHERE RESOURCE_ID >= NEW_START_ID;"
 ```
 
 ## Critical Warning

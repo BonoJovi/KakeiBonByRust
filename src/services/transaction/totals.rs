@@ -230,7 +230,7 @@ impl TransactionService {
         Ok(backup_path)
     }
 
-    /// Roll back a `recalculate_all_transaction_totals` run, using the change
+    /// journal stored with its backup name in `RECALCULATION_JOURNALS`.
     /// journal written next to its backup (`<backup>.changes.json`).
     ///
     /// Only the headers the recalculation changed are touched, and for each of them

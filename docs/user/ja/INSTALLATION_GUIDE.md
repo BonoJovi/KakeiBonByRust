@@ -252,10 +252,15 @@ KakeiBon を初めて起動すると：
 
 ### 2. データベースの場所
 
-KakeiBon は以下の場所にデータを保存します：
-- **Linux**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
-- **Windows**: `%USERPROFILE%\.kakeibon\KakeiBonDB.sqlite3`
-- **macOS**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
+KakeiBon は以下のフォルダにデータを保存します：
+- **Linux / macOS**: `$HOME/.kakeibon/`
+- **Windows**: `%USERPROFILE%\.kakeibon\`
+
+フォルダの中には、ログイン情報などの `KakeiBonCommon.sqlite3` と、ユーザーごとに暗号化した家計簿のデータ（`users/<ユーザーID>.sqlite3`）が入ります。バックアップはフォルダごと取ってください。
+
+管理者を登録すると、**復旧コード**が一度だけ表示されます。管理者のパスワードを忘れたときに必要なので、書き留めて安全な場所に保管してください。
+
+v2.10.0 以前から更新した場合は、最初に管理者でログインしてください（復旧コードはこのときに表示されます）。各ユーザーのデータは、本人が最初にログインしたときに新しいファイルへ移ります。
 
 ### 3. 次のステップ
 
@@ -290,7 +295,7 @@ sudo apt install libssl-dev
 
 ```bash
 chmod 700 ~/.kakeibon/
-chmod 600 ~/.kakeibon/*.sqlite3
+chmod 600 ~/.kakeibon/*.sqlite3 ~/.kakeibon/users/*.sqlite3
 ```
 
 ### アプリケーションが起動しない

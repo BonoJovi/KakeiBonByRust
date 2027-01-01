@@ -24,7 +24,7 @@
 **A**: See [System Requirements in the Installation Guide](INSTALLATION_GUIDE.md#system-requirements). What you need to build from source is in the [Setup Guide](SETUP_GUIDE.md).
 
 ### Q3. Is the database created automatically?
-**A**: Yes. On the first start, `KakeiBonDB.sqlite3` is created in the `.kakeibon` folder in your home folder. You do not need to create it yourself.
+**A**: Yes. On the first start, `KakeiBonCommon.sqlite3` is created in the `.kakeibon` folder in your home folder, and each user you register gets their own file in its `users` folder. You do not need to create them yourself.
 
 ---
 
@@ -53,15 +53,17 @@ See [Initial Setup in the User Manual](USER_MANUAL_en.md#initial-setup) for deta
 ## Data Management
 
 ### Q8. Where is my data stored?
-**A**: In `KakeiBonDB.sqlite3` (SQLite format) in the `.kakeibon` folder in your home folder. On Windows that is `C:\Users\<user name>\.kakeibon`.
+**A**: In the `.kakeibon` folder in your home folder (on Windows, `C:\Users\<user name>\.kakeibon`). Each user's budget is stored, encrypted, in `users/<user ID>.sqlite3`; login details and other shared data are in `KakeiBonCommon.sqlite3`.
+
+Up to v2.10.0 everything was in one file, `KakeiBonDB.sqlite3`. After you update to v3.0.0, each user's data moves to their new file the first time they log in. Log in as the administrator first after updating. Once everyone has moved, `KakeiBonDB.sqlite3` is deleted. Moved data cannot be opened by older versions.
 
 ### Q9. How do I back up my data?
-**A**: Quit the app, then copy `KakeiBonDB.sqlite3` in the `.kakeibon` folder. If `KakeiBonDB.sqlite3-wal` / `KakeiBonDB.sqlite3-shm` are in the same place, copy them too.
+**A**: Quit the app, then copy the whole `.kakeibon` folder. `KakeiBonCommon.sqlite3` and the `users` folder only work together, so never back up just one of them.
 
-When you run **Recalculate All Header Totals** on the dashboard, a backup is also made automatically before it runs.
+When you run **Recalculate All Header Totals** on the dashboard, a backup of that user's file is also made automatically in the `users` folder before it runs (it stays encrypted).
 
 ### Q10. Can I move my data to another computer?
-**A**: Yes. Copy the files from Q9 into the `.kakeibon` folder on the new computer. Log in with your original user name and password.
+**A**: Yes. Put the `.kakeibon` folder you copied in Q9 in the home folder of the new computer. Log in with your original user name and password.
 
 ### Q11. Can I export my data?
 **A**: Not at the moment. There is no export to CSV, PDF or other formats.
@@ -98,7 +100,7 @@ See the [Troubleshooting Guide](TROUBLESHOOTING.md) for more.
 **A**:
 1. Check the free disk space and the read and write permissions of the `.kakeibon` folder
 2. Quit the app and start it again
-3. If that does not help, go back to the files you backed up (Q9)
+3. If that does not help, go back to the `.kakeibon` folder you backed up (Q9)
 
 ### Q17. I cannot log in
 **A**:

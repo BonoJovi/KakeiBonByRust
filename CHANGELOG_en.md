@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v3.0.0] - 2027-01-01
+
+Each user's household data now lives in a separate encrypted file. This release also includes a code cleanup (refactoring), a documentation sync, and fixes for the display language.
+
+### Important: the data format changes
+
+- Household data is stored per user in `~/.kakeibon/users/<USER_ID>.sqlite3`, encrypted. Login details and other shared data go in `~/.kakeibon/KakeiBonCommon.sqlite3`. (#298–#302)
+- **After updating, log in as the administrator first.** The administrator's recovery code is shown once; write it down and keep it safe. A general user who tries to log in before the administrator sees a message saying so. (#303, #304)
+- Existing data moves to the new files the first time each user logs in, one user at a time. Once everyone has moved, the old `KakeiBonDB.sqlite3` and the unencrypted backups made by the old "recalculate all totals" are deleted. (#304)
+- **Moved data cannot be opened by older versions.** Back up the whole `~/.kakeibon` folder before updating. From now on, back up both the `users` folder and `KakeiBonCommon.sqlite3`.
+
+### New features
+
+- **Record and notice of an administrator reset** — when the administrator sets a new password for a general user, it is recorded and the user is told at their next login. The administrator's recovery code resets the administrator's own password. (#303)
+
+### Fixes
+
+- **Display language** — the account, transaction, detail and recurring screens follow the display language setting. (#292)
+- **Line height** — Japanese and English lines are the same height. (#293)
+- **Search indexes on a new installation** — two indexes of the detail table were missing. (#295)
+- **Change record of "recalculate all totals"** — now kept inside the encrypted file. (#305)
+
+### Development
+
+- Code cleanup: tests in their own files, types and constants in one place, large files and long functions split, abbreviations spelled out, columns and menu items read by name. (#283–#291)
+- Checks run from hooks, and a check that the docs match the code. (#280, #282, #294, #296)
+- tauri 2.13.1. (#279, #297)
+
 ## [v2.10.0] - 2026-12-16
 
 Three months of work since v2.9.0: two bug hunts (58 latent bugs from the 2026-09 audit and the second scan's findings), a screen-by-screen check of the whole app, three security reviews, and a few new features. The most important fix is that release builds work again: since v2.7.0, the Content Security Policy blocked the JavaScript the release builds loaded from esm.sh.

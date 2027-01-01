@@ -19,7 +19,7 @@ KakeiBon は Tauri v2 のデスクトップアプリです。画面は HTML と�
               │
 サービス    src/services/<分野>.rs     業務ルール。SQL は src/sql_queries.rs から使う
               │ sqlx
-データ      ~/.kakeibon/KakeiBonDB.sqlite3
+データ      ~/.kakeibon/KakeiBonCommon.sqlite3（共通）と users/<USER_ID>.sqlite3（ユーザーごと、暗号化）
 ```
 
 | 層 | 決まり |
@@ -78,7 +78,8 @@ KakeiBon は Tauri v2 のデスクトップアプリです。画面は HTML と�
 | 対象 | 方法 |
 |------|------|
 | パスワード | Argon2id でハッシュ化 |
-| 項目の暗号化 | AES-256-GCM。鍵はパスワードとユーザーごとの `ENCRYPTION_SALT` から Argon2id で作る。対象の項目は `ENCRYPTED_FIELDS` に登録する仕組みだが、初期状態では登録がなく、データは暗号化されていない |
+| データファイルの暗号化 | ユーザーごとのファイルを SQLCipher で暗号化。鍵はユーザーごとの乱数で、パスワードで包んだものと管理者の公開鍵で封をしたものだけを共通ファイルに保存する。詳しくは[セキュリティ設計](../../../design/SECURITY_DESIGN.md#データファイルの暗号化) |
+| 項目の暗号化 | 旧方式。`ENCRYPTED_FIELDS` に登録する仕組みだが登録はなく、撤去する予定 |
 | SQL | プリペアドステートメントのみ |
 | データの分離 | すべての検索・更新を `USER_ID` で絞る |
 | 画面 | ユーザーの入力を表示するときは HTML をエスケープする（`escape-html.js`） |

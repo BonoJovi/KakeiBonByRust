@@ -12,7 +12,7 @@
 ## Critical Rules
 
 - **File edits**: Surgical — modify only necessary parts, no full rewrites
-- **DB filename**: `KakeiBonDB.sqlite3` at `~/.kakeibon/`
+- **DB files**: `~/.kakeibon/KakeiBonCommon.sqlite3` (common) and `~/.kakeibon/users/<USER_ID>.sqlite3` (per user, SQLCipher)
 - **SQL queries**: Must be in `src/sql_queries.rs`, never hardcoded in services
 - **Test SQL**: Prefix with `TEST_`
 - **Constants**: `src/consts.rs` / `res/js/consts.js`; error codes in `src/api_error.rs`

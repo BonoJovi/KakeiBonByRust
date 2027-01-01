@@ -315,7 +315,7 @@ WHERE LANG_CODE = ?1
 ```
 
 #### 実装詳細
-1. データベースパスを取得（`$HOME/.kakeibon/KakeiBonDB.sqlite3`）
+1. データベースパスを取得（`$HOME/.kakeibon/KakeiBonCommon.sqlite3`）
 2. SQLite接続を開く
 3. 指定言語のすべてのリソースを取得
 4. HashMapに変換して返す
@@ -540,7 +540,8 @@ res/
       └── dbaccess.sql     # データベーススキーマ + 初期データ
 
 $HOME/.kakeibon/
-  ├── KakeiBonDB.sqlite3   # データベース
+  ├── KakeiBonCommon.sqlite3   # 共通のデータベース（文言を含む）
+  ├── users/                   # ユーザーごとの暗号化したデータベース
   └── KakeiBon.json        # ユーザ設定（言語設定を含む）
 ```
 
