@@ -24,12 +24,17 @@ log = "0.4"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2.10.2"
 sqlx = { version = "0.8.6", features = ["runtime-tokio", "sqlite"] }
+# SQLCipher instead of plain SQLite, so each user's database file is
+# encrypted. OpenSSL is built from source, so no system library is needed
+# on any OS. Keep the version equal to the one sqlx uses (see Cargo.lock).
+libsqlite3-sys = { version = "0.30.1", features = ["bundled-sqlcipher-vendored-openssl"] }
 tokio = { version = "1", features = ["full"] }
 chrono = { version = "0.4", features = ["serde"] }
 argon2 = "0.5"
 aes-gcm = "0.10.3"
 base64 = "0.22"
 rand = "0.9"
+zeroize = "1"
 jpholiday = "0.2.0"
 
 [dev-dependencies]

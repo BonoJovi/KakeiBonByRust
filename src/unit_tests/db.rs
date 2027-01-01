@@ -1332,3 +1332,66 @@ fn should_report_only_new_violations_when_some_were_already_there() {
         vec![v("TRANSACTIONS_DETAIL", 177, "TRANSACTIONS_HEADER")]
     );
 }
+
+// ----------------------------------------------------------------------------
+// SQLCipher (encrypted database files)
+// ----------------------------------------------------------------------------
+
+const TEST_DATABASE_KEY: [u8; crate::consts::DATABASE_KEY_LEN] = [7u8; crate::consts::DATABASE_KEY_LEN];
+const TEST_OTHER_DATABASE_KEY: [u8; crate::consts::DATABASE_KEY_LEN] = [9u8; crate::consts::DATABASE_KEY_LEN];
+
+async fn create_encrypted_db_with_row(path: &std::path::Path) {
+    let pool = connect_encrypted_db(path, &TEST_DATABASE_KEY).await.expect("open encrypted db");
+    sqlx::query(crate::sql_queries::TEST_ENCRYPTED_DB_CREATE_TABLE).execute(&pool).await.expect("create");
+    sqlx::query(crate::sql_queries::TEST_ENCRYPTED_DB_INSERT).execute(&pool).await.expect("insert");
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn should_read_rows_back_when_reopened_with_same_key() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("encrypted.sqlite3");
+    create_encrypted_db_with_row(&path).await;
+
+    let pool = connect_encrypted_db(&path, &TEST_DATABASE_KEY).await.expect("reopen");
+    let memo: String = sqlx::query_scalar(crate::sql_queries::TEST_ENCRYPTED_DB_SELECT)
+        .fetch_one(&pool).await.expect("select");
+    assert_eq!(memo, "secret memo");
+}
+
+#[tokio::test]
+async fn should_fail_to_open_when_key_is_wrong() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("encrypted.sqlite3");
+    create_encrypted_db_with_row(&path).await;
+
+    let result = connect_encrypted_db(&path, &TEST_OTHER_DATABASE_KEY).await;
+    assert!(result.is_err(), "a wrong key must not open the database");
+}
+
+#[tokio::test]
+async fn should_fail_to_read_when_opened_without_key() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("encrypted.sqlite3");
+    create_encrypted_db_with_row(&path).await;
+
+    let url = format!("sqlite://{}", path.display());
+    let pool = connect_db(&url).await;
+    let result = match pool {
+        Ok(pool) => sqlx::query(crate::sql_queries::TEST_ENCRYPTED_DB_SELECT).fetch_one(&pool).await.map(|_| ()),
+        Err(e) => Err(e),
+    };
+    assert!(result.is_err(), "a plain SQLite connection must not read an encrypted file");
+}
+
+#[tokio::test]
+async fn should_not_contain_plain_text_when_file_is_encrypted() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("encrypted.sqlite3");
+    create_encrypted_db_with_row(&path).await;
+
+    let bytes = std::fs::read(&path).expect("read file");
+    let needle = b"secret memo";
+    assert!(!bytes.windows(needle.len()).any(|window| window == needle));
+    assert!(!bytes.starts_with(b"SQLite format 3"), "the header must be encrypted too");
+}

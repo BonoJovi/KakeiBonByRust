@@ -1,0 +1,80 @@
+name: SQLCipher Build
+
+# The database is SQLCipher with OpenSSL built from source
+# (libsqlite3-sys feature `bundled-sqlcipher-vendored-openssl`). The release
+# builds on macOS and Windows too, so check those here before a release
+# finds out. Linux is covered by Feature Branch Test, which runs every test.
+
+on:
+  pull_request:
+    branches:
+      - dev
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'src/db.rs'
+      - '.github/workflows/sqlcipher-build.yml'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'macos-latest'
+            target: ''
+          - platform: 'macos-latest'
+            target: 'x86_64-apple-darwin'
+          - platform: 'windows-latest'
+            target: ''
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # OpenSSL's Configure needs a full Perl. Under `shell: bash` the Git
+      # Bash Perl comes first on PATH and lacks modules it needs, so point
+      # openssl-src at Strawberry Perl, which the Windows runners ship.
+      - name: Use Strawberry Perl for OpenSSL (windows only)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Cache cargo
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ matrix.target }}-sqlcipher-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.target }}-sqlcipher-
+
+      # The Intel build is cross-compiled on an Arm runner, so its tests
+      # cannot run there; building shows that SQLCipher and OpenSSL compile.
+      - name: Build for the cross target
+        if: matrix.target != ''
+        shell: bash
+        run: cargo build --lib --target ${{ matrix.target }}
+
+      - name: Run the database tests
+        if: matrix.target == ''
+        shell: bash
+        run: cargo test --lib 'db::'

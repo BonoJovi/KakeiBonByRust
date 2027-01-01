@@ -202,6 +202,15 @@ pub const ENCRYPTION_SALT_LEN: usize = 16;
 /// key, so bump the version only together with a re-encryption step.
 pub const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
 
+/// Length in bytes of a SQLCipher database key. The key is random, not a
+/// password, so it is handed to SQLCipher as raw bytes and no key
+/// derivation runs when a connection opens.
+pub const DATABASE_KEY_LEN: usize = 32;
+
+/// SQLCipher pragma that unlocks an encrypted database. sqlx runs it
+/// before any other pragma on every new connection.
+pub const SQLCIPHER_KEY_PRAGMA: &str = "key";
+
 /// Result-column name given to `ROWID` in the re-encryption SELECT
 /// (`EncryptionService` password change), so each row's ROWID is read by
 /// name. Not a table column; only lives inside that one query.
