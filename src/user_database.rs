@@ -1,0 +1,229 @@
+//! Each user's own encrypted database: `~/.kakeibon/users/<USER_ID>.sqlite3`.
+//!
+//! The file holds the same tables as the common database, with only that
+//! user's rows (plus the shared screen text and holidays), so every query
+//! works on it unchanged. It is opened at login with the key unwrapped by
+//! the user's password, and closed at logout.
+
+use std::path::{Path, PathBuf};
+use sqlx::sqlite::SqlitePool;
+use sqlx::{SqliteConnection, SqliteExecutor};
+use tokio::sync::Mutex;
+use zeroize::Zeroizing;
+use crate::consts::{
+    ADMIN_KEY_LEN, KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE,
+    KEY_PURPOSE_USER_DATABASE, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_DIR_NAME, USER_DB_FILE_EXTENSION,
+};
+use crate::database_key::{
+    decode_admin_public_key, encode_admin_public_key, generate_admin_key_pair,
+    generate_database_key, generate_recovery_code, key_wrap_aad, seal_for_admin, unwrap_key,
+    wrap_key, DatabaseKeyError,
+};
+use crate::db::Database;
+#[cfg(not(test))]
+use crate::db::get_data_dir;
+use crate::services::category::CategoryService;
+use crate::services::key_store::{self, AdminKeys};
+use crate::services::recurring::RecurringService;
+use crate::services::transaction::TransactionService;
+pub use crate::types::user_database::{UserDatabase, UserDatabaseError};
+
+impl std::fmt::Display for UserDatabaseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UserDatabaseError::Database(e) => write!(f, "Database error: {}", e),
+            UserDatabaseError::Key(e) => write!(f, "{}", e),
+            UserDatabaseError::File(message) => write!(f, "User database file error: {}", message),
+            UserDatabaseError::NoAdminKeys => write!(f, "The administrator's keys are not set up"),
+            UserDatabaseError::NoDatabaseKey => write!(f, "The user has no database key"),
+            UserDatabaseError::Migration(message) => write!(f, "{}", message),
+        }
+    }
+}
+
+impl std::error::Error for UserDatabaseError {}
+
+impl From<sqlx::Error> for UserDatabaseError {
+    fn from(err: sqlx::Error) -> Self {
+        UserDatabaseError::Database(err)
+    }
+}
+
+impl From<DatabaseKeyError> for UserDatabaseError {
+    fn from(err: DatabaseKeyError) -> Self {
+        UserDatabaseError::Key(err)
+    }
+}
+
+impl UserDatabase {
+    fn new(user_id: i64, db: Database, path: PathBuf) -> Self {
+        let pool = db.pool().clone();
+        Self {
+            user_id,
+            category: Mutex::new(CategoryService::new(pool.clone())),
+            transaction: Mutex::new(TransactionService::with_database_path(pool.clone(), path)),
+            recurring: Mutex::new(RecurringService::new(pool)),
+            db,
+        }
+    }
+
+    pub fn user_id(&self) -> i64 {
+        self.user_id
+    }
+
+    pub fn pool(&self) -> &SqlitePool {
+        self.db.pool()
+    }
+
+    pub async fn close(&self) {
+        self.db.close().await;
+    }
+}
+
+/// `~/.kakeibon/users`
+#[cfg(not(test))]
+pub fn get_user_db_dir() -> PathBuf {
+    get_data_dir().join(USER_DB_DIR_NAME)
+}
+
+/// Unit tests never touch `~/.kakeibon`: each service built in a test gets
+/// an empty directory of its own under the system temp directory, so tests
+/// running in parallel (each with its own in-memory database and its own
+/// user 1, 2, ...) do not share files. The directory is left for the OS to
+/// clean up.
+#[cfg(test)]
+pub fn get_user_db_dir() -> PathBuf {
+    match tempfile::Builder::new().prefix("kakeibon-test-users-").tempdir() {
+        Ok(dir) => dir.keep(),
+        Err(_) => std::env::temp_dir().join(USER_DB_DIR_NAME),
+    }
+}
+
+pub fn get_user_db_path(user_db_dir: &Path, user_id: i64) -> PathBuf {
+    user_db_dir.join(format!("{}.{}", user_id, USER_DB_FILE_EXTENSION))
+}
+
+/// Open a user's database at login: unwrap its key with the password and
+/// bring the schema up to date. A wrong password gives
+/// `UserDatabaseError::Key(WrongSecret)`.
+pub async fn open_user_database(
+    common_pool: &SqlitePool,
+    user_db_dir: &Path,
+    user_id: i64,
+    password: &str,
+) -> Result<UserDatabase, UserDatabaseError> {
+    let stored = key_store::get_user_database_key(common_pool, user_id)
+        .await?
+        .ok_or(UserDatabaseError::NoDatabaseKey)?;
+    let key = unwrap_key(
+        &stored.password_wrap,
+        password,
+        &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id),
+    )?;
+    let path = get_user_db_path(user_db_dir, user_id);
+    let db = Database::open_encrypted(&path, &key).await?;
+    if let Err(message) = db.migrate_all().await {
+        db.close().await;
+        return Err(UserDatabaseError::Migration(message));
+    }
+    Ok(UserDatabase::new(user_id, db, path))
+}
+
+/// Give a new user a database: a fresh key, stored in the common database
+/// (inside the caller's transaction) wrapped with the password and sealed
+/// with the administrator's public key, and the encrypted file itself,
+/// created with the current schema.
+///
+/// The caller then adds the user's USERS row and starting data to the
+/// returned database, closes it, and commits its transaction. If anything
+/// fails after this returns, the caller removes the file with
+/// [`remove_user_database_files`]; the transaction rollback drops the key.
+pub async fn create_user_database(
+    common_connection: &mut SqliteConnection,
+    user_db_dir: &Path,
+    user_id: i64,
+    password: &str,
+    admin_public_key: &[u8; ADMIN_KEY_LEN],
+) -> Result<Database, UserDatabaseError> {
+    let key = generate_database_key();
+    let password_wrap = wrap_key(&key, password, &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id))?;
+    let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
+    key_store::add_user_database_key(&mut *common_connection, user_id, &password_wrap, &admin_sealed_key).await?;
+
+    // A USER_ID is reused after the newest user is deleted (MAX + 1). A
+    // file left behind under that id belongs to nobody now, and would not
+    // open with the new key anyway.
+    remove_user_database_files(user_db_dir, user_id)?;
+    std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
+
+    let path = get_user_db_path(user_db_dir, user_id);
+    let db = Database::open_encrypted(&path, &key).await?;
+    if let Err(message) = db.migrate_all().await {
+        db.close().await;
+        remove_user_database_files(user_db_dir, user_id)?;
+        return Err(UserDatabaseError::Migration(message));
+    }
+    Ok(db)
+}
+
+/// The administrator's public key, which seals every user's database key.
+pub async fn get_admin_public_key<'e>(
+    executor: impl SqliteExecutor<'e>,
+) -> Result<[u8; ADMIN_KEY_LEN], UserDatabaseError> {
+    let admin_keys = key_store::get_admin_keys(executor)
+        .await?
+        .ok_or(UserDatabaseError::NoAdminKeys)?;
+    Ok(decode_admin_public_key(&admin_keys.public_key)?)
+}
+
+/// Create the administrator's key pair, store it with the secret key
+/// wrapped by the password and by a new recovery code, and return the
+/// public key and the recovery code (shown to the administrator once).
+pub async fn create_admin_keys(
+    common_connection: &mut SqliteConnection,
+    admin_user_id: i64,
+    password: &str,
+) -> Result<([u8; ADMIN_KEY_LEN], Zeroizing<String>), UserDatabaseError> {
+    let pair = generate_admin_key_pair();
+    let recovery_code = generate_recovery_code();
+    let admin_keys = AdminKeys {
+        user_id: admin_user_id,
+        public_key: encode_admin_public_key(&pair.public_key),
+        password_wrap: wrap_key(
+            &pair.secret_key,
+            password,
+            &key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, admin_user_id),
+        )?,
+        recovery_wrap: wrap_key(
+            &pair.secret_key,
+            &recovery_code,
+            &key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_RECOVERY_CODE, admin_user_id),
+        )?,
+    };
+    key_store::add_admin_keys(&mut *common_connection, &admin_keys).await?;
+    Ok((pair.public_key, recovery_code))
+}
+
+/// Remove a user's database file and the files SQLite keeps beside it.
+/// Files that are not there are fine.
+pub fn remove_user_database_files(user_db_dir: &Path, user_id: i64) -> Result<(), UserDatabaseError> {
+    let path = get_user_db_path(user_db_dir, user_id);
+    let mut paths = vec![path.clone()];
+    for suffix in SQLITE_SIDE_FILE_SUFFIXES {
+        let mut side_path = path.clone().into_os_string();
+        side_path.push(suffix);
+        paths.push(PathBuf::from(side_path));
+    }
+    for path in paths {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(UserDatabaseError::File(format!("{}: {}", path.display(), e))),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "unit_tests/user_database.rs"]
+mod tests;

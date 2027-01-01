@@ -4,7 +4,7 @@ use sqlx::Executor;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
-use crate::consts::{DATABASE_KEY_LEN, DB_DIR_NAME, DB_FILE_NAME, NONE_ACCOUNT_CODE, SQLCIPHER_KEY_PRAGMA};
+use crate::consts::{COMMON_DB_FILE_NAME, DATABASE_KEY_LEN, DB_DIR_NAME, DB_FILE_NAME, NONE_ACCOUNT_CODE, SQLCIPHER_KEY_PRAGMA};
 use crate::sql_queries;
 
 /// Turn an i18n seed statement of dbaccess.sql (`INSERT OR IGNORE INTO
@@ -54,8 +54,6 @@ pub async fn connect_db(db_url: &str) -> Result<SqlitePool, sqlx::Error> {
 /// connection, before `foreign_keys` and anything else. A wrong key is
 /// only noticed at the first statement, which fails with "file is not a
 /// database"; this function runs one so the caller gets that error here.
-// Not called outside tests until the per-user databases are wired in.
-#[allow(dead_code)]
 pub async fn connect_encrypted_db(
     path: &Path,
     key: &[u8; DATABASE_KEY_LEN],
@@ -71,7 +69,6 @@ pub async fn connect_encrypted_db(
     Ok(pool)
 }
 
-#[allow(dead_code)]
 /// The `key` pragma value for a raw key: `"x'<64 hex digits>'"`.
 fn raw_key_pragma_value(key: &[u8; DATABASE_KEY_LEN]) -> Zeroizing<String> {
     let mut value = Zeroizing::new(String::with_capacity(DATABASE_KEY_LEN * 2 + 5));
@@ -88,8 +85,9 @@ pub struct Database {
 }
 
 impl Database {
+    /// Open (or create) the common database, which is not encrypted.
     pub async fn new() -> Result<Self, sqlx::Error> {
-        let db_path = get_db_path();
+        let db_path = get_common_db_path();
         
         // Create directory if it doesn't exist
         if let Some(parent) = db_path.parent() {
@@ -117,6 +115,70 @@ impl Database {
         Ok(Database { pool })
     }
     
+    /// Open (or create) one user's encrypted database.
+    pub async fn open_encrypted(
+        path: &Path,
+        key: &[u8; DATABASE_KEY_LEN],
+    ) -> Result<Self, sqlx::Error> {
+        let pool = connect_encrypted_db(path, key).await?;
+        Ok(Database { pool })
+    }
+
+    /// Close every connection. An encrypted database's key leaves memory
+    /// with its last connection.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+
+    /// Bring the schema up to date: `dbaccess.sql` and every migration,
+    /// in order. Each step is a no-op once done, so this runs on every
+    /// open, for the common database and for each user's database alike.
+    pub async fn migrate_all(&self) -> Result<(), String> {
+        self.initialize().await
+            .map_err(|e| format!("Failed to initialize database: {}", e))?;
+
+        // Run transaction-related table migrations
+        self.migrate_transactions().await
+            .map_err(|e| format!("Failed to migrate transaction tables: {}", e))?;
+
+        // Run v2.1.0 recurring scheduled transactions migrations
+        self.migrate_recurring().await
+            .map_err(|e| format!("Failed to migrate recurring tables: {}", e))?;
+
+        // Run v2.3.0 aggregation period customization migrations
+        self.migrate_period_customization().await
+            .map_err(|e| format!("Failed to migrate period customization columns: {}", e))?;
+
+        // Run v2.4.0 monthly period start day holiday shift migrations
+        self.migrate_period_holiday_shift().await
+            .map_err(|e| format!("Failed to migrate period holiday shift column: {}", e))?;
+
+        // Fable-5 review #15 — add ENCRYPTION_SALT to USERS and
+        // backfill legacy rows with per-user random salts.
+        self.migrate_encryption_salt().await
+            .map_err(|e| format!("Failed to migrate encryption salt column: {}", e))?;
+
+        // PR15 (Fable-5 #20) — dedupe SHOPS and add UNIQUE(USER_ID,
+        // SHOP_NAME). No-op after the first successful run and on
+        // fresh installs (they get the inline UNIQUE via dbaccess.sql).
+        self.migrate_shops_unique().await
+            .map_err(|e| format!("Failed to migrate SHOPS unique constraint: {}", e))?;
+
+        // Fable-5 review #11 — SHOPS FK to USERS was missing
+        // ON DELETE CASCADE, so deleting a user with SHOPS rows
+        // failed and rolled back. Recreate the table with the
+        // sibling-matching cascade. No-op after the first run.
+        self.migrate_shops_user_id_cascade().await
+            .map_err(|e| format!("Failed to migrate SHOPS FK cascade: {}", e))?;
+
+        // Latent-audit M3 — sweep category rows left behind by
+        // user deletes before the fix. No-op once none remain.
+        self.cleanup_orphan_user_categories().await
+            .map_err(|e| format!("Failed to clean up orphan user categories: {}", e))?;
+
+        Ok(())
+    }
+
     pub fn db_exists() -> bool {
         let db_path = get_db_path();
         db_path.exists()
@@ -936,14 +998,22 @@ fn accounts_for_category1_change(
     }
 }
 
-pub fn get_db_path() -> PathBuf {
+/// The app's data directory, `~/.kakeibon`.
+pub fn get_data_dir() -> PathBuf {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());
 
-    PathBuf::from(home)
-        .join(DB_DIR_NAME)
-        .join(DB_FILE_NAME)
+    PathBuf::from(home).join(DB_DIR_NAME)
+}
+
+/// The single database of versions before per-user encryption.
+pub fn get_db_path() -> PathBuf {
+    get_data_dir().join(DB_FILE_NAME)
+}
+
+pub fn get_common_db_path() -> PathBuf {
+    get_data_dir().join(COMMON_DB_FILE_NAME)
 }
 
 /// One row of `PRAGMA foreign_key_check`: the child table, the child

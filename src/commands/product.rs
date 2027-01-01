@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::api_error;
 use crate::services;
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn get_products(
@@ -9,7 +9,8 @@ pub async fn get_products(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::product::Product>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
     services::product::get_products(db.pool(), user_id, include_disabled).await
 }
 
@@ -22,7 +23,8 @@ pub async fn add_product(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     let request = services::product::AddProductRequest {
         product_name,
@@ -45,7 +47,8 @@ pub async fn update_product(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     let request = services::product::UpdateProductRequest {
         product_name,
@@ -64,7 +67,8 @@ pub async fn delete_product(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
     services::product::delete_product(db.pool(), user_id, product_id).await
 }
 
@@ -79,7 +83,8 @@ pub async fn search_products_by_name(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::product::Product>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
     let category = services::product::SuggestCategory {
         category1_code,
         category2_code,

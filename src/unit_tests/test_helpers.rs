@@ -145,7 +145,10 @@ pub mod database {
                 current_statement.clear();
             }
         }
-        
+
+        // The common database's key tables, so users can be registered.
+        crate::services::key_store::create_key_tables(&pool).await.unwrap();
+
         pool
     }
 
@@ -167,8 +170,17 @@ pub mod database {
         .execute(pool)
         .await
         .unwrap();
+        let admin_id = result.last_insert_rowid();
 
-        result.last_insert_rowid()
+        // The administrator's key pair, which seals each new user's
+        // database key (only where the key tables exist).
+        let mut connection = pool.acquire().await.unwrap();
+        let has_key_tables = crate::services::key_store::get_admin_keys(&mut *connection).await.is_ok();
+        if has_key_tables {
+            crate::user_database::create_admin_keys(&mut connection, admin_id, password).await.unwrap();
+        }
+
+        admin_id
     }
 
     /// Create a test general user in the database. See

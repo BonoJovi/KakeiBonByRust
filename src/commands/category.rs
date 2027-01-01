@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::api_error;
 use crate::services;
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn get_category_tree_with_lang(
@@ -9,7 +9,8 @@ pub async fn get_category_tree_with_lang(
     state: tauri::State<'_, AppState>
 ) -> Result<serde_json::Value, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.get_category_tree(user_id, &lang_code).await?)
 }
 
@@ -19,7 +20,8 @@ pub async fn get_category_tree_all_with_lang(
     state: tauri::State<'_, AppState>
 ) -> Result<serde_json::Value, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.get_category_tree_all(user_id, &lang_code).await?)
 }
 
@@ -30,7 +32,8 @@ pub async fn enable_category2(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.enable_category2(user_id, &category1_code, &category2_code).await?)
 }
 
@@ -42,7 +45,8 @@ pub async fn enable_category3(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.enable_category3(user_id, &category1_code, &category2_code, &category3_code).await?)
 }
 
@@ -54,7 +58,8 @@ pub async fn add_category2(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.add_category2(user_id, &category1_code, &name_ja, &name_en).await?)
 }
 
@@ -67,7 +72,8 @@ pub async fn add_category3(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.add_category3(user_id, &category1_code, &category2_code, &name_ja, &name_en).await?)
 }
 
@@ -78,7 +84,8 @@ pub async fn get_category2_for_edit(
     state: tauri::State<'_, AppState>
 ) -> Result<services::category::CategoryForEdit, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.get_category2_for_edit(user_id, &category1_code, &category2_code).await?)
 }
 
@@ -90,7 +97,8 @@ pub async fn get_category3_for_edit(
     state: tauri::State<'_, AppState>
 ) -> Result<services::category::CategoryForEdit, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.get_category3_for_edit(user_id, &category1_code, &category2_code, &category3_code).await?)
 }
 
@@ -103,7 +111,8 @@ pub async fn update_category2(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.update_category2_i18n(user_id, &category1_code, &category2_code, &name_ja, &name_en).await?)
 }
 
@@ -117,7 +126,8 @@ pub async fn update_category3(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.update_category3_i18n(user_id, &category1_code, &category2_code, &category3_code, &name_ja, &name_en).await?)
 }
 
@@ -128,7 +138,8 @@ pub async fn move_category2_up(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.move_category2_up(user_id, &category1_code, &category2_code).await?)
 }
 
@@ -139,7 +150,8 @@ pub async fn move_category2_down(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.move_category2_down(user_id, &category1_code, &category2_code).await?)
 }
 
@@ -151,7 +163,8 @@ pub async fn move_category3_up(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.move_category3_up(user_id, &category1_code, &category2_code, &category3_code).await?)
 }
 
@@ -163,7 +176,8 @@ pub async fn move_category3_down(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.move_category3_down(user_id, &category1_code, &category2_code, &category3_code).await?)
 }
 
@@ -174,7 +188,8 @@ pub async fn disable_category2(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.disable_category2(user_id, &category1_code, &category2_code).await?)
 }
 
@@ -186,6 +201,7 @@ pub async fn disable_category3(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let category = state.category.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let category = user_database.category.lock().await;
     Ok(category.disable_category3(user_id, &category1_code, &category2_code, &category3_code).await?)
 }

@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::api_error;
 use crate::services;
 use crate::consts::{LANG_DEFAULT};
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn get_transactions(
@@ -22,7 +22,8 @@ pub async fn get_transactions(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let lang = state.settings.lock().await.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     Ok(transaction.get_transactions(
         user_id,
         start_date.as_deref(),
@@ -47,7 +48,8 @@ pub async fn delete_transaction(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     Ok(transaction.delete_transaction(user_id, transaction_id).await?)
 }
 
@@ -62,7 +64,8 @@ pub async fn cancel_transaction(
     state: tauri::State<'_, AppState>
 ) -> Result<i64, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     Ok(transaction.cancel_transaction(user_id, transaction_id, &refund_date).await?)
 }
 
@@ -81,7 +84,8 @@ pub async fn save_transaction_header(
     state: tauri::State<'_, AppState>
 ) -> Result<i64, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
 
     let request = services::transaction::SaveTransactionRequest {
         shop_id,
@@ -104,7 +108,8 @@ pub async fn get_transaction_header(
     transaction_id: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<serde_json::Value, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let (header, memo_text) = transaction.get_transaction_header_with_memo(user_id, transaction_id).await?;
@@ -138,7 +143,8 @@ pub async fn select_transaction_headers(
     transaction_ids: Vec<i64>,
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::transaction::TransactionHeader>, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let mut headers = Vec::new();
@@ -169,7 +175,8 @@ pub async fn update_transaction_header(
     is_scheduled: Option<i64>,
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let request = services::transaction::SaveTransactionRequest {
@@ -194,6 +201,7 @@ pub async fn confirm_scheduled_transaction(
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     Ok(transaction.confirm_scheduled_transaction(user_id, transaction_id).await?)
 }

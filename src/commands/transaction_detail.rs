@@ -2,14 +2,15 @@ use crate::AppState;
 use crate::api_error;
 use crate::services;
 use crate::consts::{LANG_DEFAULT};
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn get_transaction_header_with_info(
     transaction_id: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<services::transaction::TransactionHeaderWithInfo, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction.get_transaction_header_with_info(user_id, transaction_id).await?)
@@ -23,7 +24,8 @@ pub async fn get_transaction_details(
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
     let lang = state.settings.lock().await.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
 
     Ok(transaction.get_transaction_details(user_id, transaction_id, &lang).await?)
 }
@@ -43,7 +45,8 @@ pub async fn add_transaction_detail(
     memo: Option<String>,
     state: tauri::State<'_, AppState>
 ) -> Result<i64, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let request = services::transaction::SaveTransactionDetailRequest {
@@ -78,7 +81,8 @@ pub async fn update_transaction_detail(
     memo: Option<String>,
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     let request = services::transaction::SaveTransactionDetailRequest {
@@ -103,7 +107,8 @@ pub async fn delete_transaction_detail(
     detail_id: i64,
     state: tauri::State<'_, AppState>
 ) -> Result<(), api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction.delete_transaction_detail(user_id, detail_id).await?)
@@ -119,7 +124,8 @@ pub async fn compute_recommended_transaction_total(
     transaction_id: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<i64>, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction
@@ -137,7 +143,8 @@ pub async fn update_transaction_header_total(
     total_amount: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction
@@ -154,7 +161,8 @@ pub async fn update_transaction_header_total(
 pub async fn recalculate_all_transaction_totals(
     state: tauri::State<'_, AppState>,
 ) -> Result<services::transaction::RecalculationSummary, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction
@@ -174,7 +182,8 @@ pub async fn restore_totals_from_backup(
     backup_path: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<services::transaction::RestoreSummary, api_error::ApiError> {
-    let transaction = state.transaction.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let transaction = user_database.transaction.lock().await;
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
 
     Ok(transaction

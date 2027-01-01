@@ -2,7 +2,7 @@ use super::period::{fetch_period_settings, monthly_bounds_with_shift_for};
 use crate::AppState;
 use crate::services;
 use crate::consts::{LANG_DEFAULT};
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 // Helper function to parse group_by string
 fn parse_group_by(group_by: &str) -> Result<services::aggregation::GroupBy, String> {
@@ -27,7 +27,8 @@ pub async fn get_monthly_aggregation(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -61,7 +62,8 @@ pub async fn get_daily_aggregation(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -92,7 +94,8 @@ pub async fn get_period_aggregation(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -127,7 +130,8 @@ pub async fn get_weekly_aggregation(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -163,7 +167,8 @@ pub async fn get_weekly_aggregation_by_date(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -201,7 +206,8 @@ pub async fn get_yearly_aggregation(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());
@@ -236,7 +242,8 @@ pub async fn get_monthly_aggregation_by_category(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::aggregation::AggregationResult>, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let settings = state.settings.lock().await;
     let lang = settings.get_string("language")
         .unwrap_or_else(|_| LANG_DEFAULT.to_string());

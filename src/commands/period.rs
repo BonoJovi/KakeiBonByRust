@@ -2,7 +2,7 @@ use crate::validation;
 use crate::AppState;
 use crate::services;
 use crate::sql_queries;
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 /// v2.4.0: 月次サイクル境界を holiday_shift 適用込みで返す。
 /// shift が None なら祝日テーブルアクセスを省略する。
@@ -76,7 +76,8 @@ pub async fn get_user_period_settings(
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let (month_day, year_month, year_day, month_shift) =
         fetch_period_settings(db.pool(), user_id).await?;
     Ok(serde_json::json!({
@@ -96,7 +97,8 @@ pub async fn get_monthly_period_bounds(
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let user_id = get_session_user_id(&state)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     let (month_start_day, _, _, month_shift) =
         fetch_period_settings(db.pool(), user_id).await?;
     let (start, end) = monthly_bounds_with_shift_for(
@@ -129,7 +131,8 @@ pub async fn update_user_period_settings(
     let month_shift =
         validation::validate_month_period_holiday_shift(month_period_holiday_shift)?;
 
-    let db = &state.db;
+    let user_database = get_user_database(&state).await?;
+    let db = &user_database;
     sqlx::query(sql_queries::USER_UPDATE_PERIOD_SETTINGS)
         .bind(month_day as i64)
         .bind(year_month as i64)

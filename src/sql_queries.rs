@@ -927,6 +927,8 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 // ============================================================================
 
 #[cfg(test)]
+pub const TEST_COUNT_CATEGORY1_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY1 WHERE USER_ID = ?";
+#[cfg(test)]
 pub const TEST_KEY_STORE_UPDATE_PASSWORD_RESET_LOG: &str = "UPDATE PASSWORD_RESET_LOG SET TARGET_NAME = 'changed'";
 #[cfg(test)]
 pub const TEST_KEY_STORE_DELETE_PASSWORD_RESET_LOG: &str = "DELETE FROM PASSWORD_RESET_LOG";

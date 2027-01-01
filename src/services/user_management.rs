@@ -1,5 +1,7 @@
+use std::path::PathBuf;
 use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
+use crate::user_database::{self, UserDatabaseError};
 use crate::api_error::ApiError;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER, USER_ENTITY_LABEL, USERNAME_LABEL};
@@ -23,6 +25,7 @@ impl std::fmt::Display for UserManagementError {
                 "The password cannot be reset because the user has encrypted data"
             ),
             UserManagementError::Validation(message) => write!(f, "{}", message),
+            UserManagementError::UserDatabase(e) => write!(f, "{}", e),
         }
     }
 }
@@ -45,6 +48,12 @@ impl std::error::Error for UserManagementError {}
 impl From<sqlx::Error> for UserManagementError {
     fn from(err: sqlx::Error) -> Self {
         UserManagementError::DatabaseError(err)
+    }
+}
+
+impl From<UserDatabaseError> for UserManagementError {
+    fn from(err: UserDatabaseError) -> Self {
+        UserManagementError::UserDatabase(err)
     }
 }
 
@@ -83,19 +92,27 @@ impl From<UserManagementError> for ApiError {
             UserManagementError::Validation(message) => ApiError::validation(message),
             UserManagementError::SecurityError(e) => ApiError::validation(e.to_string()),
             UserManagementError::DatabaseError(e) => ApiError::database(e.to_string()),
+            UserManagementError::UserDatabase(e) => ApiError::database(e.to_string()),
         }
     }
 }
 
 pub struct UserManagementService {
+    /// The common database.
     pool: SqlitePool,
+    /// Where each user's encrypted database file goes.
+    user_db_dir: PathBuf,
     encryption_service: EncryptionService,
 }
 
 impl UserManagementService {
     pub fn new(pool: SqlitePool) -> Self {
         let encryption_service = EncryptionService::new(pool.clone());
-        Self { pool, encryption_service }
+        Self { pool, user_db_dir: user_database::get_user_db_dir(), encryption_service }
+    }
+
+    pub fn user_db_dir(&self) -> &std::path::Path {
+        &self.user_db_dir
     }
 
     /// Get all users
@@ -159,10 +176,14 @@ impl UserManagementService {
         // Per-user Argon2 encryption salt (Fable-5 review #15).
         let encryption_salt = generate_encryption_salt();
 
-        // One transaction for the user and everything it needs to be usable
-        // (unspecified master data + default categories): a failure, or the
-        // app stopping midway, must not leave a user without categories, on
-        // which every transaction insert fails (latent-audit L26).
+        // The common USERS row and the database key in one transaction of
+        // the common database; the user's USERS row and everything it needs
+        // to be usable (unspecified master data + default categories) in one
+        // transaction of the new user database, committed first. A failure,
+        // or the app stopping midway, must not leave a user without
+        // categories, on which every transaction insert fails
+        // (latent-audit L26), so the common transaction commits last and a
+        // failure removes the new file.
         let mut tx = self.pool.begin().await?;
 
         let next_id: i64 = sqlx::query_scalar(sql_queries::USER_GET_NEXT_ID)
@@ -172,27 +193,58 @@ impl UserManagementService {
         sqlx::query(sql_queries::USER_INSERT)
             .bind(next_id)
             .bind(username)
-            .bind(password_hash)
+            .bind(&password_hash)
             .bind(ROLE_USER)
             .bind(encryption_salt.as_slice())
-            .bind(now)
+            .bind(&now)
             .execute(&mut *tx)
             .await?;
 
-        // Insert "Unspecified" master data for the new user
-        insert_unspecified_data(&mut tx, next_id).await?;
+        let admin_public_key = user_database::get_admin_public_key(&mut *tx).await?;
+        let user_db = user_database::create_user_database(
+            &mut tx,
+            &self.user_db_dir,
+            next_id,
+            password,
+            &admin_public_key,
+        ).await?;
+        let seeded = async {
+            let mut user_tx = user_db.pool().begin().await?;
+            sqlx::query(sql_queries::USER_INSERT)
+                .bind(next_id)
+                .bind(username)
+                .bind(&password_hash)
+                .bind(ROLE_USER)
+                .bind(encryption_salt.as_slice())
+                .bind(&now)
+                .execute(&mut *user_tx)
+                .await?;
 
-        // Default categories (formerly seeded by the tauri command after
-        // this returned, outside any transaction).
-        crate::services::category::populate_default_categories_in_tx(&mut tx, next_id)
-            .await
-            .map_err(|e| {
-                UserManagementError::DatabaseError(sqlx::Error::Configuration(
-                    format!("Failed to populate default categories: {}", e).into(),
-                ))
-            })?;
+            // Insert "Unspecified" master data for the new user
+            insert_unspecified_data(&mut user_tx, next_id).await?;
 
-        tx.commit().await?;
+            // Default categories (formerly seeded by the tauri command after
+            // this returned, outside any transaction).
+            crate::services::category::populate_default_categories_in_tx(&mut user_tx, next_id)
+                .await
+                .map_err(|e| {
+                    UserManagementError::DatabaseError(sqlx::Error::Configuration(
+                        format!("Failed to populate default categories: {}", e).into(),
+                    ))
+                })?;
+            user_tx.commit().await?;
+            Ok::<(), UserManagementError>(())
+        }.await;
+        user_db.close().await;
+
+        let committed = match seeded {
+            Ok(()) => tx.commit().await.map_err(UserManagementError::from),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = committed {
+            user_database::remove_user_database_files(&self.user_db_dir, next_id)?;
+            return Err(e);
+        }
 
         Ok(next_id)
     }

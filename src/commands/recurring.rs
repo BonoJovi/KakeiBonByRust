@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::api_error;
 use crate::services;
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn create_recurring_rule(
@@ -9,7 +9,8 @@ pub async fn create_recurring_rule(
     state: tauri::State<'_, AppState>,
 ) -> Result<services::recurring::CreateRecurringRuleResult, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let recurring = state.recurring.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let recurring = user_database.recurring.lock().await;
     Ok(recurring.create_rule_with_instances(user_id, request).await?)
 }
 
@@ -23,7 +24,8 @@ pub async fn delete_recurring_rule(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let recurring = state.recurring.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let recurring = user_database.recurring.lock().await;
     Ok(recurring.delete_rule(user_id, rule_id, cascade).await?)
 }
 
@@ -35,7 +37,8 @@ pub async fn list_recurring_rules(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<services::recurring::RecurringRuleSummary>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let recurring = state.recurring.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let recurring = user_database.recurring.lock().await;
     Ok(recurring.list_rules(user_id).await?)
 }
 
@@ -47,7 +50,8 @@ pub async fn get_recurring_period_limits(
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, api_error::ApiError> {
     get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let recurring = state.recurring.lock().await;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let recurring = user_database.recurring.lock().await;
     let (first, last) = recurring.period_limits().await?;
     Ok(serde_json::json!({
         "first": first.format("%Y-%m-%d").to_string(),

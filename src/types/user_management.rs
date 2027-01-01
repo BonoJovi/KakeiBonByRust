@@ -29,6 +29,8 @@ pub enum UserManagementError {
     /// bridge can map it to a dedicated `old_password_incorrect` code
     /// instead of the generic `validation` bucket.
     OldPasswordIncorrect,
+    /// Creating or changing the user's encrypted database failed.
+    UserDatabase(crate::types::user_database::UserDatabaseError),
     /// Latent-audit L23 — an administrator cannot set a new password for a
     /// user who has encrypted values: they are keyed by the old password,
     /// which the administrator does not know, so they would become
