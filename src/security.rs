@@ -91,31 +91,39 @@ pub fn generate_encryption_salt() -> [u8; ENCRYPTION_SALT_LEN] {
 /// * `Ok([u8; 32])` - The derived 256-bit key
 /// * `Err(SecurityError)` - If derivation fails
 pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], SecurityError> {
+    derive_key_for(password, salt, ENCRYPTION_KEY_CONTEXT)
+}
+
+/// Derive a 256-bit key from a secret the user types (a password or a
+/// recovery code) with Argon2id. `context` is Argon2 associated data that
+/// names what the key is for, so the same password and salt give a
+/// different key for each use, and none equals the password hash.
+pub fn derive_key_for(secret: &str, salt: &[u8], context: &[u8]) -> Result<[u8; 32], SecurityError> {
     if salt.len() < 8 {
         return Err(SecurityError::DerivationError(
             "Salt must be at least 8 bytes".to_string(),
         ));
     }
-    
+
     // Output buffer only: `hash_password_into` overwrites all 32 bytes, and
     // on failure we return the error, never this buffer. It is built with
     // `Default` rather than a `[0u8; 32]` literal because CodeQL's
     // rust/hard-coded-cryptographic-value treats that literal as a
     // hard-coded key and re-raised it each time this line moved.
     let mut output_key = <[u8; 32]>::default();
-    let argon2 = encryption_key_hasher()?;
+    let argon2 = key_hasher(context)?;
 
     argon2
-        .hash_password_into(password.as_bytes(), salt, &mut output_key)
+        .hash_password_into(secret.as_bytes(), salt, &mut output_key)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
-    
+
     Ok(output_key)
 }
 
-/// Argon2id with the default cost parameters, plus the
-/// [`ENCRYPTION_KEY_CONTEXT`] tag that password hashing does not use.
-fn encryption_key_hasher() -> Result<Argon2<'static>, SecurityError> {
-    let data = AssociatedData::new(ENCRYPTION_KEY_CONTEXT)
+/// Argon2id with the default cost parameters, plus a `context` tag that
+/// password hashing does not use.
+fn key_hasher(context: &[u8]) -> Result<Argon2<'static>, SecurityError> {
+    let data = AssociatedData::new(context)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
     let mut builder = ParamsBuilder::new();
     builder.data(data);

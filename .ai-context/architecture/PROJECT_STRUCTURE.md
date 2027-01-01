@@ -40,6 +40,7 @@ src/sql_queries.rs              every SQL statement
 | `validation.rs` | Shared input checks (password, username, lengths) |
 | `security.rs` | Argon2id password hashing |
 | `crypto.rs` | AES-256-GCM encryption |
+| `database_key.rs` | Keys of the per-user encrypted databases (wrap with password, seal for admin, recovery code) |
 | `settings.rs` | `~/.kakeibon/KakeiBon.json` (language, font size) |
 
 ### `src/commands/`
@@ -95,7 +96,7 @@ One file per area. Each command checks the session and permission, then calls th
 
 ### `src/types/`
 
-Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `crypto.rs`, `encryption.rs`, `holiday.rs`, `i18n.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_management.rs`.
+Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `crypto.rs`, `database_key.rs`, `encryption.rs`, `holiday.rs`, `i18n.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_management.rs`.
 
 ### Rust tests
 
