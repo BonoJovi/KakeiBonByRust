@@ -138,7 +138,7 @@ pub async fn prepare_user_database(
     // finishes it (`open_user_database`); the recovery code is returned
     // either way, since it is never created again.
     if let Err(e) = finish_moved_user_database(user_db_dir, user_id) {
-        log::warn!("Could not rename the moved database of user {}: {}", user_id, e);
+        log::warn!("Could not rename a moved user database: {}", e);
     }
 
     remove_legacy_database_if_all_moved(common_pool, legacy_path).await;
@@ -237,7 +237,7 @@ pub async fn delete_legacy_user_rows(legacy_path: &Path, user_id: i64) {
         return;
     }
     if let Err(e) = try_delete_legacy_user_rows(legacy_path, user_id).await {
-        log::warn!("Could not remove deleted user {} from the older database: {}", user_id, e);
+        log::warn!("Could not remove a deleted user from the older database: {}", e);
     }
 }
 
