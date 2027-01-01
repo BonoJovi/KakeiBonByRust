@@ -1896,10 +1896,11 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 1つのデータベースだった版から更新したあとのログイン (index.html の menu.js)。
 
-**テスト数**: 2件
+**テスト数**: 3件
 
 | テスト | 説明 |
 |--------|------|
+| `should take the recovery code off the screen when logging out while it is shown` | 復旧コードの表示中にログアウトすると、画面から消す |
 | `should show the recovery code before going on when the administrator logs in the first time` | 更新後の管理者の初回ログインでは、先へ進む前に復旧コードを1回だけ表示する |
 | `should say the administrator must log in first when a general user logs in before them` | 管理者より先に一般ユーザーがログインすると `error.admin_login_required` を表示 |
 
@@ -2516,7 +2517,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
 | pages/index-admin-recovery.test.js | 5 |
-| pages/index-upgrade-login.test.js | 2 |
+| pages/index-upgrade-login.test.js | 3 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

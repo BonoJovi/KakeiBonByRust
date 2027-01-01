@@ -3,6 +3,7 @@
  * (res/js/menu.js on res/index.html):
  * - the administrator's first login creates the recovery code, which is
  *   shown once before the app continues
+ * - logging out while the code is shown takes it off the screen
  * - a general user who logs in before the administrator is told that the
  *   administrator must log in first
  *
@@ -36,7 +37,7 @@ const { invoke } = mockPageModules(jest, {
 });
 
 loadPageBody('index.html');
-await import('../../../res/js/menu.js');
+const { handleLogout } = await import('../../../res/js/menu.js');
 await bootPage();
 
 const isHidden = (id) => document.getElementById(id).classList.contains('hidden');
@@ -67,6 +68,17 @@ describe('login after upgrading', () => {
         expect(isHidden('recovery-code-panel')).toBe(true);
         expect(document.getElementById('recovery-code-value').textContent).toBe('');
         expect(callsOf(invoke, 'check_needs_user_setup')).toHaveLength(1);
+    });
+
+    test('should take the recovery code off the screen when logging out while it is shown', async () => {
+        loginResult = () => ({ user_id: 1, name: 'admin', role: 0, password_reset_dt: null, recovery_code: RECOVERY_CODE });
+        await logIn('admin');
+        expect(isHidden('recovery-code-panel')).toBe(false);
+
+        await handleLogout();
+
+        expect(isHidden('recovery-code-panel')).toBe(true);
+        expect(document.getElementById('recovery-code-value').textContent).toBe('');
     });
 
     test('should say the administrator must log in first when a general user logs in before them', async () => {

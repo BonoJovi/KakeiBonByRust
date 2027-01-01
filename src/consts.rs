@@ -28,6 +28,11 @@ pub const USER_DB_FILE_EXTENSION: &str = "sqlite3";
 /// the database file.
 pub const SQLITE_SIDE_FILE_SUFFIXES: [&str; 2] = ["-wal", "-shm"];
 
+/// A user's database is built under `<USER_ID>.sqlite3` + this suffix while
+/// their rows move from the older database, and renamed when complete, so a
+/// move that stops midway never leaves a file under the real name.
+pub const USER_DB_MOVING_SUFFIX: &str = ".moving";
+
 // Language constants
 pub const LANG_ENGLISH: &str = "en";
 pub const LANG_JAPANESE: &str = "ja";

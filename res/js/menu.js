@@ -8,7 +8,7 @@ import * as session from './session.js';
 import { showToast } from './toast.js';
 import { HTML_FILES } from './html-files.js';
 import { formatApiError } from './master-crud.js';
-import { showRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
+import { showRecoveryCode, hideRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
 import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 
 // PR14 (Fable-5 #21): map an auth-error object from the backend to a
@@ -695,6 +695,9 @@ async function handleLogout() {
         document.getElementById('login-message').textContent = '';
         loginForm.classList.remove('hidden');
         appContent.classList.add('hidden');
+        // A recovery code shown at the administrator's first login after
+        // the upgrade must not stay for the next person.
+        hideRecoveryCode();
         // The setup forms are for a logged-in admin; leaving one on screen
         // next to the login form lets it be submitted without a session
         // (scan2-C6).
