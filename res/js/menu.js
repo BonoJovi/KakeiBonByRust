@@ -435,7 +435,17 @@ async function checkSetupNeeded() {
     try {
         const needsSetup = await invoke('check_needs_setup');
         console.log('Needs setup:', needsSetup);
-        
+
+        // Setup would start next to users' data files it cannot open:
+        // explain how to restore the backup instead.
+        if (needsSetup && await invoke('check_common_database_missing')) {
+            document.getElementById('common-database-missing')?.classList.remove('hidden');
+            adminSetup.classList.add('hidden');
+            loginForm.classList.add('hidden');
+            appContent.classList.add('hidden');
+            return;
+        }
+
         if (needsSetup) {
             adminSetup.classList.remove('hidden');
             loginForm.classList.add('hidden');

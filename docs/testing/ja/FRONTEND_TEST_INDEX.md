@@ -119,6 +119,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [no-native-confirm.test.js](#no-native-confirmtestjs)
   - [pages/index-admin-recovery.test.js](#pagesindex-admin-recoverytestjs)
   - [pages/index-upgrade-login.test.js](#pagesindex-upgrade-logintestjs)
+  - [pages/index-missing-common-database.test.js](#pagesindex-missing-common-databasetestjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
   - [pages/category-management-move-buttons.test.js](#pagescategory-management-move-buttonstestjs)
@@ -1908,6 +1909,20 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/index-missing-common-database.test.js
+
+共通ファイルがないときの起動 (index.html の menu.js)。ユーザーがいないのにデータファイルがあるときは、初期設定ではなくバックアップから戻す案内を出す。
+
+**テスト数**: 1件
+
+| テスト | 説明 |
+|--------|------|
+| `should explain how to restore the backup instead of setup when user files exist without users` | ユーザーのデータファイルがあって共通ファイルがないときは、初期設定とログインを出さず、戻し方の案内を出す |
+
+**ファイル**: tests/frontend/pages/index-missing-common-database.test.js
+
+---
+
 ### pages/index-setup-page.test.js
 
 初回セットアップ画面 (`index.html` 上の menu.js) の回帰テスト (潜在監査 L25)。
@@ -2518,6 +2533,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | no-native-confirm.test.js | 1 |
 | pages/index-admin-recovery.test.js | 5 |
 | pages/index-upgrade-login.test.js | 3 |
+| pages/index-missing-common-database.test.js | 1 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

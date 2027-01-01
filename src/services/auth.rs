@@ -20,6 +20,7 @@ impl std::fmt::Display for AuthError {
             AuthError::Validation(message) => write!(f, "{}", message),
             AuthError::DuplicateUsername => write!(f, "Username already exists"),
             AuthError::UserDatabase(e) => write!(f, "{}", e),
+            AuthError::CommonDatabaseMissing => write!(f, "The common database is missing; restore it from a backup"),
         }
     }
 }
@@ -64,6 +65,7 @@ impl From<AuthError> for crate::api_error::ApiError {
             AuthError::DuplicateUsername => ApiError::duplicate_name("User"),
             AuthError::UserDatabase(UserDatabaseError::NoAdminKeys) => ApiError::admin_login_required(),
             AuthError::UserDatabase(e) => ApiError::database(e.to_string()),
+            AuthError::CommonDatabaseMissing => ApiError::common_database_missing(),
         }
     }
 }
@@ -219,6 +221,9 @@ impl AuthService {
     /// * `Ok(code)` - The recovery code, to show the administrator once
     /// * `Err(AuthError)` - Database, key or security error
     pub async fn register_admin_user(&self, username: &str, password: &str) -> Result<Zeroizing<String>, AuthError> {
+        if self.is_common_database_missing().await? {
+            return Err(AuthError::CommonDatabaseMissing);
+        }
         self.register_with_role(username, password, ROLE_ADMIN).await?
             .ok_or_else(|| AuthError::UserDatabase(UserDatabaseError::NoAdminKeys))
     }
@@ -327,6 +332,13 @@ impl AuthService {
     /// * `Ok(true)` - Users exist
     /// * `Ok(false)` - No users exist or table doesn't exist
     /// * `Err(AuthError)` - Database error
+    /// No users, but user database files exist: the common database was
+    /// lost (or only part of a backup was restored). See
+    /// `AuthError::CommonDatabaseMissing`.
+    pub async fn is_common_database_missing(&self) -> Result<bool, AuthError> {
+        Ok(!self.has_users().await? && user_database::has_user_database_files(&self.user_db_dir))
+    }
+
     pub async fn has_users(&self) -> Result<bool, AuthError> {
         // Check if USERS table exists first
         let table_exists = sqlx::query(sql_queries::AUTH_CHECK_TABLE_EXISTS)

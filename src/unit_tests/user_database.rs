@@ -184,3 +184,27 @@ async fn should_refuse_to_open_when_the_database_file_is_missing() {
     assert!(matches!(result, Err(UserDatabaseError::File(_))));
     assert!(!get_user_db_path(service.user_db_dir(), user_id).exists());
 }
+
+#[test]
+fn should_find_only_user_database_files_when_the_folder_is_checked() {
+    let user_db_dir = tempfile::tempdir().unwrap();
+    assert!(!has_user_database_files(user_db_dir.path()));
+
+    std::fs::write(user_db_dir.path().join("notes.sqlite3"), b"").unwrap();
+    std::fs::write(user_db_dir.path().join("2.sqlite3-wal"), b"").unwrap();
+    std::fs::write(user_db_dir.path().join("2.sqlite3.backup_before_recalc_20270101_000000_000"), b"").unwrap();
+    assert!(!has_user_database_files(user_db_dir.path()));
+
+    std::fs::write(user_db_dir.path().join("2.sqlite3.moving"), b"").unwrap();
+    assert!(has_user_database_files(user_db_dir.path()));
+    std::fs::remove_file(user_db_dir.path().join("2.sqlite3.moving")).unwrap();
+
+    std::fs::write(get_user_db_path(user_db_dir.path(), 2), b"").unwrap();
+    assert!(has_user_database_files(user_db_dir.path()));
+}
+
+#[test]
+fn should_find_no_user_database_files_when_the_folder_does_not_exist() {
+    let user_db_dir = tempfile::tempdir().unwrap();
+    assert!(!has_user_database_files(&user_db_dir.path().join("missing")));
+}

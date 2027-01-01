@@ -78,6 +78,7 @@ pub fn run() {
             commands::auth::register_admin,
             commands::auth::register_user,
             commands::auth::check_needs_setup,
+            commands::auth::check_common_database_missing,
             commands::auth::check_needs_user_setup,
             commands::window::handle_quit,
             commands::session::get_current_session_user,
