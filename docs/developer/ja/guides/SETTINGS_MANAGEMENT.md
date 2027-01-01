@@ -1,5 +1,7 @@
 # ユーザ設定管理システム
 
+> **履歴資料**: 書いた時点の記録で、今のコードとは違う所があります。現在の仕様は [ドキュメント索引](../../../INDEX_ja.md) から現行の資料を見てください。
+
 ## 概要
 ユーザカスタマイズ設定を`$HOME/.kakeibon/KakeiBon.json`ファイルに保存・管理するシステムです。
 
@@ -218,9 +220,10 @@ cargo test settings::tests --lib
 ```
 $HOME/
   .kakeibon/
-    ├── KakeiBonDB.sqlite3      # データベースファイル
-    ├── KakeiBonDB.sqlite3-wal  # WALファイル
-    ├── KakeiBonDB.sqlite3-shm  # 共有メモリファイル
+    ├── KakeiBonCommon.sqlite3      # 共通のデータベースファイル
+    ├── KakeiBonCommon.sqlite3-wal  # WALファイル
+    ├── KakeiBonCommon.sqlite3-shm  # 共有メモリファイル
+    ├── users/                      # ユーザーごとの暗号化したデータベース
     └── KakeiBon.json           # ユーザ設定ファイル（新規）
 ```
 

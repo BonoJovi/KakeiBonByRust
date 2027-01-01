@@ -4,10 +4,10 @@
 
 > **A Modern Household Budget App with Focus on Readability and Usability**
 
-[![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-results)
+[![Version](https://img.shields.io/badge/Version-3.0.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v3.0.0)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1746%20passing-brightgreen.svg)](#test-test-results)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [[J][P] Japanese Version](README_ja.md) | [[Globe] Bilingual README](README.md)
@@ -25,22 +25,23 @@
 Thank you for your continued interest in KakeiBon.
 I'm BonoJovi (Yoshihiro NAKAHARA), the project initiator.
 
-**We have officially released Ver.2.10.0!**
+**We have officially released Ver.3.0.0!**
 
-Ver.2.10.0 collects three months of work since v2.9.0. It fixes what two latent bug hunts, a screen-by-screen check of the whole app and three security reviews found, and adds a few new features.
+Ver.3.0.0 changes how your budget is stored. Each user's data is kept in a separate file that only opens with that user's password. This release also cleans up the code and the documents, and fixes the display language on several screens.
 
-Important: in the release builds of v2.7.0 to v2.9.0, the JavaScript of the screens did not run. This version fixes it, so if you use one of those versions, please update.
+**When you update** (the data format changes):
+
+1. Before updating, back up the whole `.kakeibon` folder in your home folder. Moved data cannot be opened by older versions
+2. After updating, **log in as the administrator first**. The administrator's **recovery code** is shown once; write it down and keep it. You need it if you forget the administrator's password
+3. After that, each user's data moves to their new file the first time they log in
 
 Key changes:
 
-- **Cancel a transaction**: "Register cancellation" on the edit window of an expense creates the refund to the same account and links the two. A cancelled transaction is left out of the totals and counts.
-- **List description**: the second line of each row in the transaction list shows the first detail's item name, followed by "etc." when there are more details.
-- **Password reset by the administrator**: the administrator can set a new password for a general user who forgot theirs.
-- **Easier to use**: confirmations appear in an app window, with buttons named for the action (Delete, Hide). A maximized window stays maximized when the screen changes, and validation bubbles appear in the UI language.
-- **Security**: the screens get only the permissions they need, and the CSP is stricter.
-- **Install steps**: the README and the installation guides explain how to get past the Windows SmartScreen warning, and how to install the Linux and macOS packages.
+- **How data is stored**: each user's budget is kept separately in the `.kakeibon/users` folder. From now on, back up the whole `.kakeibon` folder.
+- **Password resets**: when the administrator sets a new password for a general user, the user is told at their next login. The administrator can reset their own password with the recovery code from the login screen.
+- **Display language**: the account, transaction, detail and recurring screens follow the display language setting, and Japanese and English lines are the same height.
 
-All 1623 tests (798 Rust, 825 JavaScript) pass. See the [CHANGELOG](CHANGELOG_en.md) for details.
+All 1746 tests (856 Rust, 890 JavaScript) pass. See the [CHANGELOG](CHANGELOG_en.md) for details.
 
 If you would like to use the stable release version, please refer to the [main branch](https://github.com/BonoJovi/KakeiBonByRust/tree/main).
 
@@ -51,7 +52,7 @@ We welcome messages via GitHub issues or email, whether it's words of encouragem
 
 Thank you for your continued support of KakeiBon.
 
-**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
+**2027-01-01 (JST) Written by Yoshihiro NAKAHARA**
 
 </div>
 
@@ -59,18 +60,18 @@ Thank you for your continued support of KakeiBon.
 
 ## [Bookmark] Table of Contents
 
-- [[WIP] Development Status](#-development-status)
-- [[Chart] Repository Statistics](#-repository-statistics)
-- [[Books] Legacy Version](#-legacy-version)
+- [[WIP] Development Status](#wip-development-status)
+- [[Chart] Repository Statistics](#chart-repository-statistics)
+- [[Books] Legacy Version](#books-legacy-version)
 - [✨ Key Features](#-key-features)
-- [[Rocket] Current Features](#-current-features)
-- [[PC] Technology Stack](#-technology-stack)
-- [[Package] Installation](#-installation)
-- [[Test] Test Results](#-test-results)
-- [[Books] Documentation](#-documentation)
-- [[Handshake] Contributing](#-contributing)
-- [[Doc] License](#-license)
-- [[Star] Development Roadmap](#-development-roadmap)
+- [[Rocket] Current Features](#rocket-current-features)
+- [[PC] Technology Stack](#pc-technology-stack)
+- [[Package] Installation](#package-installation)
+- [[Test] Test Results](#test-test-results)
+- [[Books] Documentation](#books-documentation)
+- [[Handshake] Contributing](#handshake-contributing)
+- [[Doc] License](#doc-license)
+- [[Star] Development Roadmap](#star-development-roadmap)
 
 ---
 
@@ -152,7 +153,7 @@ Every feature is designed with **explicit user needs and usability** in mind
 ### [Text] Large, Easy-to-Read Text
 Designed with high visibility in mind - comfortable for long-term use
 
-### [Build]️ Enterprise-Grade Architecture
+### [Build] Enterprise-Grade Architecture
 **Session-Based Authentication** throughout all 52 API functions
 
 - [Key] **Secure Session Management**
@@ -205,7 +206,7 @@ Switch between Japanese and English seamlessly
 | **Backend** | Rust + Tauri | v2.8.5 |
 | **Database** | SQLite | WAL mode |
 | **Security** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **Testing** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
+| **Testing** | Jest + Cargo Test | 1746 tests passing (Rust: 856, JS: 890) |
 | **i18n Resources** | JSON-based | 984 resources (505 unique keys, 2 languages) |
 | **Code Lines** | Total | ~49,789 lines (Rust: 20,173, JS: 11,796, HTML: 4,011, CSS: 6,683, SQL: 7,126) |
 
@@ -224,7 +225,7 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 To build from source instead, see below.
 
 ### Prerequisites
-- Rust 1.70+ (Install via [rustup](https://rustup.rs/))
+- Rust 1.96+ (Install via [rustup](https://rustup.rs/))
 - Node.js 20+ (for Tauri CLI and the frontend tests)
 - SQLite3 native library
   - **Windows**: Download and install from [sqlite.org](https://www.sqlite.org/download.html)
@@ -254,12 +255,12 @@ cargo tauri build
 
 ## [Test] Test Results
 
-As of 2026-12-16 (`dev`):
+As of 2027-01-01 (`dev`):
 
 ```
-Backend (Rust):        798 passing ✅
-Frontend (JavaScript): 825 passing ✅ (4 skipped)
-Total:                 1623 passing ✅
+Backend (Rust):        856 passing ✅
+Frontend (JavaScript): 890 passing ✅ (4 skipped)
+Total:                 1746 passing ✅
 ```
 
 **How the tests are counted**: the passing test cases that `cargo test` and Jest report. Skipped tests are not counted.
@@ -294,7 +295,7 @@ See [Test Overview](docs/testing/en/TEST_OVERVIEW.md) for details
 ### [Man]‍[PC] For Developers
 
 #### Design Documents
-- [Build]️ **[Architecture](docs/design/ARCHITECTURE.md)** - System architecture overview (Japanese only)
+- [Build]️ **[Architecture](docs/developer/en/design/ARCHITECTURE_en.md)** - System architecture overview
 - [Lock] **[Security Design](docs/design/SECURITY_DESIGN_en.md)** - Security implementation
 - [Cabinet]️ **[Database Design](docs/developer/en/design/DATABASE_DESIGN_en.md)** - DB schema and ER diagrams
 - [Art] **[UI Design](docs/design/en/UI_DESIGN_en.md)** - User interface design

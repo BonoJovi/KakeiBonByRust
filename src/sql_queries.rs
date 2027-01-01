@@ -4,6 +4,23 @@
 #![allow(dead_code)]
 
 // ============================================================================
+// Embedded SQL Files
+// ============================================================================
+
+// Both files are embedded at compile time. Reading them via
+// std::fs::read_to_string with a CWD-relative path silently works under
+// `cargo tauri dev` (CWD = project root) but crashes the installed .msi/.exe,
+// because the installed app's CWD is the install directory and `res/sql/` is
+// not shipped there.
+
+/// The schema and seed data that `db.rs` runs at every startup.
+pub const INIT_SQL: &str = include_str!("../res/sql/dbaccess.sql");
+
+/// Default categories for a new user (`category.rs`); `:pUserID` is replaced
+/// with the user's id before it runs.
+pub const DEFAULT_CATEGORIES_SEED: &str = include_str!("../res/sql/default_categories_seed.sql");
+
+// ============================================================================
 // Authentication Service Queries
 // ============================================================================
 
@@ -38,6 +55,9 @@ SELECT USER_ID, NAME, ROLE, ENTRY_DT, UPDATE_DT
 FROM USERS 
 ORDER BY USER_ID
 "#;
+
+/// The name as it is now (the session keeps the name at login).
+pub const USER_GET_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = ?";
 
 pub const USER_GET_BY_ID: &str = r#"
 SELECT USER_ID, NAME, ROLE, ENTRY_DT, UPDATE_DT 
@@ -126,6 +146,225 @@ SET MONTH_PERIOD_START_DAY = ?,
     UPDATE_DT = datetime('now')
 WHERE USER_ID = ?
 "#;
+
+// ============================================================================
+// Key Store Service Queries (common database only)
+// ============================================================================
+//
+// These tables live only in the common database, never in a user's
+// encrypted database: they are what opens those databases. Each user's
+// database key is stored twice, wrapped with the user's password and
+// sealed with the administrator's public key. See `database_key.rs`.
+
+pub const KEY_STORE_CREATE_USER_DATABASE_KEYS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS USER_DATABASE_KEYS (
+    USER_ID INTEGER NOT NULL,
+    PASSWORD_SALT TEXT NOT NULL,
+    PASSWORD_WRAPPED_KEY TEXT NOT NULL,
+    ADMIN_SEALED_KEY TEXT NOT NULL,
+    PASSWORD_RESET_DT DATETIME,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(USER_ID),
+    FOREIGN KEY(USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE
+)
+"#;
+
+/// One row at most (`ADMIN_KEY_ID = 1`): the administrator's key pair.
+pub const KEY_STORE_CREATE_ADMIN_KEYS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS ADMIN_KEYS (
+    ADMIN_KEY_ID INTEGER NOT NULL CHECK (ADMIN_KEY_ID = 1),
+    USER_ID INTEGER NOT NULL,
+    PUBLIC_KEY TEXT NOT NULL,
+    PASSWORD_SALT TEXT NOT NULL,
+    PASSWORD_WRAPPED_SECRET TEXT NOT NULL,
+    RECOVERY_SALT TEXT NOT NULL,
+    RECOVERY_WRAPPED_SECRET TEXT NOT NULL,
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(ADMIN_KEY_ID),
+    FOREIGN KEY(USER_ID) REFERENCES USERS(USER_ID)
+)
+"#;
+
+/// A record of each time the administrator opened a user's sealed key to
+/// set a new password. Names are copied so the record still reads after a
+/// user is renamed or deleted; there is no foreign key for the same reason.
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS PASSWORD_RESET_LOG (
+    LOG_ID INTEGER NOT NULL,
+    ADMIN_USER_ID INTEGER NOT NULL,
+    ADMIN_NAME VARCHAR(128) NOT NULL,
+    TARGET_USER_ID INTEGER NOT NULL,
+    TARGET_NAME VARCHAR(128) NOT NULL,
+    RESET_DT DATETIME NOT NULL,
+    PRIMARY KEY(LOG_ID AUTOINCREMENT)
+)
+"#;
+
+/// The reset record cannot be changed or deleted through the app.
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_UPDATE_TRIGGER: &str = r#"
+CREATE TRIGGER IF NOT EXISTS PASSWORD_RESET_LOG_NO_UPDATE
+BEFORE UPDATE ON PASSWORD_RESET_LOG
+BEGIN
+    SELECT RAISE(ABORT, 'PASSWORD_RESET_LOG is append-only');
+END
+"#;
+
+pub const KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_DELETE_TRIGGER: &str = r#"
+CREATE TRIGGER IF NOT EXISTS PASSWORD_RESET_LOG_NO_DELETE
+BEFORE DELETE ON PASSWORD_RESET_LOG
+BEGIN
+    SELECT RAISE(ABORT, 'PASSWORD_RESET_LOG is append-only');
+END
+"#;
+
+pub const KEY_STORE_CREATE_TABLES: [&str; 5] = [
+    KEY_STORE_CREATE_USER_DATABASE_KEYS_TABLE,
+    KEY_STORE_CREATE_ADMIN_KEYS_TABLE,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_TABLE,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_UPDATE_TRIGGER,
+    KEY_STORE_CREATE_PASSWORD_RESET_LOG_NO_DELETE_TRIGGER,
+];
+
+pub const KEY_STORE_INSERT_USER_DATABASE_KEY: &str = r#"
+INSERT INTO USER_DATABASE_KEYS
+    (USER_ID, PASSWORD_SALT, PASSWORD_WRAPPED_KEY, ADMIN_SEALED_KEY, ENTRY_DT)
+VALUES (?, ?, ?, ?, datetime('now'))
+"#;
+
+pub const KEY_STORE_GET_USER_DATABASE_KEY: &str = r#"
+SELECT USER_ID, PASSWORD_SALT, PASSWORD_WRAPPED_KEY, ADMIN_SEALED_KEY, PASSWORD_RESET_DT
+FROM USER_DATABASE_KEYS
+WHERE USER_ID = ?
+"#;
+
+/// New password wrap after the user changed their own password. Clears a
+/// pending reset notice: the user has chosen a password of their own.
+pub const KEY_STORE_UPDATE_USER_PASSWORD_WRAP: &str = r#"
+UPDATE USER_DATABASE_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_KEY = ?, PASSWORD_RESET_DT = NULL,
+    UPDATE_DT = datetime('now')
+WHERE USER_ID = ?
+"#;
+
+/// New password wrap set by the administrator, with the time of the reset
+/// so the user is told at their next login.
+pub const KEY_STORE_RESET_USER_PASSWORD_WRAP: &str = r#"
+UPDATE USER_DATABASE_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_KEY = ?, PASSWORD_RESET_DT = ?,
+    UPDATE_DT = datetime('now')
+WHERE USER_ID = ?
+"#;
+
+pub const KEY_STORE_COUNT_USERS_WITHOUT_DATABASE_KEY: &str = r#"
+SELECT COUNT(*)
+FROM USERS u
+LEFT JOIN USER_DATABASE_KEYS k ON k.USER_ID = u.USER_ID
+WHERE k.USER_ID IS NULL
+"#;
+
+pub const KEY_STORE_INSERT_ADMIN_KEYS: &str = r#"
+INSERT INTO ADMIN_KEYS
+    (ADMIN_KEY_ID, USER_ID, PUBLIC_KEY, PASSWORD_SALT, PASSWORD_WRAPPED_SECRET,
+     RECOVERY_SALT, RECOVERY_WRAPPED_SECRET, ENTRY_DT)
+VALUES (1, ?, ?, ?, ?, ?, ?, datetime('now'))
+"#;
+
+pub const KEY_STORE_GET_ADMIN_KEYS: &str = r#"
+SELECT USER_ID, PUBLIC_KEY, PASSWORD_SALT, PASSWORD_WRAPPED_SECRET,
+       RECOVERY_SALT, RECOVERY_WRAPPED_SECRET
+FROM ADMIN_KEYS
+WHERE ADMIN_KEY_ID = 1
+"#;
+
+pub const KEY_STORE_UPDATE_ADMIN_PASSWORD_WRAP: &str = r#"
+UPDATE ADMIN_KEYS
+SET PASSWORD_SALT = ?, PASSWORD_WRAPPED_SECRET = ?, UPDATE_DT = datetime('now')
+WHERE ADMIN_KEY_ID = 1
+"#;
+
+pub const KEY_STORE_INSERT_PASSWORD_RESET_LOG: &str = r#"
+INSERT INTO PASSWORD_RESET_LOG
+    (ADMIN_USER_ID, ADMIN_NAME, TARGET_USER_ID, TARGET_NAME, RESET_DT)
+VALUES (?, ?, ?, ?, ?)
+"#;
+
+pub const KEY_STORE_LIST_PASSWORD_RESET_LOG: &str = r#"
+SELECT LOG_ID, ADMIN_USER_ID, ADMIN_NAME, TARGET_USER_ID, TARGET_NAME, RESET_DT
+FROM PASSWORD_RESET_LOG
+ORDER BY LOG_ID DESC
+"#;
+
+// ============================================================================
+// Legacy Database Queries (moving data out of the single database file of
+// versions before per-user encryption)
+// ============================================================================
+
+/// Whether the users of an older database were imported and their rows are
+/// still being moved (IS_DONE = 0). Only then may the older file be
+/// deleted: a file put back under the old name after the move finished
+/// (an old backup, say) is left alone.
+pub const LEGACY_CREATE_MIGRATION_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS LEGACY_MIGRATION (
+    MIGRATION_ID INTEGER PRIMARY KEY CHECK (MIGRATION_ID = 1),
+    IS_DONE INTEGER NOT NULL DEFAULT 0,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UPDATE_DT DATETIME
+)
+"#;
+
+pub const LEGACY_START_MIGRATION: &str =
+    "INSERT OR REPLACE INTO LEGACY_MIGRATION (MIGRATION_ID, IS_DONE) VALUES (1, 0)";
+
+pub const LEGACY_COUNT_PENDING_MIGRATION: &str = "SELECT COUNT(*) FROM LEGACY_MIGRATION WHERE IS_DONE = 0";
+
+pub const LEGACY_FINISH_MIGRATION: &str =
+    "UPDATE LEGACY_MIGRATION SET IS_DONE = 1, UPDATE_DT = datetime('now')";
+
+/// The database of older versions is attached under this schema name.
+pub const LEGACY_ATTACH: &str = "ATTACH DATABASE ? AS legacy";
+
+/// Attach the unencrypted older database to a user's encrypted one. The
+/// empty key says the attached file is not encrypted.
+pub const LEGACY_ATTACH_UNENCRYPTED: &str = "ATTACH DATABASE ? AS legacy KEY ''";
+
+pub const LEGACY_DETACH: &str = "DETACH DATABASE legacy";
+
+pub const LEGACY_COUNT_USERS: &str = "SELECT COUNT(*) FROM legacy.USERS";
+
+/// USERS columns of the common database, in table order. Both files have
+/// the same columns once migrated, but not always in the same order
+/// (ALTER TABLE adds a column at the end), so they are copied by name.
+pub const LEGACY_GET_USERS_COLUMNS: &str = "SELECT name FROM pragma_table_info('USERS') ORDER BY cid";
+
+/// `{columns}` is replaced with the quoted column list from
+/// `LEGACY_GET_USERS_COLUMNS`, names read from the schema itself.
+pub const LEGACY_COPY_USERS_TEMPLATE: &str =
+    "INSERT INTO USERS ({columns}) SELECT {columns} FROM legacy.USERS";
+
+/// Copy every table and row of the attached older database into the
+/// (empty) encrypted one.
+pub const LEGACY_EXPORT_INTO_MAIN: &str = "SELECT sqlcipher_export('main', 'legacy')";
+
+/// After the copy, drop every other user. Their rows in the tables with an
+/// FK to USERS go with the cascade; the category tables have none and are
+/// emptied by `LEGACY_DELETE_OTHER_USERS_CATEGORIES`.
+pub const LEGACY_DELETE_OTHER_USERS: &str = "DELETE FROM USERS WHERE USER_ID <> ?";
+
+/// Leaf → root, like `USER_DELETE_CATEGORIES`.
+pub const LEGACY_DELETE_OTHER_USERS_CATEGORIES: [&str; 6] = [
+    "DELETE FROM CATEGORY3_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY3 WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY2_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY2 WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY1_I18N WHERE USER_ID <> ?",
+    "DELETE FROM CATEGORY1 WHERE USER_ID <> ?",
+];
+
+/// Rewrite the file without the free pages the deletes left, so no other
+/// user's rows stay readable inside it.
+pub const LEGACY_VACUUM: &str = "VACUUM";
 
 // ============================================================================
 // Encryption Service Queries
@@ -224,7 +463,7 @@ ORDER BY LANG_CODE
 
 // PR4 (Fable-5 #24): category.rs count queries used for either a
 // "already populated?" guard or as the incremental suffix for the next
-// CATEGORY{2,3}_CODE (`C2_{USER}_{CAT1}_{count+1}`).
+// CATEGORY{2,3}_CODE (`C2_{USER}_{CATEGORY1}_{count+1}`).
 pub const CATEGORY2_COUNT_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY2 WHERE USER_ID = ?";
 
 pub const CATEGORY2_COUNT_BY_USER_AND_CATEGORY1: &str =
@@ -761,6 +1000,31 @@ pub const DB_TEST_CONNECTION: &str = "SELECT 1 as test";
 // ============================================================================
 
 #[cfg(test)]
+pub const TEST_COUNT_CATEGORY1_BY_USER: &str = "SELECT COUNT(*) FROM CATEGORY1 WHERE USER_ID = ?";
+
+pub const TEST_COUNT_SHOPS_BY_USER: &str = "SELECT COUNT(*) FROM SHOPS WHERE USER_ID = ?";
+
+pub const TEST_LIST_TABLES_WITH_USER_ID: &str = r#"
+SELECT m.name AS name
+FROM sqlite_master m
+WHERE m.type = 'table'
+  AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'USER_ID')
+"#;
+
+/// `{table}` is a name from `TEST_LIST_TABLES_WITH_USER_ID`.
+pub const TEST_COUNT_OTHER_USERS_ROWS_TEMPLATE: &str = "SELECT COUNT(*) FROM \"{table}\" WHERE USER_ID <> ?";
+#[cfg(test)]
+pub const TEST_KEY_STORE_UPDATE_PASSWORD_RESET_LOG: &str = "UPDATE PASSWORD_RESET_LOG SET TARGET_NAME = 'changed'";
+#[cfg(test)]
+pub const TEST_KEY_STORE_DELETE_PASSWORD_RESET_LOG: &str = "DELETE FROM PASSWORD_RESET_LOG";
+#[cfg(test)]
+pub const TEST_ENCRYPTED_DB_CREATE_TABLE: &str = "CREATE TABLE MEMOS_TEST (MEMO TEXT NOT NULL)";
+#[cfg(test)]
+pub const TEST_ENCRYPTED_DB_INSERT: &str = "INSERT INTO MEMOS_TEST (MEMO) VALUES ('secret memo')";
+#[cfg(test)]
+pub const TEST_ENCRYPTED_DB_SELECT: &str = "SELECT MEMO FROM MEMOS_TEST";
+
+#[cfg(test)]
 pub const TEST_AUTH_GET_USER_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = 1";
 
 #[cfg(test)]
@@ -1221,6 +1485,15 @@ INNER JOIN TRANSACTIONS_HEADER h ON d.TRANSACTION_ID = h.TRANSACTION_ID
 pub const MIGRATE_TRANSACTIONS_DETAIL_DROP_OLD: &str = "DROP TABLE TRANSACTIONS_DETAIL";
 
 pub const MIGRATE_TRANSACTIONS_DETAIL_RENAME_NEW: &str = "ALTER TABLE TRANSACTIONS_DETAIL_NEW RENAME TO TRANSACTIONS_DETAIL";
+
+/// Rebuilding TRANSACTIONS_DETAIL (CREATE_NEW, DROP_OLD, RENAME_NEW) drops the
+/// indexes that were on the old table. These put back the two that
+/// dbaccess.sql declares, with the same names and columns.
+pub const MIGRATE_TRANSACTIONS_DETAIL_CREATE_TRANSACTION_INDEX: &str =
+    "CREATE INDEX IF NOT EXISTS idx_transactions_detail_transaction ON TRANSACTIONS_DETAIL(TRANSACTION_ID)";
+
+pub const MIGRATE_TRANSACTIONS_DETAIL_CREATE_CATEGORIES_INDEX: &str =
+    "CREATE INDEX IF NOT EXISTS idx_transactions_detail_categories ON TRANSACTIONS_DETAIL(CATEGORY2_CODE, CATEGORY3_CODE)";
 
 // PR15 (Fable-5 #20): SHOPS `UNIQUE(USER_ID, SHOP_NAME)` migration.
 // dbaccess.sql adds the inline constraint for fresh installs; these
@@ -1751,15 +2024,23 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 "#;
 
 /// Update only the tax-rounding and tax-included-type columns. Used by the
-/// bulk recalc flow when a different (rounding, included) pattern matches the
+/// bulk recalculation flow when a different (rounding, included) pattern matches the
 /// user-entered TOTAL_AMOUNT — we adopt the matching pattern so future
 /// recalculations stay in agreement, but we leave TOTAL_AMOUNT alone.
-/// Bulk-recalc rollback (latent-audit M9): restore one header's total and
-/// tax settings, but only while it still holds the values the recalc wrote —
+/// Bulk-recalculation rollback (latent-audit M9): restore one header's total and
+/// tax settings, but only while it still holds the values the recalculation wrote —
 /// a header edited since then keeps the edit.
 /// Binds: (before total, before rounding, before included, transaction_id,
 /// user_id, after total, after rounding, after included).
-pub const TRANSACTION_HEADER_REVERT_RECALC: &str = r#"
+/// The change journal of one bulk recalculation, written in its
+/// transaction. Table: `RECALCULATION_JOURNALS` in `dbaccess.sql`.
+pub const TRANSACTION_INSERT_RECALCULATION_JOURNAL: &str =
+    "INSERT INTO RECALCULATION_JOURNALS (BACKUP_NAME, USER_ID, JOURNAL) VALUES (?, ?, ?)";
+
+pub const TRANSACTION_GET_RECALCULATION_JOURNAL: &str =
+    "SELECT JOURNAL FROM RECALCULATION_JOURNALS WHERE BACKUP_NAME = ? AND USER_ID = ?";
+
+pub const TRANSACTION_HEADER_REVERT_RECALCULATION: &str = r#"
 UPDATE TRANSACTIONS_HEADER
 SET TOTAL_AMOUNT = ?, TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?,
     UPDATE_DT = datetime('now')
@@ -1790,7 +2071,7 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ? AND IS_SCHEDULED = 1
 /// Read the minimal set of columns that drive `calculate_recommended_total`:
 /// pre-tax AMOUNT, the optional tax-included counterpart, and the per-detail
 /// tax rate. Scoped by USER_ID so callers can rely on session isolation.
-pub const TRANSACTION_DETAIL_GET_FOR_RECALC: &str = r#"
+pub const TRANSACTION_DETAIL_GET_FOR_RECALCULATION: &str = r#"
 SELECT AMOUNT, AMOUNT_INCLUDING_TAX, TAX_RATE
 FROM TRANSACTIONS_DETAIL
 WHERE TRANSACTION_ID = ? AND USER_ID = ?
@@ -1803,7 +2084,7 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 /// loop's fetch with a single scan. The DETAIL_ID tie-breaker in ORDER
 /// BY is inherited from the schema so callers get the same in-detail
 /// order as the older per-transaction query.
-pub const TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALC: &str = r#"
+pub const TRANSACTION_DETAIL_GET_ALL_FOR_USER_RECALCULATION: &str = r#"
 SELECT TRANSACTION_ID, AMOUNT, AMOUNT_INCLUDING_TAX, TAX_RATE
 FROM TRANSACTIONS_DETAIL
 WHERE USER_ID = ?
@@ -2590,7 +2871,7 @@ pub const TEST_TRANSACTION_INSERT_USER: &str = "INSERT INTO USERS (USER_ID, NAME
 /// order, filtering out NULLs. Used to confirm two adds land on the
 /// same MEMO_ID.
 #[cfg(test)]
-pub const TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TXN: &str =
+pub const TEST_ADD_DETAIL_SELECT_MEMO_IDS_BY_TRANSACTION: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_DETAIL \
      WHERE TRANSACTION_ID = ? AND MEMO_ID IS NOT NULL ORDER BY DETAIL_ID";
 
@@ -2644,7 +2925,7 @@ pub const TEST_SAVE_HEADER_INSTALL_ROLLBACK_TRIGGER: &str =
 /// non-NULL). Used by the header-dedup pin to confirm two saves
 /// with the same memo text land on the same MEMOS row.
 #[cfg(test)]
-pub const TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TXN_PAIR: &str =
+pub const TEST_SAVE_HEADER_SELECT_MEMO_IDS_BY_TRANSACTION_PAIR: &str =
     "SELECT MEMO_ID FROM TRANSACTIONS_HEADER \
      WHERE TRANSACTION_ID IN (?, ?) AND MEMO_ID IS NOT NULL ORDER BY TRANSACTION_ID";
 
@@ -2732,6 +3013,16 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS_HEADER (
 // Pairs of a cancelled expense and its refund, for test schemas built by
 // hand (the queries on headers read it). IF NOT EXISTS like the header table.
 #[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_RECALCULATION_JOURNALS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS RECALCULATION_JOURNALS (
+    BACKUP_NAME TEXT PRIMARY KEY,
+    USER_ID INTEGER NOT NULL,
+    JOURNAL TEXT NOT NULL,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE
+)
+"#;
+
 pub const TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS TRANSACTION_CANCELLATIONS (
     CANCELLATION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2948,6 +3239,10 @@ pub const TEST_DB_COUNT_TABLE: &str =
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?";
 
 #[cfg(test)]
+pub const TEST_DB_COUNT_INDEX: &str =
+    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?";
+
+#[cfg(test)]
 pub const TEST_DB_COUNT_STANDARD_HOLIDAYS: &str =
     "SELECT COUNT(*) FROM HOLIDAYS_STANDARD WHERE LOCALE = 'JP'";
 
@@ -2974,45 +3269,5 @@ VALUES ('NONE', '指定なし', 'Unspecified', 0)
 "#;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Created/updated timestamps (ENTRY_DT / UPDATE_DT) are stored in UTC
-    // everywhere: `datetime('now')` in SQL and `chrono::Utc::now()` in Rust.
-    // A few places wrote local time instead, so the stored values did not
-    // agree with each other. The needle is built at run time so this test's
-    // own source does not match it.
-    fn local_time_modifier() -> String {
-        format!("'{}{}'", "local", "time")
-    }
-
-    #[test]
-    fn test_sql_queries_store_timestamps_in_utc() {
-        let source = include_str!("sql_queries.rs");
-        assert!(
-            !source.contains(&local_time_modifier()),
-            "sql_queries.rs must store ENTRY_DT / UPDATE_DT with datetime('now') (UTC), not local time"
-        );
-    }
-
-    #[test]
-    fn test_init_sql_stores_timestamps_in_utc() {
-        let init_sql = include_str!("../res/sql/dbaccess.sql");
-        assert!(
-            !init_sql.contains(&local_time_modifier()),
-            "dbaccess.sql must default ENTRY_DT / UPDATE_DT to datetime('now') (UTC), not local time"
-        );
-    }
-
-    #[test]
-    fn test_recurring_rules_insert_sets_entry_dt_explicitly() {
-        // An existing database keeps the old local-time column default
-        // (SQLite cannot change a default without rebuilding the table), so
-        // the insert must set ENTRY_DT itself.
-        assert!(
-            RECURRING_RULES_INSERT.contains("ENTRY_DT"),
-            "RECURRING_RULES_INSERT must set ENTRY_DT instead of relying on the column default"
-        );
-        assert!(RECURRING_RULES_INSERT.contains("datetime('now')"));
-    }
-}
+#[path = "unit_tests/sql_queries.rs"]
+mod tests;

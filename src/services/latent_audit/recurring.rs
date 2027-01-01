@@ -11,6 +11,7 @@
 //! audit module).
 
 use super::*;
+use super::dates::{generate_monthly, generate_yearly};
 use chrono::Local;
 
 const USER_ID: i64 = 2;
@@ -114,8 +115,8 @@ async fn setup_recurring_db() -> SqlitePool {
         sql_queries::CREATE_HOLIDAYS_STANDARD_TABLE,
         sql_queries::CREATE_HOLIDAYS_USER_CUSTOM_TABLE,
     ];
-    for stmt in ddl {
-        sqlx::query(stmt).execute(&pool).await.unwrap();
+    for statement in ddl {
+        sqlx::query(statement).execute(&pool).await.unwrap();
     }
     sqlx::query("INSERT INTO USERS (USER_ID, NAME) VALUES (?, 'testuser')")
         .bind(USER_ID)

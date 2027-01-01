@@ -112,10 +112,10 @@ Imports must include the `.js` extension.
 
 ## Backend (Rust)
 
-Rust tests live next to the code (`#[cfg(test)]` modules) and share:
+Rust tests live in `unit_tests/` beside each module and share:
 
-- `src/test_helpers.rs`: database setup (`setup_test_db`, `create_test_admin`, ...)
-- `src/validation_tests.rs`: password test suites reused by several modules
+- `src/unit_tests/test_helpers.rs`: database setup (`setup_test_db`, `create_test_admin`, ...)
+- `src/unit_tests/validation_tests.rs`: password test suites reused by several modules
 
 ## Test names
 

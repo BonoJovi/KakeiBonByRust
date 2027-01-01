@@ -67,15 +67,15 @@ await import('../../../res/js/recurring-rule.js');
 await bootPage();
 
 function setInput(id, value) {
-    const el = document.getElementById(id);
-    el.value = value;
-    el.dispatchEvent(new Event('input'));
+    const element = document.getElementById(id);
+    element.value = value;
+    element.dispatchEvent(new Event('input'));
 }
 
 function setSelect(id, value) {
-    const el = document.getElementById(id);
-    el.value = value;
-    el.dispatchEvent(new Event('change'));
+    const element = document.getElementById(id);
+    element.value = value;
+    element.dispatchEvent(new Event('change'));
 }
 
 describe('recurring rule form — derived total (regression, latent audit 2026-09)', () => {

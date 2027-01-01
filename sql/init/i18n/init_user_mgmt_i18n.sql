@@ -96,3 +96,19 @@ INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESO
 VALUES
 (2443, 'user_mgmt.current_password', 'en', 'Current password:', 'user_mgmt', 'Current-password label on the user edit modal', datetime('now')),
 (2444, 'user_mgmt.current_password', 'ja', '現在のパスワード:', 'user_mgmt', 'ユーザー編集モーダルの現在のパスワードラベル', datetime('now'));
+
+-- Password reset record
+INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
+VALUES
+(2601, 'user_mgmt.reset_log_title', 'en', 'Password Reset Record', 'user_mgmt', 'Title of the password reset record section', datetime('now')),
+(2602, 'user_mgmt.reset_log_title', 'ja', 'パスワード再設定の記録', 'user_mgmt', 'パスワード再設定の記録の見出し', datetime('now')),
+(2603, 'user_mgmt.reset_log_description', 'en', 'Each time the administrator set a new password for someone. This record cannot be changed or deleted.', 'user_mgmt', 'Explains the password reset record', datetime('now')),
+(2604, 'user_mgmt.reset_log_description', 'ja', '管理者がほかの人に新しいパスワードを設定した記録です。この記録は変更も削除もできません。', 'user_mgmt', 'パスワード再設定の記録の説明', datetime('now')),
+(2605, 'user_mgmt.reset_log_date', 'en', 'Date', 'user_mgmt', 'Reset record column: when', datetime('now')),
+(2606, 'user_mgmt.reset_log_date', 'ja', '日時', 'user_mgmt', '再設定の記録の列：日時', datetime('now')),
+(2607, 'user_mgmt.reset_log_admin', 'en', 'Administrator', 'user_mgmt', 'Reset record column: who reset', datetime('now')),
+(2608, 'user_mgmt.reset_log_admin', 'ja', '管理者', 'user_mgmt', '再設定の記録の列：再設定した管理者', datetime('now')),
+(2609, 'user_mgmt.reset_log_target', 'en', 'User', 'user_mgmt', 'Reset record column: whose password', datetime('now')),
+(2610, 'user_mgmt.reset_log_target', 'ja', 'ユーザー', 'user_mgmt', '再設定の記録の列：対象のユーザー', datetime('now')),
+(2611, 'user_mgmt.reset_log_empty', 'en', 'No password has been reset.', 'user_mgmt', 'Reset record is empty', datetime('now')),
+(2612, 'user_mgmt.reset_log_empty', 'ja', 'パスワードの再設定はまだありません。', 'user_mgmt', '再設定の記録が空', datetime('now'));

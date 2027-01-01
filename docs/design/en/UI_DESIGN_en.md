@@ -207,7 +207,7 @@ import { loadMenuBar } from './modules/menu-bar.js';
 ---
 
 **Related Documents**:
-- [Architecture Design](../ARCHITECTURE.md) (Japanese only)
+- [Architecture Design](../../developer/en/design/ARCHITECTURE_en.md)
 - [Database Design](../../developer/en/design/DATABASE_DESIGN_en.md)
 - [Security Design](../SECURITY_DESIGN_en.md)
 - [API Common](../../developer/en/api/API_COMMON.md)

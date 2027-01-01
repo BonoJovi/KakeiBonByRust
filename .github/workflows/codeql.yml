@@ -111,6 +111,9 @@ jobs:
     # dummy passwords and assert messages are never shipped, so drop results in
     # those paths instead of dismissing the same false positives every time
     # the test code shifts. All other Rust results are uploaded unchanged.
+    # Put new test modules and test helpers in those folders too: an inline
+    # `#[cfg(test)] mod tests { ... }` in a production file is not filtered,
+    # so its dummy passwords come back as alerts.
     - name: Drop results in Rust test-only files
       if: matrix.language == 'rust'
       shell: bash

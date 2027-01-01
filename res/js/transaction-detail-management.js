@@ -5,18 +5,19 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN } from './consts.js';
+import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar } from './menu.js';
+import { createMenuBar, getMenuItem } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
 import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { formatApiError } from './master-crud.js';
 import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
 import { setupFocusTrap } from './modal-utils.js';
+import { autocompleteState, installProductAutocomplete, resetAutocompleteState, setHiddenProductId } from './transaction-detail-autocomplete.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -24,28 +25,6 @@ let transactionId = null;
 let category1Code = null; // Store CATEGORY1_CODE from transaction header
 let taxRoundingType = 0; // Store TAX_ROUNDING_TYPE from transaction header (0: floor, 1: half-up, 2: ceil)
 let currentHeaderTotal = 0; // Cached TOTAL_AMOUNT from the loaded header; used to detect drift after a detail edit
-
-// Product autocomplete state (v2.6.0 master integration).
-// PRODUCT_ID is held off-DOM so a user can type a custom item name on top of
-// a previous selection without us accidentally still sending the stale id.
-// Any keystroke after a selection clears it; only a fresh pick re-sets it.
-const autocompleteState = {
-    selectedProductId: null,
-    candidates: [],
-    activeIndex: -1,
-    debounceTimer: null,
-    // Token guards against an older fetch's results overwriting a newer one
-    // when the user types fast. Each new fetch bumps the token; the response
-    // only renders if its token still matches.
-    requestToken: 0,
-};
-
-// Detail-form draft persisted across the round-trip to product-management.
-// When the user clicks "Open in product master" mid-edit, the in-flight form
-// state is serialized to sessionStorage so it can be restored when the user
-// comes back via the "Back to detail entry" button. The v1 suffix lets us
-// evolve the schema later without crashing on stale drafts in a session.
-const DETAIL_DRAFT_KEY = 'kakeibon.detail_draft.v1';
 
 export function buildDraftFromForm() {
     return {
@@ -139,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         setupMenuHandlers();
         
         // Setup language and font size menus
-        await setupLanguageMenu();
+        await setupLanguageMenu(handleLanguageChanged);
         setupLanguageMenuHandlers();
         
         setupFontSizeMenuHandlers();
@@ -192,6 +171,13 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 });
 
+// After a language change: the header's account label and the detail
+// list's category names come in the current language, so load them again
+async function handleLanguageChanged() {
+    await loadTransactionHeader();
+    await loadDetails();
+}
+
 function setupMenuHandlers() {
     // File menu handlers
     const fileMenu = document.getElementById('file-menu');
@@ -208,7 +194,7 @@ function setupMenuHandlers() {
         }
         
         // Back to transactions
-        const backToTransactionsItem = fileDropdown.querySelector('[data-i18n="menu.back_to_transactions"]');
+        const backToTransactionsItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_TRANSACTIONS);
         if (backToTransactionsItem) {
             backToTransactionsItem.addEventListener('click', () => {
                 window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
@@ -216,13 +202,13 @@ function setupMenuHandlers() {
         }
         
         // Logout handler
-        const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
         if (logoutItem) {
             logoutItem.addEventListener('click', handleLogout);
         }
         
         // Quit handler
-        const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
         if (quitItem) {
             quitItem.addEventListener('click', handleQuit);
         }
@@ -373,7 +359,7 @@ function setupEventListeners() {
     if (memoInput) attachCharCounter(memoInput, MAX_MEMO_LEN);
 
     // Product autocomplete (v2.6.0)
-    installProductAutocomplete();
+    installProductAutocomplete(() => category1Code);
     
     // Category2 change listener
     const category2Select = document.getElementById('category2-code');
@@ -417,7 +403,7 @@ async function loadCategoryDropdowns(keepCategory2Code = null) {
         console.log('Looking for category1Code:', category1Code, 'type:', typeof category1Code);
         
         // Find the category1 node matching our category1Code
-        const category1Node = categoryTree.find(cat1 => cat1.category1?.category1_code === category1Code);
+        const category1Node = categoryTree.find(category1 => category1.category1?.category1_code === category1Code);
         
         if (!category1Node) {
             console.error('Category1 not found:', category1Code);
@@ -432,14 +418,14 @@ async function loadCategoryDropdowns(keepCategory2Code = null) {
             category2Select.innerHTML = '<option value="">' + i18n.t('common.select') + '</option>';
             
             if (category1Node.children && category1Node.children.length > 0) {
-                category1Node.children.forEach(cat2Item => {
-                    const cat2 = cat2Item.category2;
-                    if (!isOfferedCategory(cat2.category2_code, cat2.is_disabled, keepCategory2Code)) {
+                category1Node.children.forEach(category2Item => {
+                    const category2 = category2Item.category2;
+                    if (!isOfferedCategory(category2.category2_code, category2.is_disabled, keepCategory2Code)) {
                         return;
                     }
                     const option = document.createElement('option');
-                    option.value = cat2.category2_code;
-                    option.textContent = categoryOptionLabel(cat2.category2_name_i18n, cat2.is_disabled);
+                    option.value = category2.category2_code;
+                    option.textContent = categoryOptionLabel(category2.category2_name_i18n, category2.is_disabled);
                     category2Select.appendChild(option);
                 });
             }
@@ -475,10 +461,10 @@ async function loadCategory3Options(category2Code, keepCategory3Code = null) {
         });
         
         // Find the category1 and category2 nodes
-        const category1Node = categoryTree.find(cat1 => cat1.category1?.category1_code === category1Code);
+        const category1Node = categoryTree.find(category1 => category1.category1?.category1_code === category1Code);
         if (!category1Node) return;
         
-        const category2Node = category1Node.children?.find(cat2Item => cat2Item.category2?.category2_code === category2Code);
+        const category2Node = category1Node.children?.find(category2Item => category2Item.category2?.category2_code === category2Code);
         if (!category2Node) return;
         
         // Populate CATEGORY3 dropdown
@@ -487,13 +473,13 @@ async function loadCategory3Options(category2Code, keepCategory3Code = null) {
             category3Select.innerHTML = '<option value="">' + i18n.t('common.select') + '</option>';
             
             if (category2Node.children && category2Node.children.length > 0) {
-                category2Node.children.forEach(cat3 => {
-                    if (!isOfferedCategory(cat3.category3_code, cat3.is_disabled, keepCategory3Code)) {
+                category2Node.children.forEach(category3 => {
+                    if (!isOfferedCategory(category3.category3_code, category3.is_disabled, keepCategory3Code)) {
                         return;
                     }
                     const option = document.createElement('option');
-                    option.value = cat3.category3_code;
-                    option.textContent = categoryOptionLabel(cat3.category3_name_i18n, cat3.is_disabled);
+                    option.value = category3.category3_code;
+                    option.textContent = categoryOptionLabel(category3.category3_name_i18n, category3.is_disabled);
                     category3Select.appendChild(option);
                 });
             }
@@ -624,15 +610,15 @@ async function loadDetails() {
         `).join('');
         
         // Add event listeners to dynamically created buttons
-        document.querySelectorAll('.edit-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.edit-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 editDetail(detailId);
             });
         });
         
-        document.querySelectorAll('.delete-detail-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.delete-detail-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
                 const detailId = parseInt(e.target.dataset.detailId);
                 confirmDeleteDetail(detailId);
             });
@@ -662,197 +648,6 @@ async function loadDetails() {
 // on the shared helper so any future tightening of the escape
 // contract lands in every caller at once, instead of leaving a
 // local sibling behind that could drift out of sync.
-
-// ============================================================================
-// Product autocomplete (v2.6.0 master integration)
-// ============================================================================
-
-const AUTOCOMPLETE_DEBOUNCE_MS = 180;
-
-function installProductAutocomplete() {
-    const input = document.getElementById('item-name');
-    const dropdown = document.getElementById('product-autocomplete-dropdown');
-    if (!input || !dropdown) return;
-
-    input.addEventListener('input', handleAutocompleteInput);
-    // Suggestions appear as soon as the field gets focus, so the user sees
-    // that registered products can be picked before typing anything.
-    input.addEventListener('focus', handleAutocompleteFocus);
-    input.addEventListener('keydown', handleAutocompleteKeydown);
-    input.addEventListener('blur', handleAutocompleteBlur);
-    // mousedown (not click) so the input's blur doesn't fire first and hide
-    // the dropdown before we can read which item was clicked.
-    dropdown.addEventListener('mousedown', handleAutocompleteMousedown);
-}
-
-function handleAutocompleteInput(event) {
-    // Any keystroke after a selection means the user is overwriting the
-    // master link; demote back to free-text until they pick again.
-    autocompleteState.selectedProductId = setHiddenProductId(null);
-
-    // An empty field lists suggestions too (the backend ranks them by use).
-    // Drop any answer still on its way (e.g. the search sent on focus): it
-    // was for the text before this keystroke.
-    const query = event.target.value.trim();
-    autocompleteState.requestToken++;
-    clearTimeout(autocompleteState.debounceTimer);
-    autocompleteState.debounceTimer = setTimeout(() => fetchAndRenderCandidates(query), AUTOCOMPLETE_DEBOUNCE_MS);
-}
-
-function handleAutocompleteFocus(event) {
-    clearTimeout(autocompleteState.debounceTimer);
-    fetchAndRenderCandidates(event.target.value.trim());
-}
-
-// The detail's categories let the backend rank products used in the same
-// category first: category1 from the header, category2/3 from the form.
-function currentSuggestCategories() {
-    return {
-        category1Code: category1Code || null,
-        category2Code: document.getElementById('category2-code')?.value || null,
-        category3Code: document.getElementById('category3-code')?.value || null,
-    };
-}
-
-async function fetchAndRenderCandidates(query) {
-    const token = ++autocompleteState.requestToken;
-    try {
-        const results = await invoke('search_products_by_name', { query, ...currentSuggestCategories() });
-        if (token !== autocompleteState.requestToken) return; // stale
-        // The user may have left the field while the request was running.
-        if (document.activeElement !== document.getElementById('item-name')) return;
-        renderAutocomplete(results || []);
-    } catch (err) {
-        console.error('search_products_by_name failed:', err);
-        if (token === autocompleteState.requestToken) hideAutocomplete();
-    }
-}
-
-function renderAutocomplete(candidates) {
-    const dropdown = document.getElementById('product-autocomplete-dropdown');
-    if (!dropdown) return;
-
-    autocompleteState.candidates = candidates;
-    autocompleteState.activeIndex = -1;
-
-    if (candidates.length === 0) {
-        dropdown.innerHTML = `<div class="product-autocomplete-empty">${escapeHtml(i18n.t('detail_mgmt.autocomplete_no_match'))}</div>`;
-        dropdown.classList.remove('hidden');
-        return;
-    }
-
-    dropdown.innerHTML = candidates.map((c, idx) => {
-        const manuf = c.manufacturer_name
-            ? `<span class="product-autocomplete-item__manufacturer">(${escapeHtml(c.manufacturer_name)})</span>`
-            : '';
-        return `<div class="product-autocomplete-item" data-idx="${idx}" role="option">
-            <span class="product-autocomplete-item__name">${escapeHtml(c.product_name)}</span>${manuf}
-        </div>`;
-    }).join('');
-    dropdown.classList.remove('hidden');
-}
-
-function handleAutocompleteKeydown(event) {
-    const dropdown = document.getElementById('product-autocomplete-dropdown');
-    if (!dropdown || dropdown.classList.contains('hidden')) return;
-    if (autocompleteState.candidates.length === 0) return;
-
-    switch (event.key) {
-        case 'ArrowDown':
-            event.preventDefault();
-            moveActive(1);
-            break;
-        case 'ArrowUp':
-            event.preventDefault();
-            moveActive(-1);
-            break;
-        case 'Enter':
-            if (autocompleteState.activeIndex >= 0) {
-                event.preventDefault();
-                selectCandidate(autocompleteState.activeIndex);
-            }
-            break;
-        case 'Escape':
-            event.preventDefault();
-            hideAutocomplete();
-            break;
-    }
-}
-
-function moveActive(delta) {
-    const n = autocompleteState.candidates.length;
-    if (n === 0) return;
-    let next = autocompleteState.activeIndex + delta;
-    if (next < 0) next = n - 1;
-    if (next >= n) next = 0;
-    autocompleteState.activeIndex = next;
-
-    const dropdown = document.getElementById('product-autocomplete-dropdown');
-    if (!dropdown) return;
-    dropdown.querySelectorAll('.product-autocomplete-item').forEach((el, idx) => {
-        el.classList.toggle('product-autocomplete-item--active', idx === next);
-        if (idx === next) el.scrollIntoView({ block: 'nearest' });
-    });
-}
-
-function handleAutocompleteMousedown(event) {
-    const target = event.target.closest('.product-autocomplete-item');
-    if (!target) return;
-    event.preventDefault(); // keep input focus
-    const idx = parseInt(target.dataset.idx, 10);
-    if (!Number.isNaN(idx)) selectCandidate(idx);
-}
-
-function selectCandidate(index) {
-    const candidate = autocompleteState.candidates[index];
-    if (!candidate) return;
-
-    const input = document.getElementById('item-name');
-    if (input) {
-        input.value = candidate.product_name;
-        clearValidationError(input);
-        // Notify char counter / validators of the programmatic change
-        input.dispatchEvent(new Event('input', { bubbles: false }));
-    }
-    // That synthetic input also scheduled a new search; cancel it (and any
-    // request in flight) so the list does not open again after the pick.
-    clearTimeout(autocompleteState.debounceTimer);
-    autocompleteState.requestToken++;
-    autocompleteState.selectedProductId = setHiddenProductId(candidate.product_id);
-    hideAutocomplete();
-}
-
-function handleAutocompleteBlur() {
-    // Defer hide so a mousedown on a dropdown item still fires before we
-    // tear the dropdown down. mousedown handler also preventDefaults blur.
-    setTimeout(hideAutocomplete, 120);
-}
-
-function hideAutocomplete() {
-    const dropdown = document.getElementById('product-autocomplete-dropdown');
-    if (dropdown) {
-        dropdown.classList.add('hidden');
-        dropdown.innerHTML = '';
-    }
-    autocompleteState.candidates = [];
-    autocompleteState.activeIndex = -1;
-}
-
-function resetAutocompleteState() {
-    clearTimeout(autocompleteState.debounceTimer);
-    autocompleteState.debounceTimer = null;
-    autocompleteState.requestToken++;
-    autocompleteState.selectedProductId = setHiddenProductId(null);
-    hideAutocomplete();
-}
-
-// Mirror the PRODUCT_ID into the hidden input. Returns the value so callers
-// can also keep the module variable in sync in a single expression.
-function setHiddenProductId(value) {
-    const hidden = document.getElementById('product-id');
-    if (hidden) hidden.value = value == null ? '' : String(value);
-    return value;
-}
 
 async function openDetailModal(detail = null) {
     const modal = document.getElementById('detail-modal');
@@ -985,7 +780,7 @@ async function handleDetailFormSubmit(event) {
     const category2Code = document.getElementById('category2-code').value;
     const category3Code = document.getElementById('category3-code').value;
     // Fable-5 review #10 — money fields used to be read with
-    // `parseInt(el.value) || 0`, which silently truncated decimals
+    // `parseInt(element.value) || 0`, which silently truncated decimals
     // (`"1099.5"` → 1099, half-yen loss) and locale-comma inputs
     // (`"1,099"` → 1, 99% off). `parseAmountStrict` returns null on
     // any non-integer shape; each field is checked below so the user
@@ -1056,44 +851,33 @@ async function handleDetailFormSubmit(event) {
     
     try {
         const productId = autocompleteState.selectedProductId;
+        // The same fields for an update and an add.
+        const detailFields = {
+            category1Code: category1Code,
+            category2Code: category2Code || null,
+            category3Code: category3Code || null,
+            itemName: itemName,
+            amount: amountExcludingTax,
+            amountIncludingTax: amountIncludingTax,
+            taxRate: taxRate,
+            taxAmount: taxAmount,
+            productId: productId,
+            memo: memo || null
+        };
         if (detailId) {
             // Update existing detail
-            await invoke('update_transaction_detail', {
-                detailId: parseInt(detailId),
-                category1Code: category1Code,
-                category2Code: category2Code || null,
-                category3Code: category3Code || null,
-                itemName: itemName,
-                amount: amountExcludingTax,
-                amountIncludingTax: amountIncludingTax,
-                taxRate: taxRate,
-                taxAmount: taxAmount,
-                productId: productId,
-                memo: memo || null
-            });
+            await invoke('update_transaction_detail', { detailId: parseInt(detailId), ...detailFields });
         } else {
             // Add new detail
-            await invoke('add_transaction_detail', {
-                transactionId: parseInt(transactionId),
-                category1Code: category1Code,
-                category2Code: category2Code || null,
-                category3Code: category3Code || null,
-                itemName: itemName,
-                amount: amountExcludingTax,
-                amountIncludingTax: amountIncludingTax,
-                taxRate: taxRate,
-                taxAmount: taxAmount,
-                productId: productId,
-                memo: memo || null
-            });
+            await invoke('add_transaction_detail', { transactionId: parseInt(transactionId), ...detailFields });
         }
 
         // Reconcile cached header total with the new detail set. Prompts the
         // user if a drift was introduced; either way, the subsequent
         // loadTransactionHeader() refreshes the display.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDetailModal();
@@ -1102,38 +886,43 @@ async function handleDetailFormSubmit(event) {
         await loadTransactionHeader(); // Refresh total amount
         
     } catch (error) {
-        console.error('Failed to save detail:', error);
-
-        // Map bounded-field validation errors to the offending input.
-        // The Rust side now emits a structured `ApiError { code:
-        // 'validation', message: '...' }` (PR2b); the `code === 'validation'`
-        // gate scopes the message-substring lookup so a generic database
-        // error can never accidentally land on the wrong input.
-        const isValidation = error
-            && typeof error === 'object'
-            && error.code === API_ERROR_CODES.VALIDATION;
-        if (isValidation) {
-            const message = String(error.message || '');
-            if (message.startsWith('Item name must be')) {
-                showValidationError(itemNameInput, i18n.t('validation.max_length', {
-                    field: i18n.t('detail_mgmt.item_name'),
-                    max: MAX_ITEM_NAME_LEN,
-                    actual: [...itemName].length,
-                }));
-                return;
-            }
-            if (message.startsWith('Memo must be')) {
-                showValidationError(memoInput, i18n.t('validation.max_length', {
-                    field: i18n.t('detail_mgmt.memo'),
-                    max: MAX_MEMO_LEN,
-                    actual: [...memo].length,
-                }));
-                return;
-            }
-        }
-
-        showMessage('error', `${i18n.t('detail_mgmt.save_error')}: ${formatApiError(error)}`);
+        showDetailSaveError(error, { itemNameInput, memoInput, itemName, memo });
     }
+}
+
+// Show why the detail save failed, on the field when it names one.
+function showDetailSaveError(error, { itemNameInput, memoInput, itemName, memo }) {
+    console.error('Failed to save detail:', error);
+
+    // Map bounded-field validation errors to the offending input.
+    // The Rust side now emits a structured `ApiError { code:
+    // 'validation', message: '...' }` (PR2b); the `code === 'validation'`
+    // gate scopes the message-substring lookup so a generic database
+    // error can never accidentally land on the wrong input.
+    const isValidation = error
+        && typeof error === 'object'
+        && error.code === API_ERROR_CODES.VALIDATION;
+    if (isValidation) {
+        const message = String(error.message || '');
+        if (message.startsWith('Item name must be')) {
+            showValidationError(itemNameInput, i18n.t('validation.max_length', {
+                field: i18n.t('detail_mgmt.item_name'),
+                max: MAX_ITEM_NAME_LEN,
+                actual: [...itemName].length,
+            }));
+            return;
+        }
+        if (message.startsWith('Memo must be')) {
+            showValidationError(memoInput, i18n.t('validation.max_length', {
+                field: i18n.t('detail_mgmt.memo'),
+                max: MAX_MEMO_LEN,
+                actual: [...memo].length,
+            }));
+            return;
+        }
+    }
+
+    showMessage('error', `${i18n.t('detail_mgmt.save_error')}: ${formatApiError(error)}`);
 }
 
 /**
@@ -1220,9 +1009,9 @@ async function handleDeleteConfirm() {
 
         // Same recalculation handshake the save flow uses — a delete can also
         // change the recommended header total.
-        const recalcResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
-        if (recalcResult.applied && recalcResult.recommended !== null) {
-            currentHeaderTotal = recalcResult.recommended;
+        const recalculationResult = await applyHeaderRecalculationPrompt(transactionId, currentHeaderTotal);
+        if (recalculationResult.applied && recalculationResult.recommended !== null) {
+            currentHeaderTotal = recalculationResult.recommended;
         }
 
         closeDeleteModal();

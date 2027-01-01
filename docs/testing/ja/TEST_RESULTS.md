@@ -1,5 +1,7 @@
 # テスト実行結果
 
+> **履歴資料**: 書いた時点の記録で、今のコードとは違う所があります。現在の仕様は [ドキュメント索引](../../INDEX_ja.md) から現行の資料を見てください。
+
 最終更新: 2025-10-22
 
 > **注:** これは 2025-10-22 時点のテスト実行記録です。ここに出てくるファイル（`res/tests/run-all-tests.sh`、`login-test-standalone.js`、`backend-validation-standalone.js`、`*.test.html` のページ）はその後削除しました。現在すべてのテストを実行するには `./scripts/run-all-tests.sh`（`cargo test` と `npm test`）を使います。

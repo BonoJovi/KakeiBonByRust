@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # Database access script for KakeiBon
-# Opens the official database file with sqlite3
+# Opens the common database file (users, keys, texts) with sqlite3.
+# Per-user files in users/ are encrypted and need their key.
 
 set -e
 
 # Database path (from src/consts.rs)
 DB_DIR="$HOME/.kakeibon"
-DB_FILE="KakeiBonDB.sqlite3"
+DB_FILE="KakeiBonCommon.sqlite3"
 DB_PATH="$DB_DIR/$DB_FILE"
 
 # Check if database exists

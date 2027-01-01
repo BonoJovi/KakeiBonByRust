@@ -2,19 +2,20 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { HTML_FILES } from './html-files.js';
 import { Modal } from './modal.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { invalidatePeriodSettingsCache } from './period.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { formatUtcAsLocalDateTime } from './format-local-date.js';
 import { showToast } from './toast.js';
-import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { mapMasterErrorCode, formatApiError } from './master-crud.js';
+import { loadPasswordResetLog } from './user-management-reset-log.js';
 
 let currentUsers = [];
 let editingUserId = null;
@@ -82,6 +83,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     console.log('[DOMContentLoaded] Loading users');
     await loadUsers();
+    if (user.role === ROLE_ADMIN) {
+        await loadPasswordResetLog();
+    }
     
     console.log('[DOMContentLoaded] Fitting window to screen');
     await fitWindowToScreen();
@@ -273,18 +277,17 @@ function setupMenuHandlers() {
         }
         fileDropdown.dataset.itemsInitialized = 'true';
 
-        const dropdownItems = fileDropdown.querySelectorAll('.dropdown-item');
-        dropdownItems[0]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', () => {
             console.log('[fileDropdown] Back to main clicked');
             window.location.href = HTML_FILES.INDEX;
             fileDropdown.classList.remove('show');
         });
-        dropdownItems[1]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
             console.log('[fileDropdown] Logout clicked');
             handleLogout();
             fileDropdown.classList.remove('show');
         });
-        dropdownItems[2]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
             console.log('[fileDropdown] Quit clicked');
             handleQuit();
             fileDropdown.classList.remove('show');
@@ -617,7 +620,7 @@ async function handleUserSave() {
     // Count characters (code points) like the backend's chars().count(),
     // not UTF-16 units: 8 emoji are 16 units but only 8 characters
     // (latent-audit L31).
-    if (password && [...password].length < 16) {
+    if (password && [...password].length < MIN_PASSWORD_LENGTH) {
         showMessage('form-message', i18n.t('error.password_too_short'), 'error');
         throw new Error('Password too short');
     }
@@ -859,7 +862,7 @@ function showMessage(elementId, message, type) {
 }
 
 // Stored timestamps are UTC; show them in the user's local time.
-function formatDateTime(dateTimeStr) {
-    if (!dateTimeStr) return '-';
-    return escapeHtml(formatUtcAsLocalDateTime(dateTimeStr));
+function formatDateTime(dateTimeString) {
+    if (!dateTimeString) return '-';
+    return escapeHtml(formatUtcAsLocalDateTime(dateTimeString));
 }

@@ -1,31 +1,18 @@
 import { invoke } from '@tauri-apps/api/core';
-import { Chart } from 'chart.js';
 import i18n from './i18n.js';
 import { confirmDialog } from './confirm-dialog.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar } from './menu.js';
+import { createMenuBar, getMenuItem } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
+import { MIN_YEAR, MAX_YEAR, MENU_ACTIONS, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
+import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart, formatAmount } from './dashboard-charts.js';
 
 console.log('dashboard.js loaded');
-
-// Chart instances
-let charts = {
-    expensePie: null,
-    categoryBar: null,
-    monthlyTrend: null
-};
-
-// Color palette for charts
-const CHART_COLORS = [
-    '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0',
-    '#9966FF', '#FF9F40', '#E7E9ED', '#C9CBCF',
-    '#7CB342', '#F06292', '#4DD0E1', '#FFD54F'
-];
 
 document.addEventListener('DOMContentLoaded', async function() {
     console.log('[DOMContentLoaded] DOM loaded');
@@ -146,14 +133,14 @@ function setupEventHandlers() {
 
     yearDownBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear > 1900) {
+        if (currentYear > MIN_YEAR) {
             yearInput.value = currentYear - 1;
         }
     });
 
     yearUpBtn.addEventListener('click', () => {
         const currentYear = parseInt(yearInput.value) || new Date().getFullYear();
-        if (currentYear < 2100) {
+        if (currentYear < MAX_YEAR) {
             yearInput.value = currentYear + 1;
         }
     });
@@ -182,7 +169,7 @@ async function loadDashboardData() {
     const trendMonths = parseInt(trendMonthsSelect.value);
 
     // Validate inputs
-    if (isNaN(year) || year < 1900 || year > 2100) {
+    if (isNaN(year) || year < MIN_YEAR || year > MAX_YEAR) {
         showMessage('error', i18n.t('dashboard.error_invalid_year') || 'Invalid year');
         return;
     }
@@ -236,10 +223,10 @@ async function loadDashboardData() {
                     fetchMonthlyPeriodBounds(oldest.year, oldest.month),
                     fetchMonthlyPeriodBounds(newest.year, newest.month),
                 ]);
-                const fmt = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+                const formatShortDate = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
                 const rangeOpen = lang === 'ja' ? '（' : ' (';
                 const rangeClose = lang === 'ja' ? '）' : ')';
-                trendPeriod = `${oldestBase}${separator}${newestBase}${rangeOpen}${fmt(oldestBounds.start)}${separator}${fmt(newestBounds.end)}${rangeClose}`;
+                trendPeriod = `${oldestBase}${separator}${newestBase}${rangeOpen}${formatShortDate(oldestBounds.start)}${separator}${formatShortDate(newestBounds.end)}${rangeClose}`;
             } else {
                 trendPeriod = `${oldestBase}${separator}${newestBase}`;
             }
@@ -309,320 +296,6 @@ async function getMonthlyTrendData(userId, year, month, count) {
     return results;
 }
 
-function updateExpensePieChart(data, colorMap) {
-    const ctx = document.getElementById('expense-pie-chart');
-    const noDataEl = document.getElementById('expense-pie-no-data');
-
-    // Filter expenses only (group_key starts with "EXPENSE/")
-    const expenses = data.filter(d => d.group_key && d.group_key.startsWith('EXPENSE/'));
-
-    if (expenses.length === 0) {
-        if (charts.expensePie) {
-            charts.expensePie.destroy();
-            charts.expensePie = null;
-        }
-        ctx.style.display = 'none';
-        noDataEl.classList.remove('hidden');
-        return;
-    }
-
-    ctx.style.display = 'block';
-    noDataEl.classList.add('hidden');
-
-    // Destroy existing chart
-    if (charts.expensePie) {
-        charts.expensePie.destroy();
-    }
-
-    // Use color map for consistent colors
-    const colors = expenses.map(d => colorMap[d.group_key] || CHART_COLORS[0]);
-
-    charts.expensePie = new Chart(ctx, {
-        type: 'pie',
-        data: {
-            labels: expenses.map(groupLabel),
-            datasets: [{
-                data: expenses.map(d => Math.abs(d.total_amount)),
-                backgroundColor: colors,
-                borderWidth: 1,
-                borderColor: '#fff'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'right',
-                    labels: {
-                        boxWidth: 12,
-                        padding: 10
-                    }
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            const value = context.raw;
-                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                            const percentage = ((value / total) * 100).toFixed(1);
-                            return `${context.label}: ${formatAmount(value)} (${percentage}%)`;
-                        }
-                    }
-                }
-            }
-        }
-    });
-}
-
-// Details without a category2 form a group with an empty name; label it like
-// the aggregation screens do (latent-scan2 A6).
-function groupLabel(d) {
-    return d.group_name || i18n.t('common.unspecified');
-}
-
-function updateCategoryBarChart(data, colorMap) {
-    const ctx = document.getElementById('category-bar-chart');
-    const noDataEl = document.getElementById('category-bar-no-data');
-
-    // The bar chart plots expenses only, so a month with income alone has
-    // nothing to draw and shows the "no data" message (latent-scan2 A1).
-    const expenses = data.filter(d => d.group_key && d.group_key.startsWith('EXPENSE/'));
-
-    if (expenses.length === 0) {
-        if (charts.categoryBar) {
-            charts.categoryBar.destroy();
-            charts.categoryBar = null;
-        }
-        ctx.style.display = 'none';
-        noDataEl.classList.remove('hidden');
-        return;
-    }
-
-    ctx.style.display = 'block';
-    noDataEl.classList.add('hidden');
-
-    // Destroy existing chart
-    if (charts.categoryBar) {
-        charts.categoryBar.destroy();
-    }
-
-    // Largest expense first. Expense totals are negative (signed by
-    // category1), so sort by magnitude; sorting the signed values put the
-    // smallest expenses first and dropped the largest from the top 10
-    // (latent-scan2 A1).
-    const sortedExpenses = [...expenses].sort(
-        (a, b) => Math.abs(b.total_amount) - Math.abs(a.total_amount)
-    );
-    const top10Expenses = sortedExpenses.slice(0, 10);
-
-    // Use color map for consistent colors with pie chart
-    const colors = top10Expenses.map(d => colorMap[d.group_key] || CHART_COLORS[0]);
-
-    charts.categoryBar = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: top10Expenses.map(d => truncateLabel(groupLabel(d), 15)),
-            datasets: [{
-                label: i18n.t('dashboard.expense') || 'Expense',
-                data: top10Expenses.map(d => Math.abs(d.total_amount)),
-                backgroundColor: colors,
-                borderColor: colors.map(c => darkenColor(c)),
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            indexAxis: 'y',
-            plugins: {
-                legend: {
-                    display: false
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return formatAmount(context.raw);
-                        }
-                    }
-                }
-            },
-            scales: {
-                x: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: function(value) {
-                            return formatAmount(value);
-                        }
-                    }
-                },
-                y: {
-                    ticks: {
-                        autoSkip: false
-                    }
-                }
-            }
-        }
-    });
-}
-
-function updateMonthlyTrendChart(monthlyData) {
-    const ctx = document.getElementById('monthly-trend-chart');
-    const noDataEl = document.getElementById('monthly-trend-no-data');
-
-    if (!monthlyData || monthlyData.length === 0) {
-        if (charts.monthlyTrend) {
-            charts.monthlyTrend.destroy();
-            charts.monthlyTrend = null;
-        }
-        ctx.style.display = 'none';
-        noDataEl.classList.remove('hidden');
-        return;
-    }
-
-    ctx.style.display = 'block';
-    noDataEl.classList.add('hidden');
-
-    // Extract expense and income totals for each month
-    const labels = monthlyData.map(m => m.label);
-    const expenseData = monthlyData.map(m => {
-        const expense = m.data.find(d => d.group_key === 'EXPENSE');
-        return expense ? Math.abs(expense.total_amount) : 0;
-    });
-    const incomeData = monthlyData.map(m => {
-        const income = m.data.find(d => d.group_key === 'INCOME');
-        return income ? income.total_amount : 0;
-    });
-    const balanceData = monthlyData.map((m, i) => incomeData[i] - expenseData[i]);
-
-    // Destroy existing chart
-    if (charts.monthlyTrend) {
-        charts.monthlyTrend.destroy();
-    }
-
-    charts.monthlyTrend = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: labels,
-            datasets: [
-                {
-                    label: i18n.t('dashboard.expense') || 'Expense',
-                    data: expenseData,
-                    borderColor: '#e74c3c',
-                    backgroundColor: 'rgba(231, 76, 60, 0.1)',
-                    fill: false,
-                    tension: 0.1
-                },
-                {
-                    label: i18n.t('dashboard.income') || 'Income',
-                    data: incomeData,
-                    borderColor: '#27ae60',
-                    backgroundColor: 'rgba(39, 174, 96, 0.1)',
-                    fill: false,
-                    tension: 0.1
-                },
-                {
-                    label: i18n.t('dashboard.balance') || 'Balance',
-                    data: balanceData,
-                    borderColor: '#3498db',
-                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
-                    fill: false,
-                    tension: 0.1,
-                    borderDash: [5, 5]
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'top'
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return `${context.dataset.label}: ${formatAmount(context.raw)}`;
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: function(value) {
-                            return formatAmount(value);
-                        }
-                    }
-                }
-            }
-        }
-    });
-}
-
-// Utility functions
-function updateChartTitles(monthPeriod, trendPeriod) {
-    // Update pie chart title
-    const pieTitle = document.querySelector('#expense-pie-card h3');
-    if (pieTitle) {
-        const baseTitle = i18n.t('dashboard.expense_by_category') || 'Expense by Category';
-        pieTitle.textContent = `${baseTitle} (${monthPeriod})`;
-    }
-
-    // Update bar chart title
-    const barTitle = document.querySelector('#category-bar-card h3');
-    if (barTitle) {
-        const baseTitle = i18n.t('dashboard.category_comparison') || 'Category Comparison';
-        barTitle.textContent = `${baseTitle} (${monthPeriod})`;
-    }
-
-    // Update line chart title
-    const lineTitle = document.querySelector('#monthly-trend-card h3');
-    if (lineTitle) {
-        const baseTitle = i18n.t('dashboard.monthly_trend') || 'Monthly Trend';
-        lineTitle.textContent = `${baseTitle} (${trendPeriod})`;
-    }
-}
-
-function generateColors(count) {
-    return Array.from({length: count}, (_, i) => CHART_COLORS[i % CHART_COLORS.length]);
-}
-
-function createCategoryColorMap(categories) {
-    const colorMap = {};
-    categories.forEach((item, index) => {
-        colorMap[item.group_key] = CHART_COLORS[index % CHART_COLORS.length];
-    });
-    return colorMap;
-}
-
-function darkenColor(hex) {
-    // Convert hex to RGB, darken by 20%, convert back to hex
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    const factor = 0.8;
-    const newR = Math.floor(r * factor);
-    const newG = Math.floor(g * factor);
-    const newB = Math.floor(b * factor);
-    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-}
-
-// Sign before the currency symbol ("-¥30,000"), as on the aggregation
-// screens (latent-audit L12). The expense charts pass absolute values, but
-// the trend chart's Balance series and the account balances can be negative
-// (latent-scan2 A2). Axis ticks use the same full form rather than K / M
-// abbreviations, which read poorly aloud and are unclear to many users.
-function formatAmount(amount) {
-    const formatted = '¥' + Math.abs(amount).toLocaleString('ja-JP');
-    return amount < 0 ? `-${formatted}` : formatted;
-}
-
-function truncateLabel(label, maxLength) {
-    if (label.length <= maxLength) return label;
-    return label.substring(0, maxLength - 2) + '...';
-}
-
 function showMessage(type, message) {
     const messageEl = document.getElementById('dashboard-message');
     if (messageEl) {
@@ -672,9 +345,9 @@ function setupMenuHandlers() {
 
         // File menu items for management pages
         // Structure: Back to Main, separator, Logout, Quit
-        const backToMainItem = fileDropdown.querySelector('[data-i18n="menu.back_to_main"]');
-        const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
-        const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
 
         console.log('[setupMenuHandlers] backToMainItem:', backToMainItem);
         console.log('[setupMenuHandlers] logoutItem:', logoutItem);
@@ -920,14 +593,14 @@ async function changeLanguage(lang) {
 // Holds the backup path returned by the most recent recalc, so the rollback
 // button knows which file to point `restore_totals_from_backup` at without
 // asking the user to remember it.
-let lastRecalcBackupPath = null;
+let lastRecalculationBackupPath = null;
 
 function setupMaintenanceHandlers() {
     const recalcBtn = document.getElementById('recalc-totals-btn');
     const rollbackBtn = document.getElementById('rollback-totals-btn');
     if (!recalcBtn || !rollbackBtn) return;
 
-    recalcBtn.addEventListener('click', handleRecalcAllTotals);
+    recalcBtn.addEventListener('click', handleRecalculateAllTotals);
     rollbackBtn.addEventListener('click', handleRollbackTotals);
 }
 
@@ -938,25 +611,22 @@ function showMaintenanceMessage(type, text) {
     div.textContent = text;
 }
 
-// Map rounding/included codes to short human-readable labels for the change
-// log textarea. Inlined here (rather than via i18n resources) because the
-// labels appear only in this one place and live with the rest of the
-// maintenance UI logic.
+// Name the tax rounding / tax-included codes (consts.js) for the change log
 function roundingLabel(value) {
-    const isJa = i18n.getCurrentLanguage && i18n.getCurrentLanguage() === 'ja';
-    const map = isJa
-        ? { 0: '切捨', 1: '四捨五入', 2: '切上' }
-        : { 0: 'Down', 1: 'Half-up', 2: 'Up' };
-    return map[value] ?? `?(${value})`;
+    switch (value) {
+        case TAX_ROUND_DOWN: return i18n.t('common.tax_round_down');
+        case TAX_ROUND_HALF_UP: return i18n.t('common.tax_round_half_up');
+        case TAX_ROUND_UP: return i18n.t('common.tax_round_up');
+        default: return `?(${value})`;
+    }
 }
 
 function includedLabel(value) {
-    const isJa = i18n.getCurrentLanguage && i18n.getCurrentLanguage() === 'ja';
-    // 0 = TAX_INCLUDED (税込), 1 = TAX_EXCLUDED (税抜)
-    const map = isJa
-        ? { 0: '税込', 1: '税抜' }
-        : { 0: 'Incl', 1: 'Excl' };
-    return map[value] ?? `?(${value})`;
+    switch (value) {
+        case TAX_INCLUDED: return i18n.t('common.tax_included');
+        case TAX_EXCLUDED: return i18n.t('common.tax_excluded');
+        default: return `?(${value})`;
+    }
 }
 
 function formatChangeEntry(entry) {
@@ -995,7 +665,7 @@ function renderChangelog(changes) {
     details.classList.remove('hidden');
 }
 
-async function handleRecalcAllTotals() {
+async function handleRecalculateAllTotals() {
     const confirmed = await confirmDialog({
         message: i18n.t('maintenance.recalc_confirm').replace(/\\n/g, '\n'),
         confirmLabel: i18n.t('maintenance.recalc_button'),
@@ -1008,19 +678,19 @@ async function handleRecalcAllTotals() {
 
     try {
         const summary = await invoke('recalculate_all_transaction_totals');
-        lastRecalcBackupPath = summary.backup_path;
+        lastRecalculationBackupPath = summary.backup_path;
 
         // Reveal the rollback button so the user can undo this in one click
         // if anything looks wrong, without having to find the backup file
         // themselves on disk.
         document.getElementById('rollback-totals-btn').classList.remove('hidden');
 
-        const msg = i18n.t('maintenance.recalc_success')
+        const message = i18n.t('maintenance.recalc_success')
             .replace('{0}', summary.settings_corrected)
             .replace('{1}', summary.total_overwritten)
             .replace('{2}', summary.skipped)
             .replace('{3}', summary.total_headers);
-        showMaintenanceMessage('success', msg);
+        showMaintenanceMessage('success', message);
 
         renderChangelog(summary.changes);
 
@@ -1038,7 +708,7 @@ async function handleRecalcAllTotals() {
 }
 
 async function handleRollbackTotals() {
-    if (!lastRecalcBackupPath) {
+    if (!lastRecalculationBackupPath) {
         showMaintenanceMessage('error', i18n.t('maintenance.rollback_no_backup'));
         return;
     }
@@ -1054,14 +724,14 @@ async function handleRollbackTotals() {
 
     try {
         const summary = await invoke('restore_totals_from_backup', {
-            backupPath: lastRecalcBackupPath
+            backupPath: lastRecalculationBackupPath
         });
-        const msg = i18n.t('maintenance.rollback_success').replace('{0}', summary.restored);
-        showMaintenanceMessage('success', msg);
+        const message = i18n.t('maintenance.rollback_success').replace('{0}', summary.restored);
+        showMaintenanceMessage('success', message);
 
         // Hide the rollback button now that it has been used.
         rollbackBtn.classList.add('hidden');
-        lastRecalcBackupPath = null;
+        lastRecalculationBackupPath = null;
 
         await loadDashboardData();
     } catch (error) {

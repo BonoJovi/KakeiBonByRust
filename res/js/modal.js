@@ -291,9 +291,9 @@ class Modal {
         
         this.focusableElements = Array.from(
             container.querySelectorAll(focusableSelectors)
-        ).filter(el => {
+        ).filter(element => {
             // Filter out hidden elements
-            return el.offsetParent !== null;
+            return element.offsetParent !== null;
         });
     }
     

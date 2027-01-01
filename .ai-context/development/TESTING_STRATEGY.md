@@ -1,152 +1,61 @@
 # KakeiBon - Testing Strategy
 
-**Last Updated**: 2025-12-11 03:48 JST  
-**Purpose**: Comprehensive testing approach for KakeiBon  
-**Keywords**: testing strategy, テスト戦略, test coverage, テストカバレッジ, unit tests, ユニットテスト, integration tests, 統合テスト, TDD, test-driven development, テスト駆動開発, cargo test, Rust tests, Rustテスト, frontend tests, フロントエンドテスト, backend tests, バックエンドテスト, test helpers, テストヘルパー, test organization, テスト構成, AAA pattern, Arrange-Act-Assert, mock data, モックデータ, test database, テストデータベース, validation tests, バリデーションテスト, quality assurance, QA, 品質保証  
-**Related**: @development/CONVENTIONS.md, @core/DESIGN_PHILOSOPHY.md, @architecture/PROJECT_STRUCTURE.md, @development/METHODOLOGY.md
+**Last Updated**: 2026-12-31 JST
+**Purpose**: How KakeiBon is tested, and what runs automatically
+**Keywords**: testing strategy, テスト戦略, cargo test, Jest, jsdom, unit_tests, latent_audit, page harness, hooks, CI, TDD, regression test, テスト駆動開発
+**Related**: `CLAUDE.md` (rules), `docs/testing/en/TEST_OVERVIEW.md` (human-facing overview), `.claude/hooks/README.md` (hooks)
+
+Test counts change with every PR and are not kept here. Run the suites to see them.
 
 ---
 
-## Test Coverage Overview
+## What Runs Automatically
 
-### Current Status
-- **Backend Tests**: 201 tests (comprehensive coverage)
-- **Frontend Tests**: Manual testing (automated framework pending)
-- **Integration Tests**: Basic coverage in `tests/` directory
+| When | What | Set in |
+|------|------|--------|
+| After an edit (Claude Code) | JS / JSON / shell syntax, duplicate i18n RESOURCE_ID | `.claude/checks.conf` (`on_edit`) |
+| End of a Claude Code turn, if related files changed | `rust`: clippy (`unwrap_used`, naming) + `cargo test`; `frontend`: Jest; `docs`: the docs check | `.claude/checks.conf` (`suite`) |
+| Push to a feature branch | clippy, `cargo test`, Jest | `.github/workflows/feature-branch-test.yml` |
+| Pull request to `dev` / `main` | The docs check | `.github/workflows/docs-check.yml` |
+
+Run by hand: `.claude/hooks/run-checks.sh [rust|frontend|docs]`, or `./scripts/run-all-tests.sh` for both test suites as CI does.
+
+When a check fails, fix the cause. Never skip, delete or loosen a test, or raise a number in `tests/frontend/project-rules.test.js`, to get past it.
 
 ---
 
-## Backend Testing (Rust)
+## Backend (Rust)
 
-### Test Organization
+### Where tests live
 
-#### Inline Tests
-```rust
-// src/validation.rs
-#[cfg(test)]
-mod tests {
-    use super::*;
-    
-    #[test]
-    fn test_password_validation() {
-        // Test implementation
-    }
-}
-```
+- **Unit tests**: `unit_tests/<module>.rs` beside the module, attached with
+  `#[cfg(test)] #[path = "unit_tests/<module>.rs"] mod tests;` so private functions stay testable.
+  No new tests inside a production file.
+- **Latent audit tests**: `latent_audit/<module>.rs` beside the module (for example `src/services/latent_audit/`), attached the same way. They pin down fixes for issues found in the latent audit.
+- **Shared helpers**: `src/unit_tests/test_helpers.rs` (test databases and users).
+- **Validation suites**: `src/unit_tests/validation_tests.rs` holds reusable suites that each field's tests call.
 
-#### Test Helpers
-- **Location**: `src/test_helpers.rs`
-- **Purpose**: Common setup, mock data, assertions
-- **Usage**: Imported by all test modules
+### Naming
 
-```rust
-// src/test_helpers.rs
-pub fn create_test_db() -> SqlitePool { /* ... */ }
-pub fn create_test_admin() -> UserInfo { /* ... */ }
-```
+`should_{result}_when_{condition}`, for example `should_reject_when_password_has_15_characters`.
 
-### Test Categories
-
-#### 1. Unit Tests
-**Scope**: Individual functions, pure logic
-
-```rust
-#[test]
-fn test_validate_password_length() {
-    assert!(validate_password("a".repeat(16)).is_ok());
-    assert!(validate_password("a".repeat(15)).is_err());
-}
-```
-
-#### 2. Integration Tests
-**Scope**: Multiple modules working together
-
-```rust
-#[tokio::test]
-async fn test_user_creation_flow() {
-    let pool = create_test_db().await;
-    
-    // Create admin
-    let admin = create_admin(&pool, "admin", "password").await.unwrap();
-    
-    // Admin creates user
-    let user = create_user(&pool, admin.id, "user", "password").await.unwrap();
-    
-    // Verify user can login
-    let result = verify_login(&pool, "user", "password").await.unwrap();
-    assert_eq!(result.username, "user");
-}
-```
-
-#### 3. Validation Tests
-**Scope**: Input validation rules
-
-- **Location**: `src/validation_tests.rs`
-- **Common Suites**: Reusable test functions
-- **Coverage**: All validation rules (username, password, etc.)
-
-```rust
-#[test]
-fn test_password_minimum_length() {
-    let valid = "a".repeat(MIN_PASSWORD_LENGTH);
-    let invalid = "a".repeat(MIN_PASSWORD_LENGTH - 1);
-    
-    assert!(validate_password(&valid).is_ok());
-    assert!(validate_password(&invalid).is_err());
-}
-```
-
-#### 4. Database Tests
-**Scope**: SQL operations, data integrity
-
-```rust
-#[tokio::test]
-async fn test_duplicate_username_rejected() {
-    let pool = create_test_db().await;
-    
-    create_user(&pool, "user1", "pass").await.unwrap();
-    let result = create_user(&pool, "user1", "pass").await;
-    
-    assert!(result.is_err());
-}
-```
-
-### Running Tests
+### Running
 
 ```bash
-# All tests
-cargo test
-
-# Specific module
-cargo test validation
-
-# With output
-cargo test -- --nocapture
-
-# Single test
-cargo test test_password_validation
+cargo test                      # all
+cargo test validation           # by name
+cargo test -- --nocapture       # with output
 ```
+
+Linux needs the GTK / WebKit development packages to build (see `docs/developer/en/setup/DEVELOPMENT_SETUP.md`).
 
 ---
 
-## Frontend Testing (JavaScript)
+## Frontend (JavaScript)
 
-### Manual Checklist (in the running app)
+### Jest + jsdom
 
-**Checklist** (per screen):
-- [ ] Form validation (empty fields, invalid input)
-- [ ] Language switching (ja ↔ en)
-- [ ] Error message display
-- [ ] Success message display
-- [ ] Modal open/close (ESC, backdrop click)
-- [ ] Focus trap in modals
-- [ ] CRUD operations
-- [ ] Data persistence after refresh
-
-### Automated Testing: Jest + jsdom
-
-Run with `cd tests/frontend && npm test`. Frontend tests boot the real page
-module, not a copy of its rules:
+Run with `cd tests/frontend && npm test`. Tests boot the real page module, not a copy of its rules:
 
 ```javascript
 // tests/frontend/pages/index-setup-validation.test.js
@@ -162,193 +71,35 @@ test('should refuse with the right message and not register when the password ha
 });
 ```
 
-#### Page Test Modules
-- `tests/frontend/pages/_page-harness.js` - Boots a real page with mocked Tauri, i18n and session
-- `tests/frontend/pages/*.test.js` - Tests on the real screens
-- Full list: `docs/testing/en/FRONTEND_TEST_INDEX.md`
+- `tests/frontend/pages/_page-harness.js`: boots a real page with mocked Tauri, i18n and session
+- `tests/frontend/pages/*.test.js`: tests on the real screens
+- `tests/frontend/project-rules.test.js`: project rules (SQL only in `sql_queries.rs`, `.js` in imports, ja/en text for every i18n key, naming, file size limits, definitions in their place)
+- Full list: `docs/testing/en/FRONTEND_TEST_INDEX.md` (the docs check fails if a test file is missing from it)
+
+Naming: `'should ... when ...'`.
+
+### What tests do not cover
+
+How a screen looks. For that, use the `testing-kakeibon-gui` skill and check in the running app.
 
 ---
 
-## Test Patterns
+## Practices
 
-### AAA Pattern (Arrange-Act-Assert)
+1. **Bug fix**: write a failing test first, then fix
+2. **New feature**: write the tests with it, backend and frontend together when both change
+3. **Validation**: change the frontend and the backend together, and test both
+4. **Refactoring and file splits**: all tests pass before and after; a split commit only moves code
 
-```rust
-#[test]
-fn test_user_role_assignment() {
-    // Arrange
-    let user = UserInfo {
-        id: 1,
-        username: "test".to_string(),
-        role: ROLE_USER,
-    };
-    
-    // Act
-    let is_admin = user.role == ROLE_ADMIN;
-    
-    // Assert
-    assert_eq!(is_admin, false);
-}
-```
+### Test data
 
-### Test Naming Convention
-
-**Format**: `test_<function>_<scenario>_<expected_result>`
-
-```rust
-#[test]
-fn test_validate_password_too_short_returns_error() { /* ... */ }
-
-#[test]
-fn test_create_user_duplicate_username_returns_error() { /* ... */ }
-
-#[test]
-fn test_hash_password_different_inputs_different_hashes() { /* ... */ }
-```
-
-### Test Data
-
-#### ASCII for Boundary Tests
-```rust
-let min_length = "a".repeat(MIN_PASSWORD_LENGTH);
-let too_short = "a".repeat(MIN_PASSWORD_LENGTH - 1);
-```
-
-**Rationale**: JavaScript counts UTF-16 code units, Rust counts bytes. ASCII avoids encoding mismatches.
-
-#### Unicode for Character Support Tests
-```rust
-let japanese = "日本語パスワード16文字以上";
-let emoji = "[Smile][Party][Lock][Key][PC][Rocket]⭐✨[Star][Idea][Target][Trophy][Gift][Confetti][Balloon]";
-```
-
-**Rationale**: Verify system handles multi-byte characters correctly.
+- **ASCII for length boundaries**: one character is one unit everywhere, so the boundary is plain to read. Both sides count characters (code points), not UTF-16 units or bytes; see `CONVENTIONS_OVERVIEW.md`
+- **Multi-byte text for character support**: Japanese and emoji, to check that names and passwords accept them
 
 ---
 
-## Security Testing
+## Security Checks Covered by Tests
 
-### Password Security
-- [ ] Passwords never logged
-- [ ] Passwords never stored plaintext
-- [ ] Hashing is salted
-- [ ] Hashing is memory-hard (Argon2)
-
-### SQL Injection Prevention
-- [ ] All queries use prepared statements
-- [ ] No string concatenation for SQL
-- [ ] Input is parameterized
-
-### Authorization Testing
-- [ ] Non-admin cannot access admin features
-- [ ] Users cannot access other users' data
-- [ ] Session validation on every protected route
-
----
-
-## Performance Testing
-
-### Database Operations
-```rust
-#[tokio::test]
-async fn test_bulk_transaction_insert() {
-    let pool = create_test_db().await;
-    
-    let start = Instant::now();
-    for i in 0..1000 {
-        insert_transaction(&pool, /* ... */).await.unwrap();
-    }
-    let duration = start.elapsed();
-    
-    assert!(duration < Duration::from_secs(5));
-}
-```
-
-### Validation Performance
-- Keep validation lightweight (< 1ms per field)
-- Avoid regex where simple checks suffice
-
----
-
-## Test Maintenance
-
-### When to Update Tests
-
-1. **New Feature**: Write tests first (TDD)
-2. **Bug Fix**: Add regression test before fixing
-3. **Refactoring**: Tests should still pass
-4. **API Change**: Update tests to match new signature
-
-### Test Coverage Goals
-
-| Module | Target Coverage | Current Status |
-|--------|-----------------|----------------|
-| Validation | 100% | ✅ Achieved |
-| Authentication | >90% | ✅ Achieved |
-| User Management | >90% | ✅ Achieved |
-| Database | >80% | ✅ Achieved |
-| Frontend | >80% | ⏳ Pending |
-
----
-
-## Continuous Integration
-
-### GitHub Actions (Future)
-
-```yaml
-name: Tests
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Run Rust tests
-        run: cargo test --all-features
-      - name: Run Frontend tests
-        run: npm test
-```
-
----
-
-## Test Documentation
-
-### Writing Test Documentation
-
-```rust
-/// Tests that admin user can create regular users.
-/// 
-/// # Test Case
-/// 1. Create admin user
-/// 2. Admin creates regular user
-/// 3. Verify new user exists in database
-/// 4. Verify new user has ROLE_USER role
-#[tokio::test]
-async fn test_admin_can_create_user() {
-    // Implementation
-}
-```
-
----
-
-## Anti-Patterns to Avoid
-
-### ❌ Don't
-1. **Test Implementation Details**: Test behavior, not internal structure
-2. **Interdependent Tests**: Each test should be independent
-3. **Flaky Tests**: Tests should be deterministic
-4. **Slow Tests**: Keep unit tests fast (< 100ms)
-5. **Skipped Tests**: Fix or remove, don't accumulate
-
-### ✅ Do
-1. **Test Behavior**: What should happen, not how
-2. **Isolate Tests**: No shared state between tests
-3. **Use Test Helpers**: DRY principle applies to tests
-4. **Meaningful Names**: Test name describes scenario
-5. **One Assertion Per Concept**: Multiple asserts OK if testing same concept
-
----
-
-**Testing is not overhead - it's the safety net that enables confident refactoring and rapid development.**
+- Passwords are hashed with Argon2id and never stored or logged in plain text
+- All SQL is in `src/sql_queries.rs` as prepared statements (enforced by `project-rules.test.js`)
+- Non-admin users cannot reach admin features; users cannot reach other users' data

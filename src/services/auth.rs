@@ -1,30 +1,15 @@
+use std::path::PathBuf;
 use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
+use zeroize::Zeroizing;
+use crate::consts::ADMIN_KEY_LEN;
+use crate::user_database::{self, UserDatabaseError};
+use crate::legacy_database;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
 use crate::consts::{ROLE_ADMIN, ROLE_USER};
 use crate::sql_queries;
 use crate::services::category;
-
-#[derive(Debug)]
-pub struct User {
-    pub user_id: i64,
-    pub name: String,
-    pub paw: String,
-    pub role: i64,
-}
-
-#[derive(Debug)]
-pub enum AuthError {
-    DatabaseError(sqlx::Error),
-    SecurityError(SecurityError),
-    InvalidCredentials,
-    /// Invalid username on registration (empty / whitespace-only / too
-    /// long) — latent-audit L25.
-    Validation(String),
-    /// The username is already taken (UNIQUE on USERS.NAME) — latent-audit
-    /// L25. Mapped to the same `duplicate_name` code as user management.
-    DuplicateUsername,
-}
+pub use crate::types::auth::{User, AuthError};
 
 impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -32,8 +17,9 @@ impl std::fmt::Display for AuthError {
             AuthError::DatabaseError(e) => write!(f, "Database error: {}", e),
             AuthError::SecurityError(e) => write!(f, "Security error: {}", e),
             AuthError::InvalidCredentials => write!(f, "Invalid credentials"),
-            AuthError::Validation(msg) => write!(f, "{}", msg),
+            AuthError::Validation(message) => write!(f, "{}", message),
             AuthError::DuplicateUsername => write!(f, "Username already exists"),
+            AuthError::UserDatabase(e) => write!(f, "{}", e),
         }
     }
 }
@@ -43,6 +29,12 @@ impl std::error::Error for AuthError {}
 impl From<sqlx::Error> for AuthError {
     fn from(err: sqlx::Error) -> Self {
         AuthError::DatabaseError(err)
+    }
+}
+
+impl From<UserDatabaseError> for AuthError {
+    fn from(err: UserDatabaseError) -> Self {
+        AuthError::UserDatabase(err)
     }
 }
 
@@ -60,6 +52,7 @@ impl From<SecurityError> for AuthError {
 ///   - `InvalidCredentials` → `auth_invalid_credentials`
 ///   - `DatabaseError(e)`   → `database`
 ///   - `SecurityError(e)`   → `validation` (message preserved for logs)
+///   - `UserDatabase(NoAdminKeys)` → `admin_login_required`
 impl From<AuthError> for crate::api_error::ApiError {
     fn from(err: AuthError) -> Self {
         use crate::api_error::ApiError;
@@ -67,8 +60,10 @@ impl From<AuthError> for crate::api_error::ApiError {
             AuthError::InvalidCredentials => ApiError::auth_invalid_credentials(),
             AuthError::DatabaseError(e) => ApiError::database(e.to_string()),
             AuthError::SecurityError(e) => ApiError::validation(e.to_string()),
-            AuthError::Validation(msg) => ApiError::validation(msg),
+            AuthError::Validation(message) => ApiError::validation(message),
             AuthError::DuplicateUsername => ApiError::duplicate_name("User"),
+            AuthError::UserDatabase(UserDatabaseError::NoAdminKeys) => ApiError::admin_login_required(),
+            AuthError::UserDatabase(e) => ApiError::database(e.to_string()),
         }
     }
 }
@@ -77,7 +72,7 @@ impl From<AuthError> for crate::api_error::ApiError {
 /// management applies (latent-audit L25).
 fn validate_registration_username(username: &str) -> Result<(), AuthError> {
     crate::validation::validate_username(
-        crate::services::user_management::USERNAME_LABEL,
+        crate::consts::USERNAME_LABEL,
         username,
     )
     .map_err(AuthError::Validation)
@@ -114,12 +109,58 @@ async fn seed_new_user_in_tx(
 }
 
 pub struct AuthService {
+    /// The common database.
     pool: SqlitePool,
+    /// Where each user's encrypted database file goes.
+    user_db_dir: PathBuf,
+    /// The single database of older versions, read until every user's
+    /// rows have moved to their own file.
+    legacy_db_path: PathBuf,
 }
 
 impl AuthService {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            user_db_dir: user_database::get_user_db_dir(),
+            legacy_db_path: legacy_database::get_legacy_db_path(),
+        }
+    }
+
+    /// A service whose users' databases go in `user_db_dir`.
+    #[cfg(test)]
+    pub fn with_user_db_dir(pool: SqlitePool, user_db_dir: PathBuf) -> Self {
+        Self { pool, user_db_dir, legacy_db_path: legacy_database::get_legacy_db_path() }
+    }
+
+    /// The same service, reading the older database at `legacy_db_path`.
+    #[cfg(test)]
+    pub fn with_legacy_db_path(self, legacy_db_path: PathBuf) -> Self {
+        Self { legacy_db_path, ..self }
+    }
+
+    /// Called at login, after the password is verified: a user upgrading
+    /// from an older version gets their own database now (see
+    /// `legacy_database`). Returns the administrator's recovery code when
+    /// this login created the administrator's keys.
+    pub async fn prepare_user_database(
+        &self,
+        user: &User,
+        password: &str,
+    ) -> Result<Option<Zeroizing<String>>, AuthError> {
+        Ok(legacy_database::prepare_user_database(
+            &self.pool,
+            &self.user_db_dir,
+            &self.legacy_db_path,
+            user.user_id,
+            user.role,
+            password,
+        )
+        .await?)
+    }
+
+    pub fn user_db_dir(&self) -> &std::path::Path {
+        &self.user_db_dir
     }
 
     /// Authenticate a user with username and password
@@ -150,10 +191,10 @@ impl AuthService {
         }
         
         if let Some(row) = result {
-            let user_id: i64 = row.get(0);
-            let name: String = row.get(1);
-            let paw: String = row.get(2);
-            let role: i64 = row.get(3);
+            let user_id: i64 = row.get("USER_ID");
+            let name: String = row.get("NAME");
+            let paw: String = row.get("PAW");
+            let role: i64 = row.get("ROLE");
             
             // Verify password using Argon2
             let is_valid = verify_password(password, &paw)?;
@@ -171,16 +212,37 @@ impl AuthService {
         Ok(None)
     }
 
-    /// Register a new admin user (first user)
-    ///
-    /// # Arguments
-    /// * `username` - The username for the admin user
-    /// * `password` - The plaintext password (will be hashed)
+    /// Register the administrator (first-run setup) with their encrypted
+    /// database and the key pair that seals every user's database key.
     ///
     /// # Returns
-    /// * `Ok(())` - User registered successfully
-    /// * `Err(AuthError)` - Database or security error
-    pub async fn register_admin_user(&self, username: &str, password: &str) -> Result<(), AuthError> {
+    /// * `Ok(code)` - The recovery code, to show the administrator once
+    /// * `Err(AuthError)` - Database, key or security error
+    pub async fn register_admin_user(&self, username: &str, password: &str) -> Result<Zeroizing<String>, AuthError> {
+        self.register_with_role(username, password, ROLE_ADMIN).await?
+            .ok_or_else(|| AuthError::UserDatabase(UserDatabaseError::NoAdminKeys))
+    }
+
+    /// Register a general user (first-run setup) with their encrypted
+    /// database. The administrator must be registered first.
+    pub async fn register_user(&self, username: &str, password: &str) -> Result<(), AuthError> {
+        self.register_with_role(username, password, ROLE_USER).await?;
+        Ok(())
+    }
+
+    /// The common USERS row and database key go in one transaction of the
+    /// common database; the user's USERS row, default categories and NONE
+    /// account go in one transaction of the user's new database, which is
+    /// committed first. The common transaction only commits once that
+    /// succeeded, and a failure removes the new file, so no user is left
+    /// without a usable database (latent-audit L26). Returns the recovery
+    /// code when the administrator's keys were created.
+    async fn register_with_role(
+        &self,
+        username: &str,
+        password: &str,
+        role: i64,
+    ) -> Result<Option<Zeroizing<String>>, AuthError> {
         validate_registration_username(username)?;
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
@@ -193,88 +255,70 @@ impl AuthService {
         let encryption_salt = generate_encryption_salt();
 
         // PR10 (Fable-5 #33): `AUTH_GET_NEXT_USER_ID` (MAX+1) is fetched
-        // *inside* the transaction now, so the read and the subsequent
-        // INSERT observe the same snapshot. The old shape read from the
-        // pool before `begin()`, leaving a small window where a
-        // concurrent registrar could take the same id — SQLite's PRIMARY
-        // KEY would then surface the conflict as an insert error rather
-        // than silently corrupt data, but tightening the atomicity is
-        // still the right shape for a single-desktop app.
+        // *inside* the transaction, so the read and the subsequent INSERT
+        // observe the same snapshot.
         let mut tx = self.pool.begin().await?;
 
         let next_id: i64 = sqlx::query_scalar(sql_queries::AUTH_GET_NEXT_USER_ID)
             .fetch_one(&mut *tx)
             .await?;
-
-        sqlx::query(sql_queries::AUTH_INSERT_USER)
-            .bind(next_id)  // Use auto-incremented ID instead of hardcoded 1
-            .bind(username)
-            .bind(password_hash)
-            .bind(ROLE_ADMIN)
-            .bind(encryption_salt.as_slice())
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_insert_user_error)?;
-        
-        // Seed in the same transaction, so the admin, its default categories
-        // and its NONE account are created together or not at all. Seeding
-        // after a separate commit left an unusable admin behind whenever it
-        // failed (or the app stopped in between), and setup then refused to
-        // run again (latent-audit L26).
-        seed_new_user_in_tx(&mut tx, next_id, "admin").await?;
-        tx.commit().await?;
-
-        Ok(())
-    }
-
-    /// Register a new general user
-    ///
-    /// # Arguments
-    /// * `username` - The username for the user
-    /// * `password` - The plaintext password (will be hashed)
-    ///
-    /// # Returns
-    /// * `Ok(())` - User registered successfully
-    /// * `Err(AuthError)` - Database or security error
-    pub async fn register_user(&self, username: &str, password: &str) -> Result<(), AuthError> {
-        validate_registration_username(username)?;
-        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
-        // Hash password using Argon2
-        let password_hash = hash_password(password)?;
-
-        // Per-user Argon2 encryption salt (Fable-5 review #15).
-        let encryption_salt = generate_encryption_salt();
-
-        // PR10 (Fable-5 #33): same in-transaction id lookup as
-        // register_admin_user above — the MAX+1 read now shares the
-        // snapshot with the INSERT that consumes it.
-        let mut tx = self.pool.begin().await?;
-
-        let result = sqlx::query(sql_queries::AUTH_GET_NEXT_USER_ID)
-            .fetch_one(&mut *tx)
-            .await?;
-
-        let next_id: i64 = result.get(0);
+        let next_id = user_database::get_free_user_id(&self.user_db_dir, next_id);
 
         sqlx::query(sql_queries::AUTH_INSERT_USER)
             .bind(next_id)
             .bind(username)
-            .bind(password_hash)
-            .bind(ROLE_USER)
+            .bind(&password_hash)
+            .bind(role)
             .bind(encryption_salt.as_slice())
-            .bind(now)
+            .bind(&now)
             .execute(&mut *tx)
             .await
             .map_err(map_insert_user_error)?;
-        
-        // Seed in the same transaction (latent-audit L26), see
-        // register_admin_user.
-        seed_new_user_in_tx(&mut tx, next_id, "user").await?;
-        tx.commit().await?;
 
-        Ok(())
+        let (admin_public_key, recovery_code): ([u8; ADMIN_KEY_LEN], Option<Zeroizing<String>>) =
+            if role == ROLE_ADMIN {
+                let (public_key, code) =
+                    user_database::create_admin_keys(&mut tx, next_id, password).await?;
+                (public_key, Some(code))
+            } else {
+                (user_database::get_admin_public_key(&mut *tx).await?, None)
+            };
+
+        let user_db = user_database::create_user_database(
+            &mut tx,
+            &self.user_db_dir,
+            next_id,
+            password,
+            &admin_public_key,
+        ).await?;
+        let role_label = if role == ROLE_ADMIN { "admin" } else { "user" };
+        let seeded = async {
+            let mut user_tx = user_db.pool().begin().await?;
+            sqlx::query(sql_queries::AUTH_INSERT_USER)
+                .bind(next_id)
+                .bind(username)
+                .bind(&password_hash)
+                .bind(role)
+                .bind(encryption_salt.as_slice())
+                .bind(&now)
+                .execute(&mut *user_tx)
+                .await?;
+            seed_new_user_in_tx(&mut user_tx, next_id, role_label).await?;
+            user_tx.commit().await?;
+            Ok::<(), AuthError>(())
+        }.await;
+        user_db.close().await;
+
+        let committed = match seeded {
+            Ok(()) => tx.commit().await.map_err(AuthError::from),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = committed {
+            user_database::remove_user_database_files(&self.user_db_dir, next_id)?;
+            return Err(e);
+        }
+
+        Ok(recovery_code)
     }
 
     /// Check if any users exist in the database
@@ -293,11 +337,9 @@ impl AuthService {
             return Ok(false);
         }
         
-        let result = sqlx::query(sql_queries::AUTH_COUNT_USERS)
+        let count: i64 = sqlx::query_scalar(sql_queries::AUTH_COUNT_USERS)
             .fetch_one(&self.pool)
             .await?;
-        
-        let count: i64 = result.get(0);
         Ok(count > 0)
     }
 
@@ -308,343 +350,17 @@ impl AuthService {
     /// * `Ok(false)` - No general users exist
     /// * `Err(AuthError)` - Database error
     pub async fn has_general_users(&self) -> Result<bool, AuthError> {
-        let result = sqlx::query(sql_queries::AUTH_COUNT_USERS_BY_ROLE)
+        let count: i64 = sqlx::query_scalar(sql_queries::AUTH_COUNT_USERS_BY_ROLE)
             .bind(ROLE_USER)
             .fetch_one(&self.pool)
             .await?;
-        
-        let count: i64 = result.get(0);
         Ok(count > 0)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::consts::{ROLE_ADMIN, ROLE_USER, ROLE_VISIT};
-    use crate::test_helpers::database::setup_test_db;
-
-    /// Build a credential of at least MIN_PASSWORD_LENGTH characters at runtime,
-    /// so no password literal is embedded in the source.
-    fn test_credential() -> String {
-        let letters: String = ('a'..='p').collect();
-        format!("{}{}", letters.to_uppercase(), letters)
-    }
-
-    #[tokio::test]
-    async fn test_register_admin_user() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        let result = auth_service.register_admin_user("admin", "password123").await;
-        assert!(result.is_ok());
-        
-        // Verify user was created
-        let user = sqlx::query(sql_queries::TEST_AUTH_GET_USER_NAME_BY_ID)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        
-        let name: String = user.get(0);
-        assert_eq!(name, "admin");
-    }
-
-    #[tokio::test]
-    async fn test_authenticate_user_success() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        // Register a user
-        auth_service.register_admin_user("testuser", "testpass").await.unwrap();
-        
-        // Authenticate
-        let result = auth_service.authenticate_user("testuser", "testpass").await;
-        assert!(result.is_ok());
-        
-        let user = result.unwrap();
-        assert!(user.is_some());
-        
-        let user = user.unwrap();
-        assert_eq!(user.name, "testuser");
-        assert_eq!(user.role, ROLE_ADMIN);
-    }
-
-    #[tokio::test]
-    async fn test_authenticate_user_wrong_password() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        // Register a user
-        auth_service.register_admin_user("testuser", "correctpass").await.unwrap();
-        
-        // Try to authenticate with wrong password
-        let result = auth_service.authenticate_user("testuser", "wrongpass").await;
-        assert!(result.is_ok());
-        
-        let user = result.unwrap();
-        assert!(user.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_authenticate_user_nonexistent() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool);
-        
-        let result = auth_service.authenticate_user("nonexistent", "password").await;
-        assert!(result.is_ok());
-        
-        let user = result.unwrap();
-        assert!(user.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_has_users_empty() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool);
-        
-        let result = auth_service.has_users().await;
-        assert!(result.is_ok());
-        assert!(!result.unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_has_users_with_user() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        auth_service.register_admin_user("admin", "password").await.unwrap();
-        
-        let result = auth_service.has_users().await;
-        assert!(result.is_ok());
-        assert!(result.unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_password_is_hashed() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        let password = "mySecretPassword";
-        auth_service.register_admin_user("admin", password).await.unwrap();
-        
-        // Verify password is hashed in database
-        let row = sqlx::query(sql_queries::TEST_AUTH_GET_PASSWORD_BY_ID)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        
-        let stored_password: String = row.get(0);
-        
-        // Should be an Argon2 hash, not plaintext
-        assert_ne!(stored_password, password);
-        assert!(stored_password.starts_with("$argon2"));
-    }
-
-    #[tokio::test]
-    async fn test_admin_role_assigned() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-        
-        auth_service.register_admin_user("admin", "password").await.unwrap();
-        
-        // Verify ROLE_ADMIN is assigned
-        let row = sqlx::query(sql_queries::TEST_AUTH_GET_ROLE_BY_ID)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        
-        let role: i64 = row.get(0);
-        assert_eq!(role, ROLE_ADMIN);
-    }
-
-    #[tokio::test]
-    async fn test_multiple_authentication_attempts() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool);
-        
-        auth_service.register_admin_user("user", "password").await.unwrap();
-        
-        // Multiple successful authentications
-        for _ in 0..5 {
-            let result = auth_service.authenticate_user("user", "password").await;
-            assert!(result.is_ok());
-            assert!(result.unwrap().is_some());
-        }
-    }
-
-    #[tokio::test]
-    async fn test_special_characters_in_credentials() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool);
-        
-        let username = "user@example.com";
-        let password = "P@ssw0rd!#$%";
-        
-        auth_service.register_admin_user(username, password).await.unwrap();
-        
-        let result = auth_service.authenticate_user(username, password).await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_some());
-    }
-
-    #[tokio::test]
-    async fn test_unicode_credentials() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool);
-        
-        let username = "ユーザー";
-        let password = "パスワード123";
-        
-        auth_service.register_admin_user(username, password).await.unwrap();
-        
-        let result = auth_service.authenticate_user(username, password).await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_some());
-    }
-
-    #[tokio::test]
-    async fn test_register_user_assigns_general_role() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-
-        let credential = test_credential();
-        auth_service
-            .register_admin_user("admin", &credential)
-            .await
-            .unwrap();
-        auth_service
-            .register_user("member", &credential)
-            .await
-            .unwrap();
-
-        let user = auth_service
-            .authenticate_user("member", &credential)
-            .await
-            .unwrap()
-            .expect("registered user should authenticate");
-        assert_eq!(user.role, ROLE_USER);
-        assert_eq!(user.user_id, 2, "USER_ID should follow the admin's");
-    }
-
-    #[tokio::test]
-    async fn test_has_general_users() {
-        let pool = setup_test_db().await;
-        let auth_service = AuthService::new(pool.clone());
-
-        let credential = test_credential();
-        auth_service
-            .register_admin_user("admin", &credential)
-            .await
-            .unwrap();
-        assert!(!auth_service.has_general_users().await.unwrap());
-
-        auth_service
-            .register_user("member", &credential)
-            .await
-            .unwrap();
-        assert!(auth_service.has_general_users().await.unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_has_users_without_users_table() {
-        // Pre-initialization state: the USERS table does not exist yet
-        let pool = crate::test_helpers::database::init_db(
-            crate::test_helpers::database::TEST_DB_URL,
-        )
-        .await
-        .unwrap();
-        let auth_service = AuthService::new(pool);
-
-        assert!(!auth_service.has_users().await.unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_authenticate_user_rejects_malformed_stored_hash() {
-        let pool = setup_test_db().await;
-        sqlx::query(sql_queries::AUTH_INSERT_USER)
-            .bind(1_i64)
-            .bind("broken")
-            .bind("not-an-argon2-hash")
-            .bind(ROLE_USER)
-            .bind("2026-01-01 00:00:00")
-            .execute(&pool)
-            .await
-            .unwrap();
-        let auth_service = AuthService::new(pool);
-
-        let err = auth_service
-            .authenticate_user("broken", &test_credential())
-            .await
-            .unwrap_err();
-
-        assert!(matches!(err, AuthError::SecurityError(_)), "got {:?}", err);
-    }
-
-    #[test]
-    fn test_auth_error_display() {
-        assert_eq!(
-            AuthError::InvalidCredentials.to_string(),
-            "Invalid credentials"
-        );
-        assert!(AuthError::from(sqlx::Error::RowNotFound)
-            .to_string()
-            .starts_with("Database error: "));
-        assert!(
-            AuthError::from(SecurityError::HashError("boom".to_string()))
-                .to_string()
-                .starts_with("Security error: ")
-        );
-    }
-
-    #[test]
-    fn test_role_constants_values() {
-        // Verify the actual values match expected
-        assert_eq!(ROLE_ADMIN, 0);
-        assert_eq!(ROLE_USER, 1);
-        assert_eq!(ROLE_VISIT, 999);
-    }
-    
-    #[test]
-    fn test_role_constants_uniqueness() {
-        // Verify all role constants are unique
-        assert_ne!(ROLE_ADMIN, ROLE_USER);
-        assert_ne!(ROLE_ADMIN, ROLE_VISIT);
-        assert_ne!(ROLE_USER, ROLE_VISIT);
-    }
-
-    // ---- From<AuthError> for ApiError -----------------------------------
-    // PR14 (Fable-5 #21). These pins protect the wire codes the frontend
-    // classifier (`res/js/menu.js::mapAuthErrorCode`) matches on. If a
-    // variant is renamed here or in api_error.rs, the JS side stops
-    // classifying auth errors — hence the assertions on the stable
-    // `ApiError::CODE_*` constants.
-
-    #[test]
-    fn invalid_credentials_maps_to_auth_invalid_credentials_code() {
-        use crate::api_error::ApiError;
-        let err: ApiError = AuthError::InvalidCredentials.into();
-        assert_eq!(err.code, ApiError::CODE_AUTH_INVALID_CREDENTIALS);
-        assert!(err.entity.is_none());
-    }
-
-    #[test]
-    fn database_error_maps_to_database_code() {
-        use crate::api_error::ApiError;
-        let err: ApiError = AuthError::DatabaseError(sqlx::Error::RowNotFound).into();
-        assert_eq!(err.code, ApiError::CODE_DATABASE);
-        assert!(err.entity.is_none());
-    }
-
-    #[test]
-    fn security_error_maps_to_validation_code_with_message() {
-        use crate::api_error::ApiError;
-        let sec = SecurityError::InvalidPassword("boom".to_string());
-        let err: ApiError = AuthError::SecurityError(sec).into();
-        assert_eq!(err.code, ApiError::CODE_VALIDATION);
-        assert!(err.entity.is_none());
-        assert!(err.message.contains("boom"), "message must be preserved for logs: {}", err.message);
-    }
-}
+#[path = "unit_tests/auth.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "latent_audit/auth.rs"]

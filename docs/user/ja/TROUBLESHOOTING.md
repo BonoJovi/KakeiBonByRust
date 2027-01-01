@@ -24,7 +24,7 @@ KakeiBonアプリケーション使用時に発生する可能性のある問題
 
 ```bash
 # 正式なデータベースファイルの場所
-ls -lh $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -lh $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # プロジェクト内に開発用DBが残っていないか確認
 find . -name "*.db" -o -name "*.sqlite*" 2>/dev/null | grep -v target
@@ -35,13 +35,13 @@ SQLiteで直接データベースを確認します。
 
 ```bash
 # 特定のキーが存在するか確認
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE 
    FROM I18N_RESOURCES 
    WHERE RESOURCE_KEY = 'menu.admin';"
 
 # menu.で始まるすべてのキーを確認
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE 
    FROM I18N_RESOURCES 
    WHERE RESOURCE_KEY LIKE 'menu.%' 
@@ -56,7 +56,7 @@ sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
 grep -r "Connection::open" src/db.rs
 
 # データベースパスの定義を確認
-grep -r "DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
+grep -r "COMMON_DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
 ```
 
 ### よくある原因と解決方法
@@ -65,7 +65,7 @@ grep -r "DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
 
 **確認方法:**
 ```bash
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT COUNT(*) FROM I18N_RESOURCES WHERE RESOURCE_KEY = 'menu.admin';"
 ```
 
@@ -73,7 +73,7 @@ sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
 翻訳リソースをデータベースに追加します。
 
 ```bash
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 << 'EOF'
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 << 'EOF'
 INSERT INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, ENTRY_DT) 
 VALUES 
   ((SELECT COALESCE(MAX(RESOURCE_ID), 0) + 1 FROM I18N_RESOURCES), 
@@ -86,7 +86,7 @@ EOF
 #### 原因2: データベースファイルパスの不整合
 
 **症状:**
-- 開発用データベース（`src-tauri/kakeibo.db`等）と本番用データベース（`$HOME/.kakeibon/KakeiBonDB.sqlite3`）が混在
+- 開発用データベース（`src-tauri/kakeibo.db`等）と本番用データベース（`$HOME/.kakeibon/KakeiBonCommon.sqlite3`）が混在
 - コードがハードコードされたパスを使用している
 
 **確認方法:**
@@ -103,25 +103,25 @@ Connection::open(get_db_path())?
 1. `src/consts.rs`で定数を定義
 ```rust
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 ```
 
 2. データベースパス取得関数を実装（`src/db.rs`）
 ```rust
 use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
+use crate::consts::{DB_DIR_NAME, COMMON_DB_FILE_NAME};
 
 fn get_db_path() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(DB_DIR_NAME)
-        .join(DB_FILE_NAME)
+        .join(COMMON_DB_FILE_NAME)
 }
 ```
 
 3. 不要な開発用データベースを削除
 ```bash
-rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonDB.sqlite3
+rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonCommon.sqlite3
 ```
 
 #### 原因3: カレントディレクトリの問題
@@ -135,7 +135,7 @@ rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonDB.sqlite3
 pwd
 
 # データベースファイルが複数存在しないか確認
-find . -name "kakeibo.db" -o -name "KakeiBonDB.sqlite3"
+find . -name "kakeibo.db" -o -name "KakeiBonCommon.sqlite3"
 ```
 
 **解決方法:**
@@ -236,7 +236,7 @@ fn log_to_file(message: &str) {
 
 問題が発生した場合、以下の順序で確認します：
 
-- [ ] 正式なデータベースファイルが存在するか（`$HOME/.kakeibon/KakeiBonDB.sqlite3`）
+- [ ] 正式なデータベースファイルが存在するか（`$HOME/.kakeibon/KakeiBonCommon.sqlite3`）
 - [ ] データベースファイルが空でないか（`ls -lh`でサイズ確認）
 - [ ] 翻訳リソースがデータベースに登録されているか（SQL確認）
 - [ ] コードが正しいデータベースパスを使用しているか
@@ -313,7 +313,7 @@ ls -la $HOME/.kakeibon/
 3. 権限の確認
 ```bash
 chmod 700 $HOME/.kakeibon
-chmod 600 $HOME/.kakeibon/KakeiBonDB.sqlite3
+chmod 600 $HOME/.kakeibon/KakeiBonCommon.sqlite3 $HOME/.kakeibon/users/*.sqlite3
 ```
 
 ### データベースロックエラー
@@ -338,11 +338,7 @@ ps aux | grep kakeibon
 killall kakeibon
 ```
 
-3. ロックファイルの削除（最終手段）
-```bash
-rm -f $HOME/.kakeibon/KakeiBonDB.sqlite3-shm
-rm -f $HOME/.kakeibon/KakeiBonDB.sqlite3-wal
-```
+3. アプリをすべて終了してから起動し直す。`-wal` / `-shm` のファイルは削除しないでください（`-wal` にはまだ本体に書き込まれていない変更が入っていることがあり、消すとその変更が失われます）
 
 ---
 
@@ -465,7 +461,7 @@ cargo build --release
 ### 基本確認
 - [ ] 最新版を使用しているか
 - [ ] システム要件を満たしているか
-- [ ] データベースファイルが正常に存在するか（`$HOME/.kakeibon/KakeiBonDB.sqlite3`）
+- [ ] データベースファイルが正常に存在するか（`$HOME/.kakeibon/KakeiBonCommon.sqlite3`）
 - [ ] ディスク容量は十分か
 
 ### アプリケーション確認

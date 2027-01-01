@@ -1,5 +1,7 @@
 # Account Management Screen Implementation Document
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 This document records the implementation details of KakeiBon's Account Management screen.

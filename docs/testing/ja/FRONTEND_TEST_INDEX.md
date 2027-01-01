@@ -1,9 +1,10 @@
 # フロントエンドテストインデックス
 
-このドキュメントは、JavaScriptで実装されたフロントエンドテストの完全なインデックスです。
+JavaScript のフロントエンドテストの一覧です。
 
-**最終更新**: 2026-12-16 JST  
-**総テスト数**: 829件 (jest suite 124 ファイル、`npm test` 実測)
+**最終更新**: 2026-12-31 JST
+
+件数は各項目を書いた時点のもので、遅れることがあります。現在の件数は `npm test` で表示されます。ここに載せたファイルが今もあることは `docs-sync` の確認で検査します。
 
 ---
 
@@ -49,6 +50,7 @@
   - [pages/transaction-detail-product-suggest.test.js](#pagestransaction-detail-product-suggesttestjs)
   - [pages/transaction-management-page.test.js](#pagestransaction-management-pagetestjs)
   - [pages/user-management-page.test.js](#pagesuser-management-pagetestjs)
+  - [pages/user-management-reset-log.test.js](#pagesuser-management-reset-logtestjs)
   - [pages/user-management-delete-last-user.test.js](#pagesuser-management-delete-last-usertestjs)
   - [pages/user-management-delete-page.test.js](#pagesuser-management-delete-pagetestjs)
   - [pages/index-logout-hides-user-setup.test.js](#pagesindex-logout-hides-user-setuptestjs)
@@ -115,6 +117,8 @@
   - [pages/dashboard-recalc-confirm.test.js](#pagesdashboard-recalc-confirmtestjs)
   - [confirm-dialog.test.js](#confirm-dialogtestjs)
   - [no-native-confirm.test.js](#no-native-confirmtestjs)
+  - [pages/index-admin-recovery.test.js](#pagesindex-admin-recoverytestjs)
+  - [pages/index-upgrade-login.test.js](#pagesindex-upgrade-logintestjs)
   - [pages/index-setup-page.test.js](#pagesindex-setup-pagetestjs)
   - [pages/category-management-page.test.js](#pagescategory-management-pagetestjs)
   - [pages/category-management-move-buttons.test.js](#pagescategory-management-move-buttonstestjs)
@@ -821,6 +825,21 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should show the created and updated times in local time when they are stored in UTC` | 作成日時・更新日時を、保存された UTC のままではなくローカル時刻 (JST) で表示する。更新日時が空なら「-」 |
 
 **ファイル**: tests/frontend/pages/user-management-page.test.js
+
+---
+
+### pages/user-management-reset-log.test.js
+
+ユーザー管理画面のパスワード再設定の記録 (管理者セッション)。
+
+**テスト数**: 2件
+
+| テスト | 説明 |
+|--------|------|
+| `should list who reset whose password and when for the administrator` | 誰が・誰の・いつ再設定したかを、バックエンドが返す順(新しい順)にローカル時刻で表示する |
+| `should say so when no password has been reset` | 記録がなければ `user_mgmt.reset_log_empty` を表示する |
+
+**ファイル**: tests/frontend/pages/user-management-reset-log.test.js
 
 ---
 
@@ -1855,6 +1874,40 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### pages/index-admin-recovery.test.js
+
+ログイン画面の管理者の復旧 (menu.js から呼ぶ admin-recovery.js)。
+
+**テスト数**: 5件
+
+| テスト | 説明 |
+|--------|------|
+| `should show the recovery code once before the login form when setup succeeds` | 初回設定のあと、ログインフォームより先に復旧コードを1回だけ表示し、「書き留めました」で画面から消す |
+| `should show one message for a wrong name or code when the recovery is refused` | 名前かコードが違うときは、どちらでも `recovery.invalid` を表示 |
+| `should not send the form when the recovery code is empty` | 復旧コードが空なら送らず `recovery.code_required` を表示 |
+| `should return to the login form with a success message when the code is right` | 正しいコードなら名前・コード・新しいパスワードを送り、ログインフォームに戻って `recovery.success` を表示 |
+| `should show the reset notice when the administrator set the password` | 管理者が再設定したユーザーのログインでは `login.password_reset_notice` を消えない警告として表示 |
+
+**ファイル**: tests/frontend/pages/index-admin-recovery.test.js
+
+---
+
+### pages/index-upgrade-login.test.js
+
+1つのデータベースだった版から更新したあとのログイン (index.html の menu.js)。
+
+**テスト数**: 3件
+
+| テスト | 説明 |
+|--------|------|
+| `should take the recovery code off the screen when logging out while it is shown` | 復旧コードの表示中にログアウトすると、画面から消す |
+| `should show the recovery code before going on when the administrator logs in the first time` | 更新後の管理者の初回ログインでは、先へ進む前に復旧コードを1回だけ表示する |
+| `should say the administrator must log in first when a general user logs in before them` | 管理者より先に一般ユーザーがログインすると `error.admin_login_required` を表示 |
+
+**ファイル**: tests/frontend/pages/index-upgrade-login.test.js
+
+---
+
 ### pages/index-setup-page.test.js
 
 初回セットアップ画面 (`index.html` 上の menu.js) の回帰テスト (潜在監査 L25)。
@@ -2272,6 +2325,84 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 **ファイル**: tests/frontend/pages/_user-self-edit-checks.js
 
+### line-height-language.test.js
+
+言語を切り替えても行の高さが変わらないことのテスト。すべてのページが `menu.css` を読み込み、`body` に単位なしの line-height を与えてフォーム部品がそれを受け継ぐこと、どのスタイルシートも `normal` に戻さないことを確かめる。
+
+**テスト数**: 35件
+
+**ファイル**: tests/frontend/line-height-language.test.js
+
+---
+
+### pages/account-management-template-language.test.js
+
+口座マスタ画面のテンプレート名が表示言語に従うことのテスト。日本語で開くと日本語、ダイアログを開いたまま英語に切り替えると英語になり、選んだテンプレートはそのまま残る。
+
+**テスト数**: 3件
+
+**ファイル**: tests/frontend/pages/account-management-template-language.test.js
+
+---
+
+### pages/dashboard-changelog-labels.test.js
+
+「ヘッダ合計を一括再計算」の変更ログで、税の端数処理と税区分の名前を dashboard.js に書いた日英の語ではなく i18n キーで表示することのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/dashboard-changelog-labels.test.js
+
+---
+
+### pages/recurring-rule-language-change.test.js
+
+繰り返し予定画面で英語に切り替えると、費目の選択肢とルール一覧が英語で描き直され、選んでいた値は残ることのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/recurring-rule-language-change.test.js
+
+---
+
+### pages/transaction-detail-language-change.test.js
+
+明細画面で英語に切り替えると、明細一覧の費目名が英語で描き直されることのテスト。
+
+**テスト数**: 1件
+
+**ファイル**: tests/frontend/pages/transaction-detail-language-change.test.js
+
+---
+
+### pages/transaction-management-account-groups-by-code.test.js
+
+入出金ウィンドウで出金元・入金先のどちらを出すかを、表示名ではなく費目コード（EXPENSE: 出金元、INCOME: 入金先、TRANSFER: 両方）で決めることのテスト。
+
+**テスト数**: 3件
+
+**ファイル**: tests/frontend/pages/transaction-management-account-groups-by-code.test.js
+
+---
+
+### pages/transaction-management-language-change.test.js
+
+入出金一覧の費目名が日本語で始まり、英語に切り替えると一覧とフィルターが英語で描き直されることのテスト。
+
+**テスト数**: 2件
+
+**ファイル**: tests/frontend/pages/transaction-management-language-change.test.js
+
+---
+
+### project-rules.test.js
+
+ソースを読んでプロジェクトのルールを確かめるテスト。SQL は sql_queries.rs だけ、すべての i18n キーに日英の文言、import に `.js`、定数は consts.rs / consts.js、型は src/types、本体ファイルに Rust テストを置かない、camelCase の名前、ファイルが分割の上限を超えない。
+
+**テスト数**: 9件
+
+**ファイル**: tests/frontend/project-rules.test.js
+
 ---
 
 ## テスト統計サマリー
@@ -2318,6 +2449,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/transaction-detail-product-suggest.test.js | 6 |
 | pages/transaction-management-page.test.js | 4 |
 | pages/user-management-page.test.js | 4 |
+| pages/user-management-reset-log.test.js | 2 |
 | pages/user-management-delete-last-user.test.js | 1 |
 | pages/user-management-delete-page.test.js | 9 |
 | pages/index-logout-hides-user-setup.test.js | 3 |
@@ -2384,6 +2516,8 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/dashboard-recalc-confirm.test.js | 2 |
 | confirm-dialog.test.js | 10 |
 | no-native-confirm.test.js | 1 |
+| pages/index-admin-recovery.test.js | 5 |
+| pages/index-upgrade-login.test.js | 3 |
 | pages/index-setup-page.test.js | 3 |
 | pages/category-management-page.test.js | 2 |
 | pages/category-management-move-buttons.test.js | 2 |

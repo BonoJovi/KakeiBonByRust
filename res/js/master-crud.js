@@ -24,51 +24,7 @@
 import i18n from './i18n.js';
 import { showValidationError, showMaxLengthError, clearValidationError } from './validation-display.js';
 import { showToast } from './toast.js';
-
-/**
- * ApiError codes returned by the Rust master-CRUD services. Kept in
- * lock-step with `src/api_error.rs` (`CODE_*` constants) — if you
- * rename one on either side, rename it here too.
- */
-export const API_ERROR_CODES = Object.freeze({
-    DUPLICATE_NAME: 'duplicate_name',
-    DUPLICATE_CODE: 'duplicate_code',
-    NOT_FOUND: 'not_found',
-    MANUFACTURER_NOT_FOUND: 'manufacturer_not_found',
-    ADMIN_PROTECTED: 'admin_protected',
-    IN_USE: 'in_use',
-    VALIDATION: 'validation',
-    DATABASE: 'database',
-    // Fable-5 #1/#5 — password change rejected because the
-    // caller-supplied current password did not verify.
-    OLD_PASSWORD_INCORRECT: 'old_password_incorrect',
-    // Fable-5 #20 — TRANSFER save/update rejected because FROM and
-    // TO are the same account.
-    TRANSFER_SAME_ACCOUNT: 'transfer_same_account',
-    // A transaction or recurring rule left the account its category needs
-    // as the NONE account.
-    ACCOUNT_REQUIRED: 'account_required',
-    // Latent-audit M15 / M18 — recurring rule period outside the years
-    // with seeded holiday data.
-    RECURRING_PERIOD_OUT_OF_RANGE: 'recurring_period_out_of_range',
-    // A recurring rule's holiday shift would move an occurrence more than
-    // 14 days (CodeRabbit on #171).
-    RECURRING_HOLIDAY_SHIFT_TOO_LONG: 'recurring_holiday_shift_too_long',
-    // Latent-audit M2 — header update rejected because it changes the
-    // category1 of a transaction that has details.
-    CATEGORY1_HAS_DETAILS: 'category1_has_details',
-    // scan2-C5 — user delete rejected because it is the only general user.
-    LAST_GENERAL_USER: 'last_general_user',
-    // Latent-audit L23 — the administrator's password reset was refused
-    // because the user has encrypted data.
-    PASSWORD_RESET_ENCRYPTED_DATA: 'password_reset_encrypted_data',
-    // Transaction cancellation (a whole expense + its refund): the
-    // transaction cannot be cancelled, the refund date is before the
-    // expense, or an edit would change a cancelled pair.
-    CANCELLATION_NOT_ALLOWED: 'cancellation_not_allowed',
-    CANCELLATION_DATE_BEFORE_EXPENSE: 'cancellation_date_before_expense',
-    CANCELLATION_LOCKED: 'cancellation_locked',
-});
+import { API_ERROR_CODES } from './consts.js';
 
 /**
  * Extract a human-readable string from a Tauri command's rejected error.
@@ -104,16 +60,16 @@ export function formatApiError(err) {
  * still get plain-string errors from unmigrated commands.
  *
  * @param {object|string} err
- * @param {object} ctx
- * @param {string} ctx.i18nPrefix          e.g. 'shop_mgmt'
- * @param {string} ctx.nameFieldI18nKey    e.g. 'shop_mgmt.shop_name'
- * @param {string} ctx.memoFieldI18nKey    e.g. 'shop_mgmt.memo'
- * @param {number} ctx.nameMaxLen
- * @param {number} ctx.memoMaxLen
- * @param {number} ctx.actualNameLen       code-point count of the submitted name
- * @param {number} ctx.actualMemoLen       code-point count of the submitted memo
+ * @param {object} context
+ * @param {string} context.i18nPrefix          e.g. 'shop_mgmt'
+ * @param {string} context.nameFieldI18nKey    e.g. 'shop_mgmt.shop_name'
+ * @param {string} context.memoFieldI18nKey    e.g. 'shop_mgmt.memo'
+ * @param {number} context.nameMaxLen
+ * @param {number} context.memoMaxLen
+ * @param {number} context.actualNameLen       code-point count of the submitted name
+ * @param {number} context.actualMemoLen       code-point count of the submitted memo
  */
-export function mapMasterErrorCode(err, ctx) {
+export function mapMasterErrorCode(err, context) {
     const isObject = err !== null && typeof err === 'object';
     const code = isObject ? err.code : undefined;
     const message = isObject ? String(err.message ?? '') : String(err ?? '');
@@ -121,7 +77,7 @@ export function mapMasterErrorCode(err, ctx) {
     switch (code) {
         case API_ERROR_CODES.DUPLICATE_NAME:
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -135,14 +91,14 @@ export function mapMasterErrorCode(err, ctx) {
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
             };
 
         case API_ERROR_CODES.NOT_FOUND:
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.not_found`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.not_found`),
             };
 
         case API_ERROR_CODES.MANUFACTURER_NOT_FOUND:
@@ -161,7 +117,7 @@ export function mapMasterErrorCode(err, ctx) {
             return {
                 nameMessage: null,
                 memoMessage: null,
-                toastMessage: i18n.t(`${ctx.i18nPrefix}.admin_protected`),
+                toastMessage: i18n.t(`${context.i18nPrefix}.admin_protected`),
             };
 
         case API_ERROR_CODES.VALIDATION: {
@@ -176,16 +132,16 @@ export function mapMasterErrorCode(err, ctx) {
                 return {
                     nameMessage: null,
                     memoMessage: i18n.t('validation.max_length', {
-                        field: i18n.t(ctx.memoFieldI18nKey),
-                        max: ctx.memoMaxLen,
-                        actual: ctx.actualMemoLen,
+                        field: i18n.t(context.memoFieldI18nKey),
+                        max: context.memoMaxLen,
+                        actual: context.actualMemoLen,
                     }),
                     toastMessage: null,
                 };
             }
             if (message.includes('cannot be empty')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.empty_name`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.empty_name`),
                     memoMessage: null,
                     toastMessage: null,
                 };
@@ -193,9 +149,9 @@ export function mapMasterErrorCode(err, ctx) {
             if (message.includes('characters or less')) {
                 return {
                     nameMessage: i18n.t('validation.max_length', {
-                        field: i18n.t(ctx.nameFieldI18nKey),
-                        max: ctx.nameMaxLen,
-                        actual: ctx.actualNameLen,
+                        field: i18n.t(context.nameFieldI18nKey),
+                        max: context.nameMaxLen,
+                        actual: context.actualNameLen,
                     }),
                     memoMessage: null,
                     toastMessage: null,
@@ -204,7 +160,7 @@ export function mapMasterErrorCode(err, ctx) {
             // Unknown validation subtype — fall through to the generic
             // failure message rather than the raw English text.
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -218,20 +174,20 @@ export function mapMasterErrorCode(err, ctx) {
         case undefined: {
             if (message.includes('already exists')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.duplicate_error`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.duplicate_error`),
                     memoMessage: null,
                     toastMessage: null,
                 };
             }
             if (message.includes('cannot be empty')) {
                 return {
-                    nameMessage: i18n.t(`${ctx.i18nPrefix}.empty_name`),
+                    nameMessage: i18n.t(`${context.i18nPrefix}.empty_name`),
                     memoMessage: null,
                     toastMessage: null,
                 };
             }
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };
@@ -241,7 +197,7 @@ export function mapMasterErrorCode(err, ctx) {
         // and rely on console.error at the call site for the details.
         default:
             return {
-                nameMessage: i18n.t(`${ctx.i18nPrefix}.failed_to_save`),
+                nameMessage: i18n.t(`${context.i18nPrefix}.failed_to_save`),
                 memoMessage: null,
                 toastMessage: null,
             };

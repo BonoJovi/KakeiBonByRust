@@ -15,18 +15,17 @@
 
 import i18n from './i18n.js';
 import { setupFocusTrap } from './modal-utils.js';
-
-const DIALOG_ID = 'confirm-dialog';
+import { CONFIRM_DIALOG_ID } from './consts.js';
 
 // Ends the question that is open now with the given answer; null when none is.
 let finish = null;
 
 function ensureDialog() {
-    let dialog = document.getElementById(DIALOG_ID);
+    let dialog = document.getElementById(CONFIRM_DIALOG_ID);
     if (dialog) return dialog;
 
     dialog = document.createElement('div');
-    dialog.id = DIALOG_ID;
+    dialog.id = CONFIRM_DIALOG_ID;
     dialog.className = 'modal hidden';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
@@ -52,11 +51,11 @@ function ensureDialog() {
 /**
  * Ask a yes/no question in an app window.
  *
- * @param {object} opts
- * @param {string} opts.message - The question; line breaks are kept.
- * @param {string} opts.confirmLabel - Text of the confirm button.
- * @param {boolean} [opts.danger=false] - Red confirm button (deleting).
- * @param {string} [opts.title] - Window title; defaults to common.confirm.
+ * @param {object} options
+ * @param {string} options.message - The question; line breaks are kept.
+ * @param {string} options.confirmLabel - Text of the confirm button.
+ * @param {boolean} [options.danger=false] - Red confirm button (deleting).
+ * @param {string} [options.title] - Window title; defaults to common.confirm.
  * @returns {Promise<boolean>} true only when the confirm button is pressed;
  *   Cancel, ×, Esc and a click outside the window answer false.
  */

@@ -3,7 +3,7 @@
  *
  * The app's transaction-detail-management, transaction-management, and
  * recurring-rule forms all used to read money fields with
- * `parseInt(el.value) || 0`. `parseInt` is a lenient parser that
+ * `parseInt(element.value) || 0`. `parseInt` is a lenient parser that
  * silently accepts:
  *   - decimals ("1099.5" → 1099 — half-yen loss on submit)
  *   - locale commas ("1,099" → 1 — 99% off the intended value)

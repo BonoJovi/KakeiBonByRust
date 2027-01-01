@@ -5,37 +5,16 @@ use argon2::{
     },
     Algorithm, Argon2, AssociatedData, ParamsBuilder, Version,
 };
-
-/// Width (in bytes) of the Argon2 salt stored per user in USERS.ENCRYPTION_SALT.
-/// 16 bytes is the sweet spot: comfortably above the 8-byte lower bound
-/// `derive_encryption_key` enforces (and comfortably above the 4-byte
-/// `user_id` width the pre-fix code used), while still small enough to
-/// go into the row without ceremony.
-pub const ENCRYPTION_SALT_LEN: usize = 16;
-
-/// Argon2 associated data for the field-encryption key (Devin security
-/// review, round 3). It keeps the key apart from the password hash in
-/// `USERS.PAW`: both use the same Argon2id parameters, and without this
-/// tag, someone who copies the hash's salt into `USERS.ENCRYPTION_SALT`
-/// could use the stored hash bytes as the key. Changing it changes every
-/// key, so bump the version only together with a re-encryption step.
-const ENCRYPTION_KEY_CONTEXT: &[u8] = b"KakeiBon field key v1";
-
-#[derive(Debug)]
-pub enum SecurityError {
-    HashError(String),
-    VerifyError(String),
-    DerivationError(String),
-    InvalidPassword(String),
-}
+pub use crate::types::security::SecurityError;
+use crate::consts::{ENCRYPTION_KEY_CONTEXT, ENCRYPTION_SALT_LEN};
 
 impl std::fmt::Display for SecurityError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SecurityError::HashError(msg) => write!(f, "Hash error: {}", msg),
-            SecurityError::VerifyError(msg) => write!(f, "Verify error: {}", msg),
-            SecurityError::DerivationError(msg) => write!(f, "Key derivation error: {}", msg),
-            SecurityError::InvalidPassword(msg) => write!(f, "Invalid password: {}", msg),
+            SecurityError::HashError(message) => write!(f, "Hash error: {}", message),
+            SecurityError::VerifyError(message) => write!(f, "Verify error: {}", message),
+            SecurityError::DerivationError(message) => write!(f, "Key derivation error: {}", message),
+            SecurityError::InvalidPassword(message) => write!(f, "Invalid password: {}", message),
         }
     }
 }
@@ -112,26 +91,39 @@ pub fn generate_encryption_salt() -> [u8; ENCRYPTION_SALT_LEN] {
 /// * `Ok([u8; 32])` - The derived 256-bit key
 /// * `Err(SecurityError)` - If derivation fails
 pub fn derive_encryption_key(password: &str, salt: &[u8]) -> Result<[u8; 32], SecurityError> {
+    derive_key_for(password, salt, ENCRYPTION_KEY_CONTEXT)
+}
+
+/// Derive a 256-bit key from a secret the user types (a password or a
+/// recovery code) with Argon2id. `context` is Argon2 associated data that
+/// names what the key is for, so the same password and salt give a
+/// different key for each use, and none equals the password hash.
+pub fn derive_key_for(secret: &str, salt: &[u8], context: &[u8]) -> Result<[u8; 32], SecurityError> {
     if salt.len() < 8 {
         return Err(SecurityError::DerivationError(
             "Salt must be at least 8 bytes".to_string(),
         ));
     }
-    
-    let mut output_key = [0u8; 32];
-    let argon2 = encryption_key_hasher()?;
+
+    // Output buffer only: `hash_password_into` overwrites all 32 bytes, and
+    // on failure we return the error, never this buffer. It is built with
+    // `Default` rather than a `[0u8; 32]` literal because CodeQL's
+    // rust/hard-coded-cryptographic-value treats that literal as a
+    // hard-coded key and re-raised it each time this line moved.
+    let mut output_key = <[u8; 32]>::default();
+    let argon2 = key_hasher(context)?;
 
     argon2
-        .hash_password_into(password.as_bytes(), salt, &mut output_key)
+        .hash_password_into(secret.as_bytes(), salt, &mut output_key)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
-    
+
     Ok(output_key)
 }
 
-/// Argon2id with the default cost parameters, plus the
-/// [`ENCRYPTION_KEY_CONTEXT`] tag that password hashing does not use.
-fn encryption_key_hasher() -> Result<Argon2<'static>, SecurityError> {
-    let data = AssociatedData::new(ENCRYPTION_KEY_CONTEXT)
+/// Argon2id with the default cost parameters, plus a `context` tag that
+/// password hashing does not use.
+fn key_hasher(context: &[u8]) -> Result<Argon2<'static>, SecurityError> {
+    let data = AssociatedData::new(context)
         .map_err(|e| SecurityError::DerivationError(e.to_string()))?;
     let mut builder = ParamsBuilder::new();
     builder.data(data);

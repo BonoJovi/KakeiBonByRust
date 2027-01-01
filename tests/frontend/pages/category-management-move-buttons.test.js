@@ -15,7 +15,7 @@ import {
     mockPageModules, loadPageBody, bootPage, flush,
 } from './_page-harness.js';
 
-const cat3 = (code, name, isDisabled = 0) => ({
+const category3 = (code, name, isDisabled = 0) => ({
     category1_code: 'EXPENSE',
     category2_code: 'C2_E_1',
     category3_code: code,
@@ -25,7 +25,7 @@ const cat3 = (code, name, isDisabled = 0) => ({
     is_disabled: isDisabled,
 });
 
-const cat2 = (code, name, isDisabled = 0, children = []) => ({
+const category2 = (code, name, isDisabled = 0, children = []) => ({
     category2: {
         category1_code: 'EXPENSE',
         category2_code: code,
@@ -41,9 +41,9 @@ const cat2 = (code, name, isDisabled = 0, children = []) => ({
 const TREE = [{
     category1: { category1_code: 'EXPENSE', category1_name: '支出', category1_name_i18n: 'Expense' },
     children: [
-        cat2('C2_E_1', 'Food', 0, [cat3('C3_E_1_1', 'Rice'), cat3('C3_E_1_2', 'Bread'), cat3('C3_E_1_3', 'Noodles', 1)]),
-        cat2('C2_E_2', 'Daily'),
-        cat2('C2_E_3', 'Dining', 1),
+        category2('C2_E_1', 'Food', 0, [category3('C3_E_1_1', 'Rice'), category3('C3_E_1_2', 'Bread'), category3('C3_E_1_3', 'Noodles', 1)]),
+        category2('C2_E_2', 'Daily'),
+        category2('C2_E_3', 'Dining', 1),
     ],
 }];
 

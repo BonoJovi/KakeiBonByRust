@@ -21,15 +21,6 @@ async fn count_users(pool: &SqlitePool) -> i64 {
         .expect("count users")
 }
 
-async fn count_for_user(pool: &SqlitePool, table: &str, user_id: i64) -> i64 {
-    let sql = format!("SELECT COUNT(*) FROM {} WHERE USER_ID = ?", table);
-    sqlx::query_scalar(&sql)
-        .bind(user_id)
-        .fetch_one(pool)
-        .await
-        .expect("count query")
-}
-
 // ---------------------------------------------------------------------------
 // L25 — register_admin / register_user do not validate the username
 // ---------------------------------------------------------------------------
@@ -113,20 +104,19 @@ async fn latent_l25_register_duplicate_name_maps_to_duplicate_code() {
 /// categories; if seeding fails the error is returned but the user row
 /// stays, so setup is "completed" (has_users()=true) with no categories and
 /// cannot be retried.
-/// Failure is injected deterministically by dropping CATEGORY3_I18N (a leaf
-/// table the category seed writes to).
+///
+/// Each user's rows now go into their own database, created fresh while
+/// registering, so the failure is injected where that database is made: a
+/// plain file stands where the users' directory should be.
 /// Expected: registration fails AND leaves no user row behind (atomic).
 #[tokio::test]
 async fn latent_l26_admin_category_seed_failure_rolls_back_user() {
     let pool = setup_test_db().await;
-    sqlx::query("DROP TABLE CATEGORY3_I18N")
-        .execute(&pool)
-        .await
-        .expect("drop CATEGORY3_I18N");
-    let auth = AuthService::new(pool.clone());
+    let blocked = blocked_user_db_dir();
+    let auth = AuthService::with_user_db_dir(pool.clone(), blocked.path().join("users"));
 
     let r = auth.register_admin_user("admin", &test_credential()).await;
-    assert!(r.is_err(), "precondition: seeding failure must surface as Err");
+    assert!(r.is_err(), "precondition: the user database failure must surface as Err");
 
     assert_eq!(
         count_users(&pool).await,
@@ -139,54 +129,54 @@ async fn latent_l26_admin_category_seed_failure_rolls_back_user() {
     );
 }
 
-/// L26 — same as above for the NONE-account step: categories and the user
-/// row are already committed when initialize_none_account fails.
-/// Failure is injected by removing the NONE account template.
-/// Expected: registration fails AND leaves neither the user row nor the
-/// categories behind.
+/// L26 — the administrator's key pair is created in the same common
+/// transaction as the user row, so it must be rolled back too; otherwise a
+/// retried setup would fail on the one-row ADMIN_KEYS table.
 #[tokio::test]
 async fn latent_l26_admin_none_account_failure_rolls_back_user_and_categories() {
     let pool = setup_test_db().await;
-    sqlx::query("DELETE FROM ACCOUNT_TEMPLATES WHERE TEMPLATE_CODE = 'NONE'")
-        .execute(&pool)
-        .await
-        .expect("delete NONE template");
-    let auth = AuthService::new(pool.clone());
+    let blocked = blocked_user_db_dir();
+    let auth = AuthService::with_user_db_dir(pool.clone(), blocked.path().join("users"));
 
     let r = auth.register_admin_user("admin", &test_credential()).await;
-    assert!(r.is_err(), "precondition: NONE-account failure must surface as Err");
+    assert!(r.is_err(), "precondition: the user database failure must surface as Err");
 
     assert_eq!(count_users(&pool).await, 0, "user row must be rolled back");
-    assert_eq!(
-        count_for_user(&pool, "CATEGORY2", 1).await,
-        0,
-        "seeded categories must be rolled back together with the user"
-    );
+    let admin_keys = crate::services::key_store::get_admin_keys(&pool).await.unwrap();
+    assert!(admin_keys.is_none(), "the admin key pair must be rolled back with the user");
+
+    let retry = AuthService::new(pool.clone());
+    retry.register_admin_user("admin", &test_credential()).await
+        .expect("setup can be retried");
 }
 
 /// L26 — register_user (general-user setup) has the same non-atomic shape.
-/// Expected: a seeding failure leaves no general-user row behind, so
+/// Expected: a failure leaves no general-user row behind, so
 /// has_general_users() stays false and the setup step can be retried.
 #[tokio::test]
 async fn latent_l26_register_user_seed_failure_rolls_back_user() {
     let pool = setup_test_db().await;
-    let auth = AuthService::new(pool.clone());
     let credential = test_credential();
-    auth.register_admin_user("admin", &credential).await.unwrap();
+    AuthService::new(pool.clone()).register_admin_user("admin", &credential).await.unwrap();
 
-    sqlx::query("DROP TABLE CATEGORY3_I18N")
-        .execute(&pool)
-        .await
-        .expect("drop CATEGORY3_I18N");
-
+    let blocked = blocked_user_db_dir();
+    let auth = AuthService::with_user_db_dir(pool.clone(), blocked.path().join("users"));
     let r = auth.register_user("member", &credential).await;
-    assert!(r.is_err(), "precondition: seeding failure must surface as Err");
+    assert!(r.is_err(), "precondition: the user database failure must surface as Err");
 
     assert!(
         !auth.has_general_users().await.unwrap(),
         "general-user row must not survive a failed seeding"
     );
     assert_eq!(count_users(&pool).await, 1);
+}
+
+/// A temp directory whose `users` entry is a plain file, so no user
+/// database can be created under it.
+fn blocked_user_db_dir() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("users"), b"not a directory").expect("block users dir");
+    dir
 }
 
 // ---------------------------------------------------------------------------
@@ -208,7 +198,7 @@ async fn latent_scan2_c1_register_does_not_keep_surrounding_whitespace() {
     let cases = [("bono ", "bono", true), ("\u{3000}member", "member", false)];
     for (typed, visible, admin) in cases {
         let r = if admin {
-            auth.register_admin_user(typed, &credential).await
+            auth.register_admin_user(typed, &credential).await.map(|_| ())
         } else {
             auth.register_user(typed, &credential).await
         };

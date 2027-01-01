@@ -23,35 +23,7 @@
 use sqlx::{sqlite::SqliteRow, FromRow, Sqlite, SqlitePool, Transaction};
 
 use crate::api_error::ApiError;
-
-/// Static description of one master service's SQL surface + user-facing
-/// labels. Kept as `&'static str` fields so it can live in a `const` at
-/// each service module and be passed by reference into the helpers below —
-/// no allocation, no lifetime plumbing.
-///
-/// Fields:
-/// - `entity_label`      — capitalised English name for `ApiError` (`"Shop"`,
-///   `"Manufacturer"`, ...). Serialised via `ApiError::not_found` /
-///   `duplicate_name` and lowercased by those constructors before hitting
-///   the wire as the classifier `entity` slug.
-/// - `name_label`        — English label passed to `validation::validate_
-///   master_name` (e.g. `"Shop name"`). Ends up in the validation error
-///   text the frontend uses as the field-length message.
-/// - `check_duplicate_for_add_sql` — `SELECT COUNT(*)` bound with
-///   `(user_id, name)`.
-/// - `check_duplicate_for_update_sql` — `SELECT COUNT(*)` bound with
-///   `(user_id, name, exclude_id)`.
-/// - `delete_sql` — bound with `(user_id, id)`. Must affect at most one
-///   row. Shops, manufacturers and products delete physically, since a
-///   delete is only allowed once nothing references the row; hiding a row
-///   that is still in use is what `IS_DISABLED` is for (latent-audit M7).
-pub struct MasterCrudSpec {
-    pub entity_label: &'static str,
-    pub name_label: &'static str,
-    pub check_duplicate_for_add_sql: &'static str,
-    pub check_duplicate_for_update_sql: &'static str,
-    pub delete_sql: &'static str,
-}
+pub use crate::types::master_data::MasterCrudSpec;
 
 /// Fetch a single master row scoped to `user_id`, or `None` when it does not exist.
 ///
@@ -261,42 +233,5 @@ pub fn validate_is_disabled(is_disabled: i64) -> Result<(), ApiError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // A tiny stand-in spec used only in the pure-Rust helper tests below.
-    // Every string is nonsense on purpose — these tests do not touch the
-    // database, they only pin the two `expect_one` mappers.
-    const TEST_SPEC: MasterCrudSpec = MasterCrudSpec {
-        entity_label: "Shop",
-        name_label: "Shop name",
-        check_duplicate_for_add_sql: "SELECT 1",
-        check_duplicate_for_update_sql: "SELECT 1",
-        delete_sql: "DELETE",
-    };
-
-    #[test]
-    fn ensure_update_affected_one_maps_zero_to_not_found() {
-        let err = ensure_update_affected_one(&TEST_SPEC, 0).unwrap_err();
-        assert_eq!(err.code, ApiError::CODE_NOT_FOUND);
-        assert_eq!(err.entity.as_deref(), Some("shop"));
-    }
-
-    #[test]
-    fn ensure_update_affected_one_passes_positive_count() {
-        assert!(ensure_update_affected_one(&TEST_SPEC, 1).is_ok());
-        assert!(ensure_update_affected_one(&TEST_SPEC, 42).is_ok());
-    }
-
-    #[test]
-    fn reject_if_in_use_maps_positive_flag_to_in_use() {
-        let err = reject_if_in_use(TEST_SPEC.entity_label, 1).unwrap_err();
-        assert_eq!(err.code, ApiError::CODE_IN_USE);
-        assert_eq!(err.entity.as_deref(), Some("shop"));
-    }
-
-    #[test]
-    fn reject_if_in_use_passes_when_flag_is_zero() {
-        assert!(reject_if_in_use(TEST_SPEC.entity_label, 0).is_ok());
-    }
-}
+#[path = "unit_tests/master_data.rs"]
+mod tests;

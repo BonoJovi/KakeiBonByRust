@@ -1,233 +1,162 @@
 # Common API Reference
 
-**Last Updated**: 2025-12-05 02:51 JST
+**Last Updated**: 2026-12-31 JST
 
 ## Overview
 
-This document defines APIs that are commonly used across multiple screens.
+Commands used by several screens, and the rules shared by every API.
 
 ---
 
-## Table of Contents
+## Calling conventions
 
-1. [Session Management API](#session-management-api)
-2. [Internationalization (I18n) API](#internationalization-i18n-api)
-3. [Encryption Management API](#encryption-management-api)
-4. [System API](#system-api)
-5. [Validation API](#validation-api)
+### Argument names
 
----
+This reference uses the Rust names of the arguments (snake_case). Pass them in camelCase from JavaScript. The fields of a result stay in snake_case.
 
-## Session Management API
-
-### Data Structures
-
-#### User
-
-```rust
-pub struct User {
-    pub user_id: i64,
-    pub name: String,
-    pub role: i64,  // 0: Admin, 1: General User
-}
+```javascript
+const shops = await invoke('get_shops', { includeDisabled: false });
+console.log(shops[0].shop_name);
 ```
 
-#### SessionInfo
+An argument of type `Option<...>` can be left out or set to `null`.
 
-```rust
-pub struct SessionInfo {
-    pub source_screen: Option<String>,    // Source screen name
-    pub category1_code: Option<String>,   // Selected category1 code
-    pub modal_state: Option<String>,      // Modal state
-}
+### Error format
+
+Most commands fail with an `ApiError`. The screen uses its `code` to choose a message in the display language.
+
+```javascript
+{ code: "duplicate_name", message: "Shop name already exists", entity: "shop" }
 ```
 
+Some commands, such as the session, I18n, settings and aggregation ones, fail with a string instead.
+
+| `code` | Meaning |
+|--------|---------|
+| `duplicate_name` | The name is taken |
+| `duplicate_code` | The code is taken |
+| `not_found` | The target does not exist or is not yours |
+| `manufacturer_not_found` | The manufacturer of a product does not exist |
+| `admin_protected` | The operation is not allowed on the administrator |
+| `in_use` | Other data uses it, so it cannot be deleted |
+| `validation` | Invalid input, not logged in, or no permission |
+| `database` | Database error |
+| `auth_invalid_credentials` | Wrong username or password |
+| `auth_setup_completed` | The first-run setup is already done |
+| `old_password_incorrect` | The current password is wrong |
+| `transfer_same_account` | A transfer has the same source and destination |
+| `account_required` | The account the category needs is missing |
+| `recurring_period_out_of_range` | The period of a recurring rule is out of range |
+| `recurring_holiday_shift_too_long` | A holiday shift exceeds 14 days |
+| `category1_has_details` | The category 1 cannot change while details exist |
+| `last_general_user` | The last general user cannot be deleted |
+| `password_reset_encrypted_data` | The password cannot be reset because encrypted data exists |
+| `cancellation_not_allowed` | The transaction cannot be cancelled |
+| `cancellation_date_before_expense` | The refund date is before the expense date |
+| `cancellation_locked` | The transaction is in a cancelled pair and cannot be changed |
+
 ---
+
+## Session API
 
 ### get_current_session_user
 
-Retrieves the currently logged-in user information.
+Returns the logged-in user.
 
 **Parameters:** None
 
-**Return Value:**
-- `Option<User>`: User information if logged in, `null` if not authenticated
-
-**Usage Example:**
-```javascript
-const user = await invoke('get_current_session_user');
-if (user) {
-    console.log(`User: ${user.name}, Role: ${user.role}`);
-}
-```
-
----
+**Returns:** `Option<User>`: `null` when nobody is logged in
 
 ### is_session_authenticated
 
-Checks if the session is authenticated.
+Returns whether a user is logged in.
 
 **Parameters:** None
 
-**Return Value:**
-- `bool`: `true` if authenticated, `false` if not
-
-**Usage Example:**
-```javascript
-const isAuth = await invoke('is_session_authenticated');
-if (!isAuth) {
-    window.location.href = 'index.html';
-}
-```
-
----
+**Returns:** `bool`
 
 ### clear_session
 
-Clears all session information (logout process).
+Clears the user and all screen state (logout).
 
 **Parameters:** None
 
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('clear_session');
-window.location.href = 'index.html';
-```
-
-**Note:**
-- Clears both user information and all `SessionInfo` fields
-
----
+**Returns:** None
 
 ### set_session_source_screen
 
-Stores the source screen name in the session.
+Records the screen to return to when the user makes a side trip to a master screen.
 
 **Parameters:**
-- `source_screen` (String): Screen name (e.g., "transaction-management")
+- `source_screen` (String): Screen name. Only `transaction_mgmt` is accepted (`consts::VALID_SOURCE_SCREENS`)
 
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('set_session_source_screen', { 
-    sourceScreen: 'transaction-management' 
-});
-```
-
----
+**Returns:** None
 
 ### get_session_source_screen
 
-Retrieves the source screen name stored in the session.
+Returns the recorded screen.
 
 **Parameters:** None
 
-**Return Value:**
-- `Option<String>`: Screen name, or `null` if not set
-
-**Usage Example:**
-```javascript
-const sourceScreen = await invoke('get_session_source_screen');
-if (sourceScreen) {
-    window.location.href = `${sourceScreen}.html`;
-}
-```
-
----
+**Returns:** `Option<String>`: `null` when not set
 
 ### clear_session_source_screen
 
-Clears the source screen name from the session.
+Clears the recorded screen.
 
 **Parameters:** None
 
-**Return Value:** None
-
----
+**Returns:** None
 
 ### set_session_category1_code
 
-Stores the selected category1 code in the session.
+Records the selected category 1.
 
 **Parameters:**
-- `category1_code` (String): Category1 code (e.g., "EXPENSE")
+- `category1_code` (String): Category 1 code (`EXPENSE` / `INCOME` / `TRANSFER`)
 
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('set_session_category1_code', { 
-    category1Code: 'EXPENSE' 
-});
-```
-
----
+**Returns:** None
 
 ### get_session_category1_code
 
-Retrieves the category1 code stored in the session.
+Returns the recorded category 1.
 
 **Parameters:** None
 
-**Return Value:**
-- `Option<String>`: Category1 code, or `null` if not set
-
-**Usage Example:**
-```javascript
-const category1Code = await invoke('get_session_category1_code');
-```
-
----
+**Returns:** `Option<String>`: `null` when not set
 
 ### clear_session_category1_code
 
-Clears the category1 code from the session.
+Clears the recorded category 1.
 
 **Parameters:** None
 
-**Return Value:** None
-
----
+**Returns:** None
 
 ### set_session_modal_state
 
-Stores the modal state in the session.
+Records the contents of a half-filled modal before a side trip.
 
 **Parameters:**
-- `modal_state` (String): Modal state string
+- `modal_state` (String): String (JSON) built by the screen. The backend does not read it
 
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('set_session_modal_state', { 
-    modalState: 'category-selection-open' 
-});
-```
-
----
+**Returns:** None
 
 ### get_session_modal_state
 
-Retrieves the modal state stored in the session.
+Returns the recorded modal contents.
 
 **Parameters:** None
 
-**Return Value:**
-- `Option<String>`: Modal state, or `null` if not set
-
----
+**Returns:** `Option<String>`: `null` when not set
 
 ### clear_session_modal_state
 
-Clears the modal state from the session.
+Clears the recorded modal contents.
 
 **Parameters:** None
 
-**Return Value:** None
+**Returns:** None
 
 ---
 
@@ -235,160 +164,82 @@ Clears the modal state from the session.
 
 ### get_translations
 
-Retrieves all translations for the specified language.
+Returns every translation of a language. Used by `i18n.js`.
 
 **Parameters:**
-- `language` (String): Language code ("ja" or "en")
+- `language` (String): Language code (`ja` / `en`)
 
-**Return Value:**
-- `HashMap<String, String>`: Key-value pairs of translations
-
-**Usage Example:**
-```javascript
-const translations = await invoke('get_translations', { language: 'ja' });
-document.getElementById('title').textContent = translations['app.title'];
-```
-
-**Use Cases:**
-- Loading translations on page load
-- Dynamic language switching
-
----
+**Returns:** `HashMap<String, String>`: Map of key to text
 
 ### get_i18n_resource
 
-Retrieves a single translation resource.
+Returns the text of one key in the current language.
 
 **Parameters:**
-- `key` (String): Translation key (e.g., "app.title")
-- `lang` (String): Language code
+- `key` (String): Resource key (e.g. `common.save`)
 
-**Return Value:**
-- `String`: Translated text
+**Returns:** `String`
 
-**Usage Example:**
-```javascript
-const title = await invoke('get_i18n_resource', { 
-    key: 'app.title', 
-    lang: 'ja' 
-});
-```
-
-**Error:**
-- Returns error if key doesn't exist
-
----
+**Behavior:**
+- Falls back to Japanese when the current language has no text, and fails when Japanese has none either.
 
 ### get_i18n_resources_by_category
 
-Retrieves translations by category prefix.
+Returns the texts of one resource category in the current language.
 
 **Parameters:**
-- `category` (String): Category prefix (e.g., "button", "label")
-- `lang` (String): Language code
+- `category` (String): Resource category name
 
-**Return Value:**
-- `HashMap<String, String>`: Translations with matching prefix
-
-**Usage Example:**
-```javascript
-const buttonLabels = await invoke('get_i18n_resources_by_category', { 
-    category: 'button', 
-    lang: 'ja' 
-});
-// { "button.save": "保存", "button.cancel": "キャンセル", ... }
-```
-
-**Use Cases:**
-- Loading all button labels
-- Loading form field labels
-
----
+**Returns:** `HashMap<String, String>`: Map of key to text
 
 ### get_available_languages
 
-Retrieves the list of available languages.
+Lists the language codes that have translations.
 
 **Parameters:** None
 
-**Return Value:**
-- `Vec<String>`: Array of language codes
-
-**Usage Example:**
-```javascript
-const languages = await invoke('get_available_languages');
-// ["ja", "en"]
-```
-
----
+**Returns:** `Vec<String>`: e.g. `["en", "ja"]`
 
 ### get_language_names
 
-Retrieves language code and display name pairs.
+Returns pairs of language code and display name, ordered by code.
 
 **Parameters:** None
 
-**Return Value:**
-- `Vec<(String, String)>`: Array of (code, name) tuples
+**Returns:** `Vec<(String, String)>`: e.g. `[["en", "English"], ["ja", "日本語"]]`
 
-**Usage Example:**
-```javascript
-const languageNames = await invoke('get_language_names');
-// [["ja", "日本語"], ["en", "English"]]
-
-languageNames.forEach(([code, name]) => {
-    const option = document.createElement('option');
-    option.value = code;
-    option.textContent = name;
-    selectElement.appendChild(option);
-});
-```
+**Behavior:**
+- Each name is written in its own language and does not depend on the current language.
 
 ---
 
-## Encryption Management API
+## Encryption API
 
 ### list_encrypted_fields
 
-Retrieves a list of encrypted fields.
+Lists the fields registered for encryption. Administrators only.
 
 **Parameters:** None
 
-**Return Value:**
-- `Vec<String>`: Array of field names that are encrypted
+**Returns:** `Vec<Value>`: Array of objects with `field_id`, `table_name`, `column_name`, `description` and `is_active`
 
-**Usage Example:**
-```javascript
-const encryptedFields = await invoke('list_encrypted_fields');
-console.log('Encrypted fields:', encryptedFields);
-```
-
-**Use Cases:**
-- Identifying which fields are encrypted
-- Data migration
-- Security audits
-
----
+**Behavior:**
+- No screen uses it today, and no field is registered by default.
 
 ### register_encrypted_field
 
-Registers a field as encrypted.
+Registers a field for encryption. Administrators only.
 
 **Parameters:**
-- `field_name` (String): Field name to register
+- `table_name` (String): Table name
+- `column_name` (String): Column name
+- `description` (`Option<String>`): Description
 
-**Return Value:** None
+**Returns:** `i64`: Id of the registered field
 
-**Usage Example:**
-```javascript
-await invoke('register_encrypted_field', { 
-    fieldName: 'sensitive_data' 
-});
-```
-
-**Note:**
-- For managing encryption metadata
-- Usually not called from frontend
+**Behavior:**
+- Only a TEXT column of a table with `USER_ID` (other than `USERS`) that holds no value yet can be registered.
+- No screen uses it today.
 
 ---
 
@@ -396,64 +247,62 @@ await invoke('register_encrypted_field', {
 
 ### test_db_connection
 
-Tests the database connection.
+Checks the database connection.
 
 **Parameters:** None
 
-**Return Value:**
-- `bool`: `true` if connection successful, `false` otherwise
+**Returns:** `String`: `"Database connection successful!"`
 
-**Usage Example:**
-```javascript
-const isConnected = await invoke('test_db_connection');
-if (!isConnected) {
-    alert('Database connection failed');
-}
-```
+### center_window
 
-**Use Cases:**
-- Health checks
-- Startup diagnostics
-- Error troubleshooting
+Moves the window to the center of the screen.
 
----
+**Parameters:** None
 
-### adjust_window_size
+**Returns:** None
 
-Adjusts the window size.
+### fit_window_to_monitor
+
+For Linux. Resizes the window and centers it on its current monitor. Does nothing on other systems.
 
 **Parameters:**
-- `width` (f64): Width in pixels
-- `height` (f64): Height in pixels
+- `width` (f64): Requested width (logical pixels)
+- `height` (f64): Requested height (logical pixels)
 
-**Return Value:** None
+**Returns:** None
 
-**Usage Example:**
-```javascript
-await invoke('adjust_window_size', {
-    width: 1280,
-    height: 720
-});
-```
+**Behavior:**
+- Does nothing while the window is maximized or fullscreen.
+- The size is limited to the monitor (at least 800x600).
 
----
+### fit_window_to_monitor_windows
+
+The Windows version of `fit_window_to_monitor`. Does nothing on other systems.
+
+**Parameters:**
+- `width` (f64): Requested width (logical pixels)
+- `height` (f64): Requested height (logical pixels)
+
+**Returns:** None
+
+### deactivate_fcitx_ime
+
+Switches fcitx5 on Linux to direct input. Used by the username field of the login screen.
+
+**Parameters:** None
+
+**Returns:** None
+
+**Behavior:**
+- Succeeds without doing anything where fcitx5 is missing and on other systems.
 
 ### handle_quit
 
-Handles application quit process.
+Quits the application.
 
 **Parameters:** None
 
-**Return Value:** None
-
-**Usage Example:**
-```javascript
-await invoke('handle_quit');
-```
-
-**Note:**
-- Performs cleanup before closing
-- Usually called by window close handler
+**Returns:** None
 
 ---
 
@@ -461,281 +310,63 @@ await invoke('handle_quit');
 
 ### validate_password_frontend
 
-Validates a single password (frontend validation).
+Checks a password against the password rules.
 
 **Parameters:**
-- `password` (String): Password to validate
+- `password` (String): Password to check
 
-**Return Value:**
-- `Result<(), Vec<String>>`: Empty on success, array of error messages on failure
+**Returns:** None
 
-**Usage Example:**
-```javascript
-try {
-    await invoke('validate_password_frontend', { password });
-    // Validation passed
-} catch (errors) {
-    // Display errors
-    errors.forEach(error => {
-        console.error('Validation error:', error);
-    });
-}
-```
-
-**Validation Rules:**
-- Minimum 16 characters
-- Additional rules defined in validation service
-
----
+**Behavior:**
+- It must not be blank and must have at least 16 characters (`MIN_PASSWORD_LENGTH`).
 
 ### validate_passwords_frontend
 
-Validates password and confirmation match (frontend validation).
+Checks the password rules and that the confirmation matches.
 
 **Parameters:**
 - `password` (String): Password
-- `password_confirmation` (String): Confirmation password
+- `password_confirm` (String): Confirmation
 
-**Return Value:**
-- `Result<(), Vec<String>>`: Empty on success, array of error messages on failure
-
-**Usage Example:**
-```javascript
-try {
-    await invoke('validate_passwords_frontend', { 
-        password, 
-        passwordConfirmation 
-    });
-    // Passwords are valid and match
-} catch (errors) {
-    errors.forEach(error => {
-        alert(error);
-    });
-}
-```
-
-**Validation Rules:**
-- Both passwords must meet minimum requirements
-- Passwords must match
+**Returns:** None
 
 ---
 
-## Error Handling
+## Data structures
 
-### Common Error Patterns
+### User
 
-| Error Message | Cause | Solution |
-|--------------|-------|----------|
-| `"User not authenticated"` | Session not authenticated | Login required |
-| `"Failed to get i18n resource: ..."` | Translation key not found | Check key name |
-| `"Database connection failed"` | Database connection error | Check database |
-| `"Password too short"` | Password < 16 characters | Use longer password |
-| `"Passwords do not match"` | Confirmation doesn't match | Re-enter passwords |
-
-### Frontend Error Handling Example
-
-```javascript
-// Session authentication check
-async function checkAuth() {
-    try {
-        const isAuth = await invoke('is_session_authenticated');
-        if (!isAuth) {
-            window.location.href = 'index.html';
-        }
-    } catch (error) {
-        console.error('Auth check failed:', error);
-        window.location.href = 'index.html';
-    }
+```rust
+pub struct User {
+    pub user_id: i64,
+    pub name: String,
+    pub role: i64,
 }
+```
 
-// Translation loading
-async function loadTranslations(lang) {
-    try {
-        const translations = await invoke('get_translations', { language: lang });
-        applyTranslations(translations);
-    } catch (error) {
-        console.error('Failed to load translations:', error);
-        // Fallback to default language
-        const defaultTrans = await invoke('get_translations', { language: 'ja' });
-        applyTranslations(defaultTrans);
-    }
-}
+### SessionInfo
 
-// Password validation
-async function validatePasswordInput(password, confirmation) {
-    try {
-        await invoke('validate_passwords_frontend', { 
-            password, 
-            passwordConfirmation: confirmation 
-        });
-        return true;
-    } catch (errors) {
-        // Display all validation errors
-        const errorList = document.getElementById('error-list');
-        errorList.innerHTML = '';
-        errors.forEach(error => {
-            const li = document.createElement('li');
-            li.textContent = error;
-            errorList.appendChild(li);
-        });
-        return false;
-    }
+```rust
+pub struct SessionInfo {
+    pub source_screen: Option<String>,
+    pub category1_code: Option<String>,
+    pub modal_state: Option<String>,
 }
 ```
 
 ---
 
-## Usage Examples
+## Implementation files
 
-### Session Management
-
-```javascript
-// Login flow
-async function handleLogin(username, password) {
-    try {
-        const user = await invoke('login_user', { username, password });
-        
-        // Check if logged in
-        const currentUser = await invoke('get_current_session_user');
-        console.log('Logged in as:', currentUser.name);
-        
-        // Navigate to main screen
-        window.location.href = 'transaction-management.html';
-    } catch (error) {
-        alert(`Login failed: ${error}`);
-    }
-}
-
-// Logout
-async function handleLogout() {
-    await invoke('clear_session');
-    window.location.href = 'index.html';
-}
-
-// Screen navigation with source tracking
-async function navigateToCategoryManagement() {
-    await invoke('set_session_source_screen', { 
-        sourceScreen: 'transaction-management' 
-    });
-    window.location.href = 'category-management.html';
-}
-
-// Return to source screen
-async function returnToSource() {
-    const sourceScreen = await invoke('get_session_source_screen');
-    if (sourceScreen) {
-        await invoke('clear_session_source_screen');
-        window.location.href = `${sourceScreen}.html`;
-    } else {
-        window.location.href = 'transaction-management.html'; // Default
-    }
-}
-```
-
-### Password Validation
-
-```javascript
-// Form validation
-async function handlePasswordChange(event) {
-    event.preventDefault();
-    
-    const password = document.getElementById('password').value;
-    const confirmation = document.getElementById('password-confirmation').value;
-    
-    try {
-        await invoke('validate_passwords_frontend', { 
-            password, 
-            passwordConfirmation: confirmation 
-        });
-        
-        // Validation passed - proceed with password change
-        await invoke('change_password', { password });
-        alert('Password changed successfully');
-    } catch (errors) {
-        alert(`Validation failed:\n${errors.join('\n')}`);
-    }
-}
-```
-
-### Encryption
-
-```javascript
-// Check if field is encrypted
-async function isFieldEncrypted(fieldName) {
-    const encryptedFields = await invoke('list_encrypted_fields');
-    return encryptedFields.includes(fieldName);
-}
-
-// Display encrypted data warning
-async function showEncryptedFieldWarning() {
-    const encryptedFields = await invoke('list_encrypted_fields');
-    if (encryptedFields.length > 0) {
-        console.log('Encrypted fields:', encryptedFields.join(', '));
-    }
-}
-```
-
----
-
-## Security Considerations
-
-### Session Management
-
-1. **Authentication check**: Always verify on page load
-2. **Automatic logout**: Clear session on browser close
-3. **Timeout**: Consider implementing session timeout
-
-### Password Handling
-
-1. **Minimum length**: 16 characters enforced
-2. **Never log passwords**: Don't output to console
-3. **Server-side validation**: Frontend validation is supplementary
-
-### Encryption
-
-1. **Encrypted fields**: Memos and sensitive data
-2. **Field registration**: Managed by system
-3. **Audit trail**: Track encrypted field access
-
----
-
-## Test Coverage
-
-**SessionService:**
-- ✅ User session management
-- ✅ SessionInfo management
-- ✅ Authentication check
-- ✅ Session clear
-
-**I18nService:**
-- ✅ Translation retrieval
-- ✅ Multi-language support
-- ✅ Category-based retrieval
-- ✅ Available languages
-
-**ValidationService:**
-- ✅ Password validation
-- ✅ Password confirmation matching
-- ✅ Minimum length enforcement
-
----
-
-## Related Documents
-
-### Implementation Files
-
-- Session Service: `src/services/session.rs`
-- I18n Service: `src/services/i18n.rs`
-- Validation Service: `src/validation.rs`
-- Tauri Commands: `src/lib.rs`
-
-### Other API References
-
-- [Authentication API](./API_AUTH.md) - Login/Setup
-- [User Management API](./API_USER.md) - User CRUD operations
-- [Settings API](./API_SETTINGS.md) - Language and font settings
-
----
-
-**Change History:**
-- 2025-12-05: Created (based on implementation code)
+- `src/commands/auth.rs`
+- `src/commands/encryption.rs`
+- `src/commands/i18n.rs`
+- `src/commands/session.rs`
+- `src/commands/window.rs`
+- `src/api_error.rs`
+- `src/validation.rs`
+- `src/services/session.rs`
+- `src/services/i18n.rs`
+- `src/services/encryption.rs`
+- `src/types/auth.rs`
+- `src/types/session.rs`

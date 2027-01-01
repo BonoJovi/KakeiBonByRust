@@ -7,7 +7,9 @@ import { setupLanguageMenuHandlers, setupLanguageMenu } from './language-menu.js
 import * as session from './session.js';
 import { showToast } from './toast.js';
 import { HTML_FILES } from './html-files.js';
-import { formatApiError, API_ERROR_CODES } from './master-crud.js';
+import { formatApiError } from './master-crud.js';
+import { showRecoveryCode, hideRecoveryCode, setupAdminRecovery, formatPasswordResetNotice } from './admin-recovery.js';
+import { AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS, AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED, AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
 
 // PR14 (Fable-5 #21): map an auth-error object from the backend to a
 // localised toast. Auth commands return structured `ApiError { code,
@@ -17,9 +19,6 @@ import { formatApiError, API_ERROR_CODES } from './master-crud.js';
 // working for the two check paths in `validate_password`. Returns
 // `null` for unclassified errors so the caller can fall back to a
 // generic prefix + `formatApiError(err)`.
-const AUTH_ERROR_CODE_AUTH_INVALID_CREDENTIALS = 'auth_invalid_credentials';
-const AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED = 'auth_setup_completed';
-
 function mapAuthErrorCode(err) {
     if (!err || typeof err !== 'object') return null;
     switch (err.code) {
@@ -27,20 +26,22 @@ function mapAuthErrorCode(err) {
             return i18n.t('error.invalid_credentials');
         case AUTH_ERROR_CODE_AUTH_SETUP_COMPLETED:
             return i18n.t('error.setup_completed');
+        case AUTH_ERROR_CODE_ADMIN_LOGIN_REQUIRED:
+            return i18n.t('error.admin_login_required');
         case API_ERROR_CODES.VALIDATION: {
-            const msg = String(err.message || '');
+            const message = String(err.message || '');
             // Latent-audit L25: the backend now also validates the username
             // ("Username cannot be empty"), so tell the fields apart by the
             // message's leading label instead of matching 'cannot be empty'
             // alone — that used to report a blank username as a blank
             // password.
-            if (msg.startsWith('Username') && msg.includes('cannot be empty')) {
+            if (message.startsWith('Username') && message.includes('cannot be empty')) {
                 return i18n.t('error.username_required');
             }
-            if (msg.startsWith('Password') && msg.includes('cannot be empty')) {
+            if (message.startsWith('Password') && message.includes('cannot be empty')) {
                 return i18n.t('error.password_empty');
             }
-            if (msg.startsWith('Password') && msg.includes('at least')) {
+            if (message.startsWith('Password') && message.includes('at least')) {
                 return i18n.t('error.password_too_short');
             }
             return null;
@@ -62,6 +63,12 @@ let loginGeneration = 0;
 
 console.log('menu.js loaded');
 
+// The menu bar item with this data-action (one of MENU_ACTIONS) inside
+// `container`, or null when that menu does not have it.
+export function getMenuItem(container, action) {
+    return container.querySelector(`.dropdown-item[data-action="${action}"]`);
+}
+
 // Create menu bar dynamically based on page type
 export function createMenuBar(pageType = 'management') {
     const menuBar = document.getElementById('menu-bar');
@@ -71,24 +78,24 @@ export function createMenuBar(pageType = 'management') {
     
     if (pageType === 'index') {
         fileMenuItems = `
-            <div class="dropdown-item" data-i18n="menu.logout">Logout</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.LOGOUT}" data-i18n="menu.logout">Logout</div>
             <div class="dropdown-separator"></div>
-            <div class="dropdown-item" data-i18n="menu.quit">Quit</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.QUIT}" data-i18n="menu.quit">Quit</div>
         `;
     } else if (pageType === 'transaction-detail') {
         fileMenuItems = `
-            <div class="dropdown-item" data-i18n="menu.back_to_transactions">Back to Transactions</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.BACK_TO_TRANSACTIONS}" data-i18n="menu.back_to_transactions">Back to Transactions</div>
             <div class="dropdown-separator"></div>
-            <div class="dropdown-item" data-i18n="menu.logout">Logout</div>
-            <div class="dropdown-item" data-i18n="menu.quit">Quit</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.LOGOUT}" data-i18n="menu.logout">Logout</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.QUIT}" data-i18n="menu.quit">Quit</div>
         `;
     } else {
         // Default for management screens
         fileMenuItems = `
-            <div class="dropdown-item" data-i18n="menu.back_to_main">Back to Main</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.BACK_TO_MAIN}" data-i18n="menu.back_to_main">Back to Main</div>
             <div class="dropdown-separator"></div>
-            <div class="dropdown-item" data-i18n="menu.logout">Logout</div>
-            <div class="dropdown-item" data-i18n="menu.quit">Quit</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.LOGOUT}" data-i18n="menu.logout">Logout</div>
+            <div class="dropdown-item" data-action="${MENU_ACTIONS.QUIT}" data-i18n="menu.quit">Quit</div>
         `;
     }
     
@@ -105,26 +112,26 @@ export function createMenuBar(pageType = 'management') {
                 <div class="dropdown-item has-submenu">
                     <span data-i18n="menu.master_data">Master Data</span>
                     <div class="submenu">
-                        <div class="dropdown-item" data-i18n="menu.user_management">User Management</div>
-                        <div class="dropdown-item" data-i18n="menu.category_management">Category Management</div>
-                        <div class="dropdown-item" data-i18n="menu.account_management">Account Management</div>
-                        <div class="dropdown-item" data-i18n="menu.shop_management">Shop Management</div>
-                        <div class="dropdown-item" data-i18n="menu.manufacturer_management">Manufacturer Management</div>
-                        <div class="dropdown-item" data-i18n="menu.product_management">Product Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.USER_MANAGEMENT}" data-i18n="menu.user_management">User Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.CATEGORY_MANAGEMENT}" data-i18n="menu.category_management">Category Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.ACCOUNT_MANAGEMENT}" data-i18n="menu.account_management">Account Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.SHOP_MANAGEMENT}" data-i18n="menu.shop_management">Shop Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.MANUFACTURER_MANAGEMENT}" data-i18n="menu.manufacturer_management">Manufacturer Management</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.PRODUCT_MANAGEMENT}" data-i18n="menu.product_management">Product Management</div>
                     </div>
                 </div>
-                <div class="dropdown-item" data-i18n="menu.transaction_management">Transaction Management</div>
-                <div class="dropdown-item" data-i18n="menu.recurring_rule">Recurring Rule</div>
+                <div class="dropdown-item" data-action="${MENU_ACTIONS.TRANSACTION_MANAGEMENT}" data-i18n="menu.transaction_management">Transaction Management</div>
+                <div class="dropdown-item" data-action="${MENU_ACTIONS.RECURRING_RULE}" data-i18n="menu.recurring_rule">Recurring Rule</div>
                 <div class="dropdown-item has-submenu">
                     <span data-i18n="menu.reports">Reports</span>
                     <div class="submenu">
-                        <div class="dropdown-item" data-i18n="menu.dashboard">Dashboard</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.DASHBOARD}" data-i18n="menu.dashboard">Dashboard</div>
                         <div class="dropdown-separator"></div>
-                        <div class="dropdown-item" data-i18n="menu.aggregation_daily">Daily Aggregation</div>
-                        <div class="dropdown-item" data-i18n="menu.aggregation_weekly">Weekly Aggregation</div>
-                        <div class="dropdown-item" data-i18n="menu.aggregation">Monthly Aggregation</div>
-                        <div class="dropdown-item" data-i18n="menu.aggregation_yearly">Yearly Aggregation</div>
-                        <div class="dropdown-item" data-i18n="menu.aggregation_period">Period Aggregation</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.AGGREGATION_DAILY}" data-i18n="menu.aggregation_daily">Daily Aggregation</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.AGGREGATION_WEEKLY}" data-i18n="menu.aggregation_weekly">Weekly Aggregation</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.AGGREGATION_MONTHLY}" data-i18n="menu.aggregation">Monthly Aggregation</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.AGGREGATION_YEARLY}" data-i18n="menu.aggregation_yearly">Yearly Aggregation</div>
+                        <div class="dropdown-item" data-action="${MENU_ACTIONS.AGGREGATION_PERIOD}" data-i18n="menu.aggregation_period">Period Aggregation</div>
                     </div>
                 </div>
             </div>
@@ -204,6 +211,14 @@ document.addEventListener('DOMContentLoaded', async function() {
         checkSetupNeeded();
     }
     
+    setupFileMenu(isIndexPage);
+
+    setupAdminMenu();
+});
+
+// The File menu's dropdown and the click that closes every dropdown. Its
+// items get handlers here only on the index page; other pages set their own.
+function setupFileMenu(isIndexPage) {
     const fileMenu = document.getElementById('file-menu');
     const fileDropdown = document.getElementById('file-dropdown');
     
@@ -269,8 +284,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         // Add event listeners to dropdown items (only for index page)
         // Other pages (dashboard, management) handle their own file menu handlers
         if (isIndexPage) {
-            const logoutItem = fileDropdown.querySelector('.dropdown-item:nth-child(1)');
-            const quitItem = fileDropdown.querySelector('.dropdown-item:nth-child(3)');
+            const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
+            const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
 
             if (logoutItem) {
                 logoutItem.addEventListener('click', function(e) {
@@ -290,8 +305,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     } else {
         console.error('Elements not found!');
     }
-    
-    // Setup admin menu
+}
+
+function setupAdminMenu() {
     const adminMenu = document.getElementById('admin-menu');
     const adminDropdown = document.getElementById('admin-dropdown');
     
@@ -324,70 +340,12 @@ document.addEventListener('DOMContentLoaded', async function() {
             e.stopPropagation();
         });
         
-        // Master Data submenu items
-        const masterDataSubmenu = adminDropdown.querySelector('.has-submenu:first-child .submenu');
-        if (masterDataSubmenu) {
-            const submenuItems = masterDataSubmenu.querySelectorAll('.dropdown-item');
-            
-            // User Management
-            if (submenuItems[0]) {
-                submenuItems[0].addEventListener('click', function(e) {
-                    console.log('User Management item clicked');
-                    window.location.href = HTML_FILES.USER_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Category Management
-            if (submenuItems[1]) {
-                submenuItems[1].addEventListener('click', function(e) {
-                    console.log('Category Management item clicked');
-                    window.location.href = HTML_FILES.CATEGORY_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Account Management
-            if (submenuItems[2]) {
-                submenuItems[2].addEventListener('click', function(e) {
-                    console.log('Account Management item clicked');
-                    window.location.href = HTML_FILES.ACCOUNT_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Shop Management
-            if (submenuItems[3]) {
-                submenuItems[3].addEventListener('click', function(e) {
-                    console.log('Shop Management item clicked');
-                    window.location.href = HTML_FILES.SHOP_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Manufacturer Management
-            if (submenuItems[4]) {
-                submenuItems[4].addEventListener('click', function(e) {
-                    console.log('Manufacturer Management item clicked');
-                    window.location.href = HTML_FILES.MANUFACTURER_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-            
-            // Product Management
-            if (submenuItems[5]) {
-                submenuItems[5].addEventListener('click', function(e) {
-                    console.log('Product Management item clicked');
-                    window.location.href = HTML_FILES.PRODUCT_MANAGEMENT;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-        }
+        setupMasterDataSubmenu(adminDropdown);
         
         // Transaction Management (direct item between two has-submenu items)
-        const transactionMgmtItem = adminDropdown.querySelector('.dropdown-item:not(.has-submenu)[data-i18n="menu.transaction_management"]');
-        if (transactionMgmtItem) {
-            transactionMgmtItem.addEventListener('click', function(e) {
+        const transactionManagementItem = getMenuItem(adminDropdown, MENU_ACTIONS.TRANSACTION_MANAGEMENT);
+        if (transactionManagementItem) {
+            transactionManagementItem.addEventListener('click', function(e) {
                 console.log('Transaction Management item clicked');
                 window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
                 adminDropdown.classList.remove('show');
@@ -395,7 +353,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
 
         // Recurring Rule (v2.1.0)
-        const recurringRuleItem = adminDropdown.querySelector('.dropdown-item:not(.has-submenu)[data-i18n="menu.recurring_rule"]');
+        const recurringRuleItem = getMenuItem(adminDropdown, MENU_ACTIONS.RECURRING_RULE);
         if (recurringRuleItem) {
             recurringRuleItem.addEventListener('click', function(e) {
                 console.log('Recurring Rule item clicked');
@@ -404,65 +362,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             });
         }
 
-        // Reports submenu items
-        const reportsSubmenu = adminDropdown.querySelector('.has-submenu:last-child .submenu');
-        if (reportsSubmenu) {
-            const reportItems = reportsSubmenu.querySelectorAll('.dropdown-item');
-
-            // Dashboard
-            if (reportItems[0]) {
-                reportItems[0].addEventListener('click', function(e) {
-                    console.log('Dashboard item clicked');
-                    window.location.href = HTML_FILES.DASHBOARD;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Daily Aggregation
-            if (reportItems[1]) {
-                reportItems[1].addEventListener('click', function(e) {
-                    console.log('Daily Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_DAILY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Weekly Aggregation
-            if (reportItems[2]) {
-                reportItems[2].addEventListener('click', function(e) {
-                    console.log('Weekly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_WEEKLY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Monthly Aggregation
-            if (reportItems[3]) {
-                reportItems[3].addEventListener('click', function(e) {
-                    console.log('Monthly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Yearly Aggregation
-            if (reportItems[4]) {
-                reportItems[4].addEventListener('click', function(e) {
-                    console.log('Yearly Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_YEARLY;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-
-            // Period Aggregation
-            if (reportItems[5]) {
-                reportItems[5].addEventListener('click', function(e) {
-                    console.log('Period Aggregation item clicked');
-                    window.location.href = HTML_FILES.AGGREGATION_PERIOD;
-                    adminDropdown.classList.remove('show');
-                });
-            }
-        }
+        setupReportsSubmenu(adminDropdown);
     }
     
     // Setup login form
@@ -482,9 +382,45 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (userSetupForm) {
         userSetupForm.addEventListener('submit', handleUserSetup);
     }
+
+    // "Forgot the administrator password?" on the login form
+    setupAdminRecovery();
     
     applyFontSize();
-});
+}
+
+// Admin menu item that opens a page: go there and close the dropdown.
+function setupAdminPageItem(adminDropdown, action, page) {
+    const item = getMenuItem(adminDropdown, action);
+    if (!item) {
+        return;
+    }
+    item.addEventListener('click', function(e) {
+        console.log(`Admin menu item clicked: ${action}`);
+        window.location.href = page;
+        adminDropdown.classList.remove('show');
+    });
+}
+
+// Master Data submenu items
+function setupMasterDataSubmenu(adminDropdown) {
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.USER_MANAGEMENT, HTML_FILES.USER_MANAGEMENT);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.CATEGORY_MANAGEMENT, HTML_FILES.CATEGORY_MANAGEMENT);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.ACCOUNT_MANAGEMENT, HTML_FILES.ACCOUNT_MANAGEMENT);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.SHOP_MANAGEMENT, HTML_FILES.SHOP_MANAGEMENT);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.MANUFACTURER_MANAGEMENT, HTML_FILES.MANUFACTURER_MANAGEMENT);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.PRODUCT_MANAGEMENT, HTML_FILES.PRODUCT_MANAGEMENT);
+}
+
+// Reports submenu items
+function setupReportsSubmenu(adminDropdown) {
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.DASHBOARD, HTML_FILES.DASHBOARD);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.AGGREGATION_DAILY, HTML_FILES.AGGREGATION_DAILY);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.AGGREGATION_WEEKLY, HTML_FILES.AGGREGATION_WEEKLY);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.AGGREGATION_MONTHLY, HTML_FILES.AGGREGATION);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.AGGREGATION_YEARLY, HTML_FILES.AGGREGATION_YEARLY);
+    setupAdminPageItem(adminDropdown, MENU_ACTIONS.AGGREGATION_PERIOD, HTML_FILES.AGGREGATION_PERIOD);
+}
 
 async function checkSetupNeeded() {
     const adminSetup = document.getElementById('admin-setup');
@@ -555,7 +491,7 @@ async function handleAdminSetup(e) {
     
     // Characters (code points), like the backend's chars().count()
     // (latent-audit L31).
-    if ([...password].length < 16) {
+    if ([...password].length < MIN_PASSWORD_LENGTH) {
         messageDiv.textContent = i18n.t('error.password_too_short');
         messageDiv.className = 'message error';
         return;
@@ -573,15 +509,15 @@ async function handleAdminSetup(e) {
             password: password
         });
         
-        console.log('Admin registration result:', result);
         messageDiv.textContent = i18n.t('admin.registration_success');
         messageDiv.className = 'message success';
-        
-        setTimeout(() => {
-            document.getElementById('admin-setup').classList.add('hidden');
+
+        // The recovery code is shown once, before the login form.
+        document.getElementById('admin-setup').classList.add('hidden');
+        showRecoveryCode(result.recovery_code, () => {
             document.getElementById('login-form').classList.remove('hidden');
             document.getElementById('username')?.focus();
-        }, 2000);
+        });
         
     } catch (error) {
         console.error('Admin registration error:', error);
@@ -624,7 +560,7 @@ async function handleUserSetup(e) {
     
     // Characters (code points), like the backend's chars().count()
     // (latent-audit L31).
-    if ([...password].length < 16) {
+    if ([...password].length < MIN_PASSWORD_LENGTH) {
         messageDiv.textContent = i18n.t('error.password_too_short');
         messageDiv.className = 'message error';
         return;
@@ -674,13 +610,28 @@ async function handleLoginSubmit(e) {
             password: password
         });
         
-        console.log('Login result:', user);
         
         messageDiv.textContent = i18n.t('login.success') + ' ' + i18n.t('login.welcome', { name: user.name });
         messageDiv.className = 'message success';
+
+        // Until the user replaces a password the administrator set, say so
+        // at every login (it stays on screen until closed).
+        if (user.password_reset_dt) {
+            showToast(formatPasswordResetNotice(user.password_reset_dt), { variant: 'warning', duration: 0 });
+        }
         
         isLoggedIn = true;
         const generation = ++loginGeneration;
+
+        // The administrator's first login after upgrading from the
+        // single-database version creates their recovery code: shown once,
+        // before anything else.
+        if (user.recovery_code) {
+            document.getElementById('login-form').classList.add('hidden');
+            await new Promise((resolve) => showRecoveryCode(user.recovery_code, resolve));
+            if (generation !== loginGeneration) return; // logged out meanwhile
+            document.getElementById('login-form').classList.remove('hidden');
+        }
         
         // Check if user setup is needed
         const needsUserSetup = await invoke('check_needs_user_setup');
@@ -744,6 +695,9 @@ async function handleLogout() {
         document.getElementById('login-message').textContent = '';
         loginForm.classList.remove('hidden');
         appContent.classList.add('hidden');
+        // A recovery code shown at the administrator's first login after
+        // the upgrade must not stay for the next person.
+        hideRecoveryCode();
         // The setup forms are for a logged-in admin; leaving one on screen
         // next to the login form lets it be submitted without a session
         // (scan2-C6).
@@ -810,9 +764,9 @@ export function setupFileMenuHandlers() {
     }
     fileDropdown.dataset.itemsInitialized = 'true';
 
-    const backToMainItem = fileDropdown.querySelector('[data-i18n="menu.back_to_main"]');
-    const logoutItem = fileDropdown.querySelector('[data-i18n="menu.logout"]');
-    const quitItem = fileDropdown.querySelector('[data-i18n="menu.quit"]');
+    const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
+    const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
+    const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
 
     if (backToMainItem) {
         backToMainItem.addEventListener('click', (e) => {

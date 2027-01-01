@@ -24,7 +24,7 @@ First, verify that the correct database file is being used.
 
 ```bash
 # Official database file location
-ls -lh $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -lh $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # Check for leftover development databases in project
 find . -name "*.db" -o -name "*.sqlite*" 2>/dev/null | grep -v target
@@ -35,13 +35,13 @@ Inspect the database directly using SQLite.
 
 ```bash
 # Check if a specific key exists
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE 
    FROM I18N_RESOURCES 
    WHERE RESOURCE_KEY = 'menu.admin';"
 
 # Check all keys starting with menu.
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE 
    FROM I18N_RESOURCES 
    WHERE RESOURCE_KEY LIKE 'menu.%' 
@@ -56,7 +56,7 @@ Verify that the code references the correct database file.
 grep -r "Connection::open" src/db.rs
 
 # Check database path definitions
-grep -r "DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
+grep -r "COMMON_DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
 ```
 
 ### Common Causes and Solutions
@@ -65,7 +65,7 @@ grep -r "DB_FILE_NAME\|DB_DIR_NAME" src/consts.rs
 
 **Verification:**
 ```bash
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 \
   "SELECT COUNT(*) FROM I18N_RESOURCES WHERE RESOURCE_KEY = 'menu.admin';"
 ```
 
@@ -73,7 +73,7 @@ sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 \
 Add the translation resource to the database.
 
 ```bash
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 << 'EOF'
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 << 'EOF'
 INSERT INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, ENTRY_DT) 
 VALUES 
   ((SELECT COALESCE(MAX(RESOURCE_ID), 0) + 1 FROM I18N_RESOURCES), 
@@ -86,7 +86,7 @@ EOF
 #### Cause 2: Database File Path Inconsistency
 
 **Symptoms:**
-- Mixed use of development database (`src-tauri/kakeibo.db`, etc.) and production database (`$HOME/.kakeibon/KakeiBonDB.sqlite3`)
+- Mixed use of development database (`src-tauri/kakeibo.db`, etc.) and production database (`$HOME/.kakeibon/KakeiBonCommon.sqlite3`)
 - Code uses hardcoded paths
 
 **Verification:**
@@ -103,25 +103,25 @@ Connection::open(get_db_path())?
 1. Define constants in `src/consts.rs`
 ```rust
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 ```
 
 2. Implement database path helper function in `src/db.rs`
 ```rust
 use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
+use crate::consts::{DB_DIR_NAME, COMMON_DB_FILE_NAME};
 
 fn get_db_path() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(DB_DIR_NAME)
-        .join(DB_FILE_NAME)
+        .join(COMMON_DB_FILE_NAME)
 }
 ```
 
 3. Remove unnecessary development databases
 ```bash
-rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonDB.sqlite3
+rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonCommon.sqlite3
 ```
 
 #### Cause 3: Current Directory Issue
@@ -135,7 +135,7 @@ rm -f kakeibo.db src-tauri/kakeibo.db KakeiBonDB.sqlite3
 pwd
 
 # Check for multiple database files
-find . -name "kakeibo.db" -o -name "KakeiBonDB.sqlite3"
+find . -name "kakeibo.db" -o -name "KakeiBonCommon.sqlite3"
 ```
 
 **Solution:**
@@ -236,7 +236,7 @@ fn log_to_file(message: &str) {
 
 When an issue occurs, check in the following order:
 
-- [ ] Official database file exists (`$HOME/.kakeibon/KakeiBonDB.sqlite3`)
+- [ ] Official database file exists (`$HOME/.kakeibon/KakeiBonCommon.sqlite3`)
 - [ ] Database file is not empty (check size with `ls -lh`)
 - [ ] Translation resources are registered in database (SQL check)
 - [ ] Code uses correct database path
@@ -312,7 +312,7 @@ ls -la $HOME/.kakeibon/
 3. Check permissions
 ```bash
 chmod 700 $HOME/.kakeibon
-chmod 600 $HOME/.kakeibon/KakeiBonDB.sqlite3
+chmod 600 $HOME/.kakeibon/KakeiBonCommon.sqlite3 $HOME/.kakeibon/users/*.sqlite3
 ```
 
 ### Database Lock Error
@@ -337,11 +337,7 @@ ps aux | grep kakeibon
 killall kakeibon
 ```
 
-3. Remove lock files (last resort)
-```bash
-rm -f $HOME/.kakeibon/KakeiBonDB.sqlite3-shm
-rm -f $HOME/.kakeibon/KakeiBonDB.sqlite3-wal
-```
+3. Quit every copy of the app and start it again. Do not delete the `-wal` / `-shm` files: `-wal` can hold changes not yet written to the main file, and deleting it loses them
 
 ---
 
@@ -464,7 +460,7 @@ If you encounter problems, check the following in order:
 ### Basic Checks
 - [ ] Using latest version
 - [ ] System requirements met
-- [ ] Database file exists normally (`$HOME/.kakeibon/KakeiBonDB.sqlite3`)
+- [ ] Database file exists normally (`$HOME/.kakeibon/KakeiBonCommon.sqlite3`)
 - [ ] Sufficient disk space
 
 ### Application Checks

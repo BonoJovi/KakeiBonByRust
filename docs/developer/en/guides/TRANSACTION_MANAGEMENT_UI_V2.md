@@ -1,5 +1,7 @@
 # Transaction Management Screen Implementation Document (V2)
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 This document records the latest implementation of KakeiBon's transaction management functionality.

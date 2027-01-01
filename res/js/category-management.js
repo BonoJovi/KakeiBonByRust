@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
-import { confirmDialog } from './confirm-dialog.js';
 import { setupLanguageMenu, setupLanguageMenuHandlers } from './language-menu.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
@@ -9,17 +8,13 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_I18N_NAME_LEN } from './consts.js';
+import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
 import { escapeHtml } from './escape-html.js';
-import { mapMasterErrorCode, API_ERROR_CODES, formatApiError } from './master-crud.js';
-
-// Category level constants
-const LEVEL_CATEGORY1 = 1;
-const LEVEL_CATEGORY2 = 2;
-const LEVEL_CATEGORY3 = 3;
+import { mapMasterErrorCode, formatApiError } from './master-crud.js';
+import { moveCategoryUp, moveCategoryDown, hideCategory, showCategory } from './category-management-actions.js';
 
 let categories = [];
 let expandedCategories = new Set();
@@ -111,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 function initModals() {
     // Wire bounded-field counters + live error clearing for all 6 i18n name
-    // inputs (cat1/cat2/cat3 × ja/en). Counters survive multiple modal
+    // inputs (category1/category2/category3 × ja/en). Counters survive multiple modal
     // open/close cycles thanks to attachCharCounter's idempotent guard.
     setupCategoryNameCounters();
 
@@ -213,13 +208,12 @@ function setupCategoryNameCounters() {
         'category3-name-ja', 'category3-name-en',
     ];
     for (const id of ids) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        attachCharCounter(el, MAX_I18N_NAME_LEN);
-        el.addEventListener('input', () => clearValidationError(el));
+        const element = document.getElementById(id);
+        if (!element) continue;
+        attachCharCounter(element, MAX_I18N_NAME_LEN);
+        element.addEventListener('input', () => clearValidationError(element));
     }
 }
-
 
 function setupMenuHandlers() {
     const fileMenu = document.getElementById('file-menu');
@@ -249,7 +243,7 @@ function setupMenuHandlers() {
         }
         
         // Back to main
-        const backToMainItem = fileDropdown.querySelector('.dropdown-item:nth-child(1)');
+        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
         if (backToMainItem) {
             backToMainItem.addEventListener('click', function() {
                 window.location.href = HTML_FILES.INDEX;
@@ -257,7 +251,7 @@ function setupMenuHandlers() {
         }
         
         // Logout
-        const logoutItem = fileDropdown.querySelector('.dropdown-item:nth-child(3)');
+        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
         if (logoutItem) {
             logoutItem.addEventListener('click', function() {
                 fileDropdown.classList.remove('show');
@@ -266,7 +260,7 @@ function setupMenuHandlers() {
         }
         
         // Quit
-        const quitItem = fileDropdown.querySelector('.dropdown-item:nth-child(4)');
+        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
         if (quitItem) {
             quitItem.addEventListener('click', function() {
                 fileDropdown.classList.remove('show');
@@ -285,7 +279,6 @@ function setupMenuHandlers() {
         document.body.dataset.globalClickHandlerInitialized = 'true';
     }
 }
-
 
 function setupModalHandlers() {
     // Category1 modal handlers (not yet migrated to Modal class)
@@ -342,7 +335,6 @@ async function loadCategories() {
     }
 }
 
-
 function renderCategoryTree() {
     const treeContainer = document.getElementById('category-tree');
     treeContainer.innerHTML = '';
@@ -353,8 +345,8 @@ function renderCategoryTree() {
         return;
     }
     
-    categories.forEach((cat1, index) => {
-        const element = renderCategory1(cat1, index, categories.length);
+    categories.forEach((category1, index) => {
+        const element = renderCategory1(category1, index, categories.length);
         treeContainer.appendChild(element);
     });
 }
@@ -387,14 +379,14 @@ function renderCategory1(categoryTree, index, total) {
     
     // Add event listeners
     const expandIcon = div.querySelector('.expand-icon');
-    const categoryNameElem = div.querySelector('.category-name');
+    const categoryNameEl = div.querySelector('.category-name');
     
     if (expandIcon && hasChildren) {
         expandIcon.addEventListener('click', () => toggleCategory(`cat1-${category.category1_code}`));
     }
     
-    if (categoryNameElem && hasChildren) {
-        categoryNameElem.addEventListener('dblclick', () => toggleCategory(`cat1-${category.category1_code}`));
+    if (categoryNameEl && hasChildren) {
+        categoryNameEl.addEventListener('dblclick', () => toggleCategory(`cat1-${category.category1_code}`));
     }
     
     // Add action button event listeners
@@ -407,8 +399,8 @@ function renderCategory1(categoryTree, index, total) {
         childrenDiv.id = `cat1-${category.category1_code}-children`;
         
         const visible = visibleSiblings(categoryTree.children, (c) => c.category2);
-        categoryTree.children.forEach((cat2Tree) => {
-            const childElement = renderCategory2(cat2Tree, category.category1_code, visible.indexOf(cat2Tree), visible.length);
+        categoryTree.children.forEach((category2Tree) => {
+            const childElement = renderCategory2(category2Tree, category.category1_code, visible.indexOf(category2Tree), visible.length);
             childrenDiv.appendChild(childElement);
         });
         
@@ -424,10 +416,10 @@ function visibleSiblings(children, categoryOf) {
     return children.filter((c) => categoryOf(c).is_disabled !== 1);
 }
 
-function renderCategory2(cat2Tree, parent1Code, index, total) {
-    const category = cat2Tree.category2;
+function renderCategory2(category2Tree, parent1Code, index, total) {
+    const category = category2Tree.category2;
     const isExpanded = expandedCategories.has(`cat2-${category.category2_code}`);
-    const hasChildren = cat2Tree.children && cat2Tree.children.length > 0;
+    const hasChildren = category2Tree.children && category2Tree.children.length > 0;
     const isDisabled = category.is_disabled === 1;
 
     const div = document.createElement('div');
@@ -480,14 +472,14 @@ function renderCategory2(cat2Tree, parent1Code, index, total) {
     
     // Add event listeners
     const expandIcon = div.querySelector('.expand-icon');
-    const categoryNameElem = div.querySelector('.category-name');
+    const categoryNameEl = div.querySelector('.category-name');
     
     if (expandIcon && hasChildren) {
         expandIcon.addEventListener('click', () => toggleCategory(`cat2-${category.category2_code}`));
     }
     
-    if (categoryNameElem && hasChildren) {
-        categoryNameElem.addEventListener('dblclick', () => toggleCategory(`cat2-${category.category2_code}`));
+    if (categoryNameEl && hasChildren) {
+        categoryNameEl.addEventListener('dblclick', () => toggleCategory(`cat2-${category.category2_code}`));
     }
     
     addActionListeners(div);
@@ -498,9 +490,9 @@ function renderCategory2(cat2Tree, parent1Code, index, total) {
         childrenDiv.className = `category-children ${isExpanded ? '' : 'collapsed'}`;
         childrenDiv.id = `cat2-${category.category2_code}-children`;
 
-        const visible = visibleSiblings(cat2Tree.children, (c) => c);
-        cat2Tree.children.forEach((cat3) => {
-            const childElement = renderCategory3(cat3, parent1Code, category.category2_code, visible.indexOf(cat3), visible.length);
+        const visible = visibleSiblings(category2Tree.children, (c) => c);
+        category2Tree.children.forEach((category3) => {
+            const childElement = renderCategory3(category3, parent1Code, category.category2_code, visible.indexOf(category3), visible.length);
             childrenDiv.appendChild(childElement);
         });
 
@@ -566,17 +558,17 @@ function renderCategory3(category, parent1Code, parent2Code, index, total) {
 
 function addActionListeners(element) {
     const buttons = element.querySelectorAll('[data-action]');
-    buttons.forEach(btn => {
-        btn.addEventListener('click', async (e) => {
+    buttons.forEach(button => {
+        button.addEventListener('click', async (e) => {
             e.stopPropagation();
-            const action = btn.dataset.action;
-            const level = parseInt(btn.dataset.level);
-            const category1Code = btn.dataset.category1Code;
-            const category2Code = btn.dataset.category2Code;
-            const category3Code = btn.dataset.category3Code;
+            const action = button.dataset.action;
+            const level = parseInt(button.dataset.level);
+            const category1Code = button.dataset.category1Code;
+            const category2Code = button.dataset.category2Code;
+            const category3Code = button.dataset.category3Code;
             
             // Get the appropriate category code based on level
-            const categoryCode = level === LEVEL_CATEGORY3 ? category3Code : (level === LEVEL_CATEGORY2 ? category2Code : btn.dataset.categoryCode);
+            const categoryCode = level === LEVEL_CATEGORY3 ? category3Code : (level === LEVEL_CATEGORY2 ? category2Code : button.dataset.categoryCode);
             
             switch (action) {
                 case 'add-child':
@@ -586,16 +578,16 @@ function addActionListeners(element) {
                     openEditModal(categoryCode, category1Code, category2Code, level);
                     break;
                 case 'move-up':
-                    await moveCategoryUp(categoryCode, category1Code, category2Code, level);
+                    await moveCategoryUp(categoryCode, category1Code, category2Code, level, loadCategories);
                     break;
                 case 'move-down':
-                    await moveCategoryDown(categoryCode, category1Code, category2Code, level);
+                    await moveCategoryDown(categoryCode, category1Code, category2Code, level, loadCategories);
                     break;
                 case 'hide':
-                    await hideCategory(category1Code, category2Code, category3Code, level, btn.dataset.hasChildren === 'true');
+                    await hideCategory(category1Code, category2Code, category3Code, level, button.dataset.hasChildren === 'true', loadCategories);
                     break;
                 case 'show':
-                    await showCategory(category1Code, category2Code, category3Code, level);
+                    await showCategory(category1Code, category2Code, category3Code, level, loadCategories);
                     break;
             }
         });
@@ -709,10 +701,10 @@ async function openEditModal(categoryCode, category1Code, category2Code, level) 
             return;
         }
 
-        const errorMsg = i18n.t('category_mgmt.error_load_category');
+        const errorMessage = i18n.t('category_mgmt.error_load_category');
         const errorElement = document.getElementById('error-message');
         if (errorElement) {
-            errorElement.textContent = errorMsg + ': ' + formatApiError(error);
+            errorElement.textContent = errorMessage + ': ' + formatApiError(error);
             errorElement.style.display = 'block';
         }
     }
@@ -724,7 +716,7 @@ async function handleCategory1Save() {
 }
 
 /**
- * Route a backend save error from cat2/cat3 modals into inline field
+ * Route a backend save error from category2/category3 modals into inline field
  * messages or a toast. Tree view has TWO name inputs (ja + en), so
  * classifier `nameMessage` output is shown on BOTH fields — matching
  * the pre-existing "both empty" pattern (single-field targeting is
@@ -736,7 +728,7 @@ async function handleCategory1Save() {
  * should skip re-throw so the Modal auto-closes); `false` otherwise
  * (caller should re-throw to keep the Modal open with inline errors).
  */
-async function handleCategoryModalError(error, modal, nameJaField, nameEnField, ctx) {
+async function handleCategoryModalError(error, modal, nameJaField, nameEnField, context) {
     const isBackendNotFound = error !== null
         && typeof error === 'object'
         && error.code === API_ERROR_CODES.NOT_FOUND;
@@ -759,7 +751,7 @@ async function handleCategoryModalError(error, modal, nameJaField, nameEnField, 
         memoFieldI18nKey: 'category_mgmt.name_ja',
         nameMaxLen: MAX_I18N_NAME_LEN,
         memoMaxLen: MAX_I18N_NAME_LEN,
-        actualNameLen: ctx.actualNameLen,
+        actualNameLen: context.actualNameLen,
         actualMemoLen: 0,
     });
 
@@ -925,180 +917,6 @@ async function handleCategory3Save(formData) {
     }
 }
 
-async function moveCategoryUp(categoryCode, category1Code, category2Code, level) {
-    // Disable the button to prevent double-click
-    const button = event ? event.target.closest('.btn-up') : null;
-    if (button) {
-        button.disabled = true;
-    }
-    
-    try {
-        if (level === LEVEL_CATEGORY2) {
-            await invoke('move_category2_up', {
-                category1Code: category1Code,
-                category2Code: categoryCode
-            });
-        } else if (level === LEVEL_CATEGORY3) {
-            await invoke('move_category3_up', {
-                category1Code: category1Code,
-                category2Code: category2Code,
-                category3Code: categoryCode
-            });
-        }
-        
-        // Reload categories to reflect changes
-        await loadCategories();
-        
-        // Scroll to the moved item
-        scrollToCategory(categoryCode, level);
-    } catch (error) {
-        console.error('Failed to move category up:', error);
-        if (!(await handleCategoryNotFound(error))) {
-            showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
-        }
-        
-        // Re-enable button on error
-        if (button) {
-            button.disabled = false;
-        }
-    }
-}
-
-async function moveCategoryDown(categoryCode, category1Code, category2Code, level) {
-    // Disable the button to prevent double-click
-    const button = event ? event.target.closest('.btn-down') : null;
-    if (button) {
-        button.disabled = true;
-    }
-    
-    try {
-        if (level === LEVEL_CATEGORY2) {
-            await invoke('move_category2_down', {
-                category1Code: category1Code,
-                category2Code: categoryCode
-            });
-        } else if (level === LEVEL_CATEGORY3) {
-            await invoke('move_category3_down', {
-                category1Code: category1Code,
-                category2Code: category2Code,
-                category3Code: categoryCode
-            });
-        }
-        
-        // Reload categories to reflect changes
-        await loadCategories();
-        
-        // Scroll to the moved item
-        scrollToCategory(categoryCode, level);
-    } catch (error) {
-        console.error('Failed to move category down:', error);
-        if (!(await handleCategoryNotFound(error))) {
-            showToast(i18n.t('error.category_move_failed') + ': ' + formatApiError(error), { variant: 'error' });
-        }
-        
-        // Re-enable button on error
-        if (button) {
-            button.disabled = false;
-        }
-    }
-}
-
-async function hideCategory(category1Code, category2Code, category3Code, level, hasChildren) {
-    // Show confirmation dialog
-    let confirmMessage;
-    if (level === LEVEL_CATEGORY2 && hasChildren) {
-        confirmMessage = i18n.t('category_mgmt.hide_confirm_with_children') ||
-            'Are you sure you want to hide this category? All sub-categories will also be hidden.';
-    } else {
-        confirmMessage = i18n.t('category_mgmt.hide_confirm') ||
-            'Are you sure you want to hide this category? It will no longer appear in selection lists.';
-    }
-
-    const confirmed = await confirmDialog({
-        message: confirmMessage,
-        confirmLabel: i18n.t('common.hide'),
-    });
-    if (!confirmed) return;
-
-    try {
-        if (level === LEVEL_CATEGORY2) {
-            await invoke('disable_category2', {
-                category1Code: category1Code,
-                category2Code: category2Code
-            });
-        } else if (level === LEVEL_CATEGORY3) {
-            await invoke('disable_category3', {
-                category1Code: category1Code,
-                category2Code: category2Code,
-                category3Code: category3Code
-            });
-        }
-
-        // Reload categories to reflect changes
-        await loadCategories();
-    } catch (error) {
-        console.error('Failed to hide category:', error);
-
-        // Target was already disabled/deleted in another window: show the
-        // dedicated not_found toast and refresh the tree instead of the
-        // generic hide-failure message. Keys off the stable ApiError code
-        // with a legacy substring fallback for any unmigrated path.
-        const isBackendNotFound = error !== null
-            && typeof error === 'object'
-            && error.code === API_ERROR_CODES.NOT_FOUND;
-        if (isBackendNotFound || String(error).includes('not found')) {
-            showToast(i18n.t('category_mgmt.not_found'), { variant: 'error' });
-            await loadCategories();
-            return;
-        }
-
-        showToast(i18n.t('category_mgmt.failed_to_hide') + ': ' + formatApiError(error), { variant: 'error' });
-    }
-}
-
-/**
- * Show the dedicated not_found toast and reload the tree when a category
- * action targeted a row that no longer exists (e.g. changed in another
- * window). Returns true when it handled the error. Move / show now receive
- * a structured `not_found` from the backend instead of a raw database error
- * (latent-audit L19), matching the hide flow.
- * @param {unknown} error
- * @returns {Promise<boolean>}
- */
-async function handleCategoryNotFound(error) {
-    const isNotFound = error !== null
-        && typeof error === 'object'
-        && error.code === API_ERROR_CODES.NOT_FOUND;
-    if (!isNotFound) return false;
-    showToast(i18n.t('category_mgmt.not_found'), { variant: 'error' });
-    await loadCategories();
-    return true;
-}
-
-async function showCategory(category1Code, category2Code, category3Code, level) {
-    try {
-        if (level === LEVEL_CATEGORY2) {
-            await invoke('enable_category2', {
-                category1Code: category1Code,
-                category2Code: category2Code
-            });
-        } else if (level === LEVEL_CATEGORY3) {
-            await invoke('enable_category3', {
-                category1Code: category1Code,
-                category2Code: category2Code,
-                category3Code: category3Code
-            });
-        }
-
-        // Reload categories to reflect changes
-        await loadCategories();
-    } catch (error) {
-        console.error('Failed to show category:', error);
-        if (await handleCategoryNotFound(error)) return;
-        showToast(i18n.t('category_mgmt.failed_to_show') + ': ' + formatApiError(error), { variant: 'error' });
-    }
-}
-
 function setupFocusHoverManagement() {
     // Add hover listeners to all interactive elements after they're rendered
     document.addEventListener('mouseover', (e) => {
@@ -1131,40 +949,3 @@ function setupFocusHoverManagement() {
     });
 }
 
-function scrollToCategory(categoryCode, level) {
-    // Find the category element based on level
-    let selector;
-    if (level === LEVEL_CATEGORY2) {
-        selector = `.category-item.category-level-2[data-category-code="${categoryCode}"]`;
-    } else if (level === LEVEL_CATEGORY3) {
-        selector = `.category-item.category-level-3[data-category-code="${categoryCode}"]`;
-    } else {
-        return; // Level 1 doesn't need scrolling
-    }
-    
-    // Wait for rendering to complete
-    setTimeout(() => {
-        const element = document.querySelector(selector);
-        if (element) {
-            // Scroll to element with smooth animation
-            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            
-            // Highlight the element with a gentle fade
-            element.style.transition = 'background-color 0.5s ease-in-out';
-            element.style.backgroundColor = '#ffffcc';
-            
-            // Remove highlight after 3 seconds with fade out
-            setTimeout(() => {
-                element.style.transition = 'background-color 1s ease-in-out';
-                element.style.backgroundColor = '';
-                
-                // Clear transition after fade out completes to prevent re-triggering
-                setTimeout(() => {
-                    element.style.transition = '';
-                }, 1000);
-            }, 3000);
-        } else {
-            console.warn('Could not find element with selector:', selector);
-        }
-    }, 200);
-}

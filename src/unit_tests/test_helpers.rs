@@ -28,8 +28,8 @@ pub mod validation {
                 message: format!("Password '{}' correctly validated", password),
             },
             (Err(err), false) => {
-                if let Some(expected_msg) = expected_message {
-                    if err == expected_msg {
+                if let Some(expected_message) = expected_message {
+                    if err == expected_message {
                         ValidationTestResult {
                             passed: true,
                             message: format!("Password '{}' correctly rejected with expected message", password),
@@ -39,7 +39,7 @@ pub mod validation {
                             passed: false,
                             message: format!(
                                 "Expected message '{}', got '{}'",
-                                expected_msg, err
+                                expected_message, err
                             ),
                         }
                     }
@@ -135,17 +135,20 @@ pub mod database {
             
             // If line ends with semicolon, execute the statement
             if line_without_comment.trim().ends_with(';') {
-                let stmt = current_statement.trim().trim_end_matches(';').trim();
-                if !stmt.is_empty() {
-                    sqlx::query(stmt)
+                let statement = current_statement.trim().trim_end_matches(';').trim();
+                if !statement.is_empty() {
+                    sqlx::query(statement)
                         .execute(&pool)
                         .await
-                        .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", stmt, e));
+                        .unwrap_or_else(|e| panic!("Failed to execute SQL: {}\nError: {}", statement, e));
                 }
                 current_statement.clear();
             }
         }
-        
+
+        // The common database's key tables, so users can be registered.
+        crate::services::key_store::create_key_tables(&pool).await.unwrap();
+
         pool
     }
 
@@ -167,8 +170,29 @@ pub mod database {
         .execute(pool)
         .await
         .unwrap();
+        let admin_id = result.last_insert_rowid();
 
-        result.last_insert_rowid()
+        // The administrator's key pair, which seals each new user's
+        // database key (only where the key tables exist).
+        let mut connection = pool.acquire().await.unwrap();
+        let has_key_tables = crate::services::key_store::get_admin_keys(&mut *connection).await.is_ok();
+        if has_key_tables {
+            crate::user_database::create_admin_keys(&mut connection, admin_id, password).await.unwrap();
+        }
+
+        admin_id
+    }
+
+    /// Register an administrator the way first-run setup does: with the
+    /// key pair and an encrypted database of their own (in a temporary
+    /// directory). Use this when a test changes the administrator's
+    /// password, which needs the administrator's database key.
+    pub async fn register_test_admin(pool: &SqlitePool, username: &str, password: &str) -> i64 {
+        crate::services::auth::AuthService::new(pool.clone())
+            .register_admin_user(username, password)
+            .await
+            .unwrap();
+        crate::services::key_store::get_admin_keys(pool).await.unwrap().unwrap().user_id
     }
 
     /// Create a test general user in the database. See

@@ -7,11 +7,11 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { setupIndicators } from './indicators.js';
 import { getCurrentSessionUser, getSessionSourceScreen, clearSessionSourceScreen, clearSessionModalState, clearSessionCategory1Code } from './session.js';
-import { createMenuBar, handleLogout, handleQuit } from './menu.js';
+import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT } from './consts.js';
-import { saveMasterEntry, API_ERROR_CODES, formatApiError } from './master-crud.js';
+import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { saveMasterEntry, formatApiError } from './master-crud.js';
 import { escapeHtml } from './escape-html.js';
 
 console.log('=== SHOP-MANAGEMENT.JS LOADED ===');
@@ -19,7 +19,6 @@ console.log('=== SHOP-MANAGEMENT.JS LOADED ===');
 let currentUserId = null;
 let currentUserRole = null;
 
-let currentLanguage = 'ja';
 let shops = [];
 let editingShopId = null;
 let shopModal = null;
@@ -59,7 +58,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         await i18n.init();
         console.log('i18n initialized:', i18n.initialized);
-        currentLanguage = i18n.getCurrentLanguage();
         i18n.updateUI();
 
         // Setup menu handlers
@@ -211,19 +209,19 @@ function openDeleteModal(shop) {
 }
 
 function clearErrors() {
-    document.querySelectorAll('.error-message').forEach(el => {
-        el.textContent = '';
+    document.querySelectorAll('.error-message').forEach(element => {
+        element.textContent = '';
     });
 }
 
 function updateToggleButton() {
-    const btn = document.getElementById('toggle-disabled-btn');
+    const button = document.getElementById('toggle-disabled-btn');
     if (showDisabledItems) {
-        btn.setAttribute('data-i18n', 'common.hide_disabled');
-        btn.textContent = i18n.t('common.hide_disabled');
+        button.setAttribute('data-i18n', 'common.hide_disabled');
+        button.textContent = i18n.t('common.hide_disabled');
     } else {
-        btn.setAttribute('data-i18n', 'common.show_disabled');
-        btn.textContent = i18n.t('common.show_disabled');
+        button.setAttribute('data-i18n', 'common.show_disabled');
+        button.textContent = i18n.t('common.show_disabled');
     }
 }
 
@@ -433,8 +431,7 @@ function setupMenuHandlers() {
         }
         fileDropdown.dataset.itemsInitialized = 'true';
 
-        const dropdownItems = fileDropdown.querySelectorAll('.dropdown-item');
-        dropdownItems[0]?.addEventListener('click', async () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', async () => {
             fileDropdown.classList.remove('show');
             if (sideTripSource) {
                 // Leaving without saving abandons the side-trip: drop the
@@ -448,11 +445,11 @@ function setupMenuHandlers() {
             }
             window.location.href = HTML_FILES.INDEX;
         });
-        dropdownItems[1]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
             fileDropdown.classList.remove('show');
             handleLogout();
         });
-        dropdownItems[2]?.addEventListener('click', () => {
+        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
             fileDropdown.classList.remove('show');
             handleQuit();
         });

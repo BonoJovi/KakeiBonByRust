@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { formatLocalDate } from './format-local-date.js';
+import { MAX_PERIOD_STEPS } from './consts.js';
 
 let cachedSettings = null;
 
@@ -43,8 +44,6 @@ export async function fetchMonthlyPeriodBounds(year, month) {
 /// MAX_PERIOD_STEPS only guards against a backend that never answers with
 /// a matching period (latent-scan2 A3). Falls back to the calendar month
 /// when the backend cannot answer.
-const MAX_PERIOD_STEPS = 6;
-
 export async function findMonthlyPeriodContaining(date) {
     const day = formatLocalDate(date);
     const calendar = { year: date.getFullYear(), month: date.getMonth() + 1 };
@@ -142,7 +141,7 @@ export function findYearlyPeriodContaining(date, startMonth, startDay) {
     return date.getFullYear();
 }
 
-function fmtMonthDay(date, lang) {
+function formatMonthDay(date, lang) {
     const m = date.getMonth() + 1;
     const d = date.getDate();
     return lang === 'en' ? `${m}/${d}` : `${m}/${d}`;
@@ -175,7 +174,7 @@ export async function formatMonthlyPeriodLabel(year, month, startDay, lang) {
     const rangeOpen = lang === 'ja' ? '（' : ' (';
     const rangeClose = lang === 'ja' ? '）' : ')';
     const separator = lang === 'ja' ? '〜' : ' – ';
-    return `${baseLabel}${rangeOpen}${fmtMonthDay(start, lang)}${separator}${fmtMonthDay(end, lang)}${rangeClose}`;
+    return `${baseLabel}${rangeOpen}${formatMonthDay(start, lang)}${separator}${formatMonthDay(end, lang)}${rangeClose}`;
 }
 
 export function formatYearlyPeriodLabel(year, startMonth, startDay, lang) {
@@ -185,8 +184,8 @@ export function formatYearlyPeriodLabel(year, startMonth, startDay, lang) {
     const rangeOpen = lang === 'ja' ? '（' : ' (';
     const rangeClose = lang === 'ja' ? '）' : ')';
     const separator = lang === 'ja' ? '〜' : ' – ';
-    const fmtDate = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
-    return `${baseLabel}${rangeOpen}${fmtDate(start)}${separator}${fmtDate(end)}${rangeClose}`;
+    const formatDate = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+    return `${baseLabel}${rangeOpen}${formatDate(start)}${separator}${formatDate(end)}${rangeClose}`;
 }
 
 function monthName(month, lang) {

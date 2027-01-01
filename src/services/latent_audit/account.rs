@@ -20,7 +20,7 @@ async fn setup_test_db() -> SqlitePool {
     pool
 }
 
-fn req(code: &str, name: &str) -> AddAccountRequest {
+fn request(code: &str, name: &str) -> AddAccountRequest {
     AddAccountRequest {
         account_code: code.to_string(),
         account_name: name.to_string(),
@@ -45,8 +45,8 @@ async fn latent_m4_admin_account_list_excludes_other_users_and_deleted() {
     let admin_id = 1;
     let other_id = 2;
 
-    add_account(&pool, admin_id, req("ADMINBANK", "Admin bank")).await.expect("admin add");
-    add_account(&pool, admin_id, req("OLDCARD", "Deleted card")).await.expect("admin add 2");
+    add_account(&pool, admin_id, request("ADMINBANK", "Admin bank")).await.expect("admin add");
+    add_account(&pool, admin_id, request("OLDCARD", "Deleted card")).await.expect("admin add 2");
     update_account(
         &pool,
         admin_id,
@@ -61,7 +61,7 @@ async fn latent_m4_admin_account_list_excludes_other_users_and_deleted() {
     )
     .await
     .expect("admin disable");
-    add_account(&pool, other_id, req("USERBANK", "Other user's bank")).await.expect("user add");
+    add_account(&pool, other_id, request("USERBANK", "Other user's bank")).await.expect("user add");
 
     // What `lib.rs::get_accounts` serves the admin (dropdown lists).
     let accounts = get_accounts(&pool, admin_id, false).await.expect("list");

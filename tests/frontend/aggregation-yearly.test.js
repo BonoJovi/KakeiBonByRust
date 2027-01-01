@@ -61,8 +61,8 @@ describe('Yearly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg.style.display).toBe('none');
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage.style.display).toBe('none');
         });
 
         it('should show an error when the year is below 1900', async () => {
@@ -71,8 +71,8 @@ describe('Yearly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
 
         it('should show an error when the year is above 2100', async () => {
@@ -81,8 +81,8 @@ describe('Yearly Aggregation Tests', () => {
             
             await waitFor(100);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 
@@ -220,8 +220,8 @@ describe('Yearly Aggregation Tests', () => {
             
             await waitFor(200);
             
-            const errorMsg = document.querySelector('.message.error');
-            expect(errorMsg).toBeTruthy();
+            const errorMessage = document.querySelector('.message.error');
+            expect(errorMessage).toBeTruthy();
         });
     });
 

@@ -12,7 +12,8 @@ description: How to build, launch and GUI-test the KakeiBon Tauri desktop app lo
 - The window title is `KakeiBon`. It un-maximizes on almost every page navigation, and other
   windows may steal focus, so after each navigation run:
   `wmctrl -a KakeiBon; wmctrl -r KakeiBon -b add,maximized_vert,maximized_horz`
-- Data lives in `~/.kakeibon/`: `KakeiBonDB.sqlite3` (delete to reset first-run setup) and
+- Data lives in `~/.kakeibon/`: `KakeiBonCommon.sqlite3` and the `users/` folder (move both away to reset
+  first-run setup; registering the administrator shows a recovery code to dismiss) and
   `KakeiBon.json` (UI settings — useful to assert language/font_size persistence from the shell).
 
 ## Accounts / navigation
@@ -29,12 +30,6 @@ description: How to build, launch and GUI-test the KakeiBon Tauri desktop app lo
   (e.g. `Session cleared` in `res/js/menu.js` handleLogout) cannot be captured on management
   pages. Workaround: trigger the same shared handler from the index page, where logout does not
   navigate, and the log stays in the console.
-
-## Known pre-existing blockers to watch for
-- `res/js/account-management.js` may both import and re-declare `escapeHtml`
-  (`node --check res/js/account-management.js` reports "Identifier 'escapeHtml' has already been
-  declared"). The module then never loads: the account page renders untranslated English text and
-  has no menu bar, so any menu-related behaviour there is untestable until it is fixed.
 
 ## Menu behaviour gotchas
 - Page-specific scripts (`dashboard.js`, `*-management.js`) install their own dropdown handlers

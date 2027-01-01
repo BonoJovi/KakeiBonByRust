@@ -55,8 +55,9 @@ jest.unstable_mockModule('../../res/js/validation-display.js', () => ({
 }));
 
 // Import under test AFTER the mocks are set up.
-const { mapMasterErrorCode, saveMasterEntry, formatApiError, API_ERROR_CODES } =
+const { mapMasterErrorCode, saveMasterEntry, formatApiError } =
     await import('../../res/js/master-crud.js');
+const { API_ERROR_CODES } = await import('../../res/js/consts.js');
 
 beforeEach(() => {
     toastSpy.mockClear();
@@ -68,7 +69,7 @@ beforeEach(() => {
 // ---- mapMasterErrorCode ------------------------------------------------
 
 describe('mapMasterErrorCode — ApiError code → i18n key', () => {
-    const shopCtx = {
+    const shopContext = {
         i18nPrefix: 'shop_mgmt',
         nameFieldI18nKey: 'shop_mgmt.shop_name',
         memoFieldI18nKey: 'shop_mgmt.memo',
@@ -80,7 +81,7 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
 
     test('should show an inline name error and no toast when the code is duplicate_name', () => {
         const err = { code: 'duplicate_name', message: 'Shop name already exists', entity: 'shop' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.duplicate_error');
         expect(out.memoMessage).toBeNull();
         expect(out.toastMessage).toBeNull();
@@ -92,8 +93,8 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
         // name input the saveMasterEntry helper tracks. Routed as a
         // toast so the calling screen can decide where to display it.
         const err = { code: 'duplicate_code', message: 'Account code already exists', entity: 'account' };
-        const accountCtx = { ...shopCtx, i18nPrefix: 'account_mgmt', nameFieldI18nKey: 'account_mgmt.account_name' };
-        const out = mapMasterErrorCode(err, accountCtx);
+        const accountContext = { ...shopContext, i18nPrefix: 'account_mgmt', nameFieldI18nKey: 'account_mgmt.account_name' };
+        const out = mapMasterErrorCode(err, accountContext);
         expect(out.nameMessage).toBeNull();
         expect(out.memoMessage).toBeNull();
         expect(out.toastMessage).toBe('account_mgmt.duplicate_error');
@@ -101,7 +102,7 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
 
     test('should show a toast and no inline messages when the code is not_found', () => {
         const err = { code: 'not_found', message: 'Shop not found', entity: 'shop' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBeNull();
         expect(out.memoMessage).toBeNull();
         expect(out.toastMessage).toBe('shop_mgmt.not_found');
@@ -112,8 +113,8 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
         // ::AdminUserCannotBeDeleted maps to ApiError::admin_protected("User"),
         // which the classifier routes to `user_mgmt.admin_protected`.
         const err = { code: 'admin_protected', message: 'Admin user cannot be modified this way', entity: 'user' };
-        const userCtx = { ...shopCtx, i18nPrefix: 'user_mgmt', nameFieldI18nKey: 'user_mgmt.username' };
-        const out = mapMasterErrorCode(err, userCtx);
+        const userContext = { ...shopContext, i18nPrefix: 'user_mgmt', nameFieldI18nKey: 'user_mgmt.username' };
+        const out = mapMasterErrorCode(err, userContext);
         expect(out.nameMessage).toBeNull();
         expect(out.memoMessage).toBeNull();
         expect(out.toastMessage).toBe('user_mgmt.admin_protected');
@@ -122,13 +123,13 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
     test('should show the product-scoped toast for any caller prefix when the code is manufacturer_not_found', () => {
         const err = { code: 'manufacturer_not_found', message: 'Manufacturer not found', entity: 'manufacturer' };
         // Even if invoked from a shop context, this code is product-scoped.
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.toastMessage).toBe('product_mgmt.manufacturer_not_found');
     });
 
     test('should show a memo inline error when a validation message starts with "Memo …"', () => {
         const err = { code: 'validation', message: 'Memo must be 500 characters or less' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBeNull();
         expect(out.memoMessage).toContain('validation.max_length');
         expect(out.memoMessage).toContain('field=shop_mgmt.memo');
@@ -138,13 +139,13 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
 
     test('should show the prefixed name inline error when a validation message says "cannot be empty"', () => {
         const err = { code: 'validation', message: 'Shop name cannot be empty' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.empty_name');
     });
 
     test('should show the name-length inline error when a validation message says "characters or less"', () => {
         const err = { code: 'validation', message: 'Shop name must be 128 characters or less' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toContain('validation.max_length');
         expect(out.nameMessage).toContain('field=shop_mgmt.shop_name');
         expect(out.nameMessage).toContain('max=128');
@@ -153,29 +154,29 @@ describe('mapMasterErrorCode — ApiError code → i18n key', () => {
 
     test('should fall back to the generic failure inline error when the validation subtype is unknown', () => {
         const err = { code: 'validation', message: 'Something exotic happened' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.failed_to_save');
     });
 
     test('should fall back to the generic failure inline error when the code is database', () => {
         const err = { code: 'database', message: 'DB borked' };
-        const out = mapMasterErrorCode(err, shopCtx);
+        const out = mapMasterErrorCode(err, shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.failed_to_save');
     });
 
     test('should still classify the error when it is a legacy string', () => {
         // Simulates an as-yet-unmigrated command still returning Err(String).
-        const out = mapMasterErrorCode('Shop name already exists', shopCtx);
+        const out = mapMasterErrorCode('Shop name already exists', shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.duplicate_error');
     });
 
     test('should take the empty-name path when a legacy string says "cannot be empty"', () => {
-        const out = mapMasterErrorCode('Shop name cannot be empty', shopCtx);
+        const out = mapMasterErrorCode('Shop name cannot be empty', shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.empty_name');
     });
 
     test('should fall back to the generic failure when a legacy string matches no pattern', () => {
-        const out = mapMasterErrorCode('Something else', shopCtx);
+        const out = mapMasterErrorCode('Something else', shopContext);
         expect(out.nameMessage).toBe('shop_mgmt.failed_to_save');
     });
 
@@ -228,7 +229,7 @@ function makeInput(value = '') {
     return { value };
 }
 
-const commonCtx = {
+const commonContext = {
     i18nPrefix: 'shop_mgmt',
     nameFieldI18nKey: 'shop_mgmt.shop_name',
     memoFieldI18nKey: 'shop_mgmt.memo',
@@ -248,7 +249,7 @@ describe('saveMasterEntry — validation before invoke', () => {
             findInCacheById: () => null,
             invokeAdd,
             invokeUpdate,
-            ...commonCtx,
+            ...commonContext,
         })).rejects.toThrow(/empty/);
 
         expect(invokeAdd).not.toHaveBeenCalled();
@@ -268,7 +269,7 @@ describe('saveMasterEntry — validation before invoke', () => {
             findInCacheById: () => null,
             invokeAdd,
             invokeUpdate: jest.fn(),
-            ...commonCtx,
+            ...commonContext,
         })).rejects.toThrow(/too long/);
         expect(invokeAdd).not.toHaveBeenCalled();
         expect(showMaxLengthErrorSpy).toHaveBeenCalled();
@@ -283,7 +284,7 @@ describe('saveMasterEntry — validation before invoke', () => {
             findInCacheById: () => null,
             invokeAdd,
             invokeUpdate: jest.fn(),
-            ...commonCtx,
+            ...commonContext,
         })).rejects.toThrow(/memo too long/);
         expect(invokeAdd).not.toHaveBeenCalled();
     });
@@ -302,7 +303,7 @@ describe('saveMasterEntry — edit target vanished', () => {
             invokeAdd: jest.fn(),
             invokeUpdate,
             onNotFoundBeforeInvoke,
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'skip' });
@@ -318,7 +319,7 @@ describe('saveMasterEntry — edit target vanished', () => {
             findInCacheById: () => null,
             invokeAdd: jest.fn(),
             invokeUpdate: jest.fn(),
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'skip' });
@@ -340,7 +341,7 @@ describe('saveMasterEntry — happy path', () => {
             invokeAdd,
             invokeUpdate,
             onSuccess,
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'add' });
@@ -363,7 +364,7 @@ describe('saveMasterEntry — happy path', () => {
             invokeAdd,
             invokeUpdate,
             onSuccess,
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'update' });
@@ -384,7 +385,7 @@ describe('saveMasterEntry — backend error re-throws and classifies', () => {
             findInCacheById: () => null,
             invokeAdd,
             invokeUpdate: jest.fn(),
-            ...commonCtx,
+            ...commonContext,
         })).rejects.toBe(err);
 
         expect(showValidationErrorSpy).toHaveBeenCalledWith(
@@ -404,7 +405,7 @@ describe('saveMasterEntry — backend error re-throws and classifies', () => {
             findInCacheById: () => null,
             invokeAdd,
             invokeUpdate: jest.fn(),
-            ...commonCtx,
+            ...commonContext,
             i18nPrefix: 'product_mgmt',
             nameFieldI18nKey: 'product_mgmt.name',
             memoFieldI18nKey: 'product_mgmt.memo',
@@ -432,7 +433,7 @@ describe('saveMasterEntry — backend error re-throws and classifies', () => {
             invokeAdd: jest.fn(),
             invokeUpdate,
             onNotFoundBeforeInvoke,
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'skip' });
@@ -455,7 +456,7 @@ describe('saveMasterEntry — backend error re-throws and classifies', () => {
             findInCacheById: (id) => (id === 7 ? cached : null),
             invokeAdd: jest.fn(),
             invokeUpdate,
-            ...commonCtx,
+            ...commonContext,
         });
 
         expect(result).toEqual({ mode: 'skip' });

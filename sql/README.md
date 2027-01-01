@@ -1,5 +1,7 @@
 # SQL Scripts
 
+> **Historical record.** The app does not read this folder. It creates and migrates the database from `res/sql/dbaccess.sql`, `res/sql/default_categories_seed.sql` and the migrations in `src/db.rs`, and translations are added only to `res/sql/dbaccess.sql`. The scripts here (and `scripts/init_db.sh`, which reads `sql/init/`) are kept as a record of past manual migrations and may not match the current schema.
+
 This directory contains SQL scripts for database initialization and migration.
 
 ## Directory Structure
@@ -59,8 +61,8 @@ Execute with sqlite3:
 ./db.sh < sql/add_dashboard_i18n.sql
 
 # Or specify the full path
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < sql/init/categories/init_categories.sql
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < sql/add_dashboard_i18n.sql
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 < sql/init/categories/init_categories.sql
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 < sql/add_dashboard_i18n.sql
 ```
 
 **Note:** These scripts are for reference and initial setup.

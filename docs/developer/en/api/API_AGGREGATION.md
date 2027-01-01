@@ -1,505 +1,163 @@
 # Aggregation API Reference
 
-**Last Updated**: 2025-12-05 02:36 JST
+**Last Updated**: 2026-12-31 JST
 
 ## Overview
 
-This document defines APIs used in the aggregation screen. Aggregates transaction data by various conditions and returns analysis results.
+Commands used by the aggregation screens (aggregation*.html) and the dashboard (dashboard.html). Each one returns an array of `AggregationResult`, largest amount first.
+
+See the [Common API](./API_COMMON.md) for how to pass arguments and for the error format.
 
 ---
 
-## Table of Contents
-
-1. [Aggregation API List](#aggregation-api-list)
-2. [Data Structures](#data-structures)
-3. [Error Handling](#error-handling)
-4. [Usage Examples](#usage-examples)
-
----
-
-## Aggregation API List
+## Aggregation commands
 
 ### get_monthly_aggregation
 
-Executes monthly aggregation.
-
-**Parameters:**
-- `year` (i32): Year (e.g., 2025)
-- `month` (u32): Month (1-12)
-- `group_by` (String): Aggregation axis ("category1", "category2", "category3", "account", "shop")
-
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-const results = await invoke('get_monthly_aggregation', {
-    year: 2025,
-    month: 12,
-    groupBy: 'category1'
-});
-
-results.forEach(r => {
-    console.log(`${r.name}: ¥${r.total_amount}`);
-});
-```
-
-**Note:**
-- Session user ID automatically retrieved
-- Names retrieved according to language setting (I18N table)
-
----
-
-### get_daily_aggregation
-
-Executes daily aggregation.
-
-**Parameters:**
-- `date` (String): Date ("YYYY-MM-DD" format)
-- `group_by` (String): Aggregation axis
-
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-const results = await invoke('get_daily_aggregation', {
-    date: '2025-12-05',
-    groupBy: 'category2'
-});
-```
-
----
-
-### get_period_aggregation
-
-Executes period aggregation.
-
-**Parameters:**
-- `start_date` (String): Start date ("YYYY-MM-DD" format)
-- `end_date` (String): End date ("YYYY-MM-DD" format)
-- `group_by` (String): Aggregation axis
-
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-const results = await invoke('get_period_aggregation', {
-    startDate: '2025-12-01',
-    endDate: '2025-12-31',
-    groupBy: 'category3'
-});
-```
-
-**Validation:**
-- `start_date <= end_date`
-- Future dates not allowed
-
----
-
-### get_weekly_aggregation
-
-Executes weekly aggregation (by year and week number).
+Aggregates one month.
 
 **Parameters:**
 - `year` (i32): Year
-- `week` (u32): Week number (1-53)
-- `week_start` (String): Week start day ("sunday" or "monday")
-- `group_by` (String): Aggregation axis
+- `month` (u32): Month (1-12)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
 
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-const results = await invoke('get_weekly_aggregation', {
-    year: 2025,
-    week: 49,
-    weekStart: 'monday',
-    groupBy: 'account'
-});
-```
-
----
-
-### get_weekly_aggregation_by_date
-
-Executes weekly aggregation (by reference date).
-
-**Parameters:**
-- `reference_date` (String): Reference date ("YYYY-MM-DD" format)
-- `week_start` (String): Week start day ("sunday" or "monday")
-- `group_by` (String): Aggregation axis
-
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-const results = await invoke('get_weekly_aggregation_by_date', {
-    referenceDate: '2025-12-05',
-    weekStart: 'sunday',
-    groupBy: 'shop'
-});
-```
+**Returns:** `Vec<AggregationResult>`
 
 **Behavior:**
-- Automatically calculates week containing specified date
-- Determines period based on week start day
-
----
-
-### get_yearly_aggregation
-
-Executes yearly aggregation.
-
-**Parameters:**
-- `year` (i32): Year
-- `year_start` (String): Fiscal year start month ("january" or "april")
-- `group_by` (String): Aggregation axis
-
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
-
-**Usage Example:**
-```javascript
-// January to December (calendar year)
-const results = await invoke('get_yearly_aggregation', {
-    year: 2025,
-    yearStart: 'january',
-    groupBy: 'category1'
-});
-
-// April to March (fiscal year)
-const resultsApr = await invoke('get_yearly_aggregation', {
-    year: 2025,
-    yearStart: 'april',
-    groupBy: 'category1'
-});
-```
-
----
+- The period follows the user's start day and holiday shift, as in `get_monthly_period_bounds`.
 
 ### get_monthly_aggregation_by_category
 
-Executes monthly aggregation with category filter.
+Aggregates one month within a category. No screen uses it today.
 
 **Parameters:**
 - `year` (i32): Year
-- `month` (u32): Month
-- `group_by` (String): Aggregation axis
-- `category1_code` (String): Category1 code
-- `category2_code` (Option<String>): Category2 code (filter)
-- `category3_code` (Option<String>): Category3 code (filter)
+- `month` (u32): Month (1-12)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `category1_code` (String): Category 1 code (`EXPENSE` / `INCOME` / `TRANSFER`)
+- `category2_code` (`Option<String>`): Category 2 code
+- `category3_code` (`Option<String>`): Category 3 code. Used only together with category 2
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
 
-**Return Value:**
-- `Vec<AggregationResult>`: Array of aggregation results
+**Returns:** `Vec<AggregationResult>`
 
-**Usage Example:**
-```javascript
-// Aggregate all expenses by category2
-const results = await invoke('get_monthly_aggregation_by_category', {
-    year: 2025,
-    month: 12,
-    groupBy: 'category2',
-    category1Code: 'EXPENSE',
-    category2Code: null,
-    category3Code: null
-});
+### get_daily_aggregation
 
-// Aggregate food expenses by category3
-const foodResults = await invoke('get_monthly_aggregation_by_category', {
-    year: 2025,
-    month: 12,
-    groupBy: 'category3',
-    category1Code: 'EXPENSE',
-    category2Code: 'C2_E_1',  // Food
-    category3Code: null
-});
-```
+Aggregates one day.
+
+**Parameters:**
+- `date` (String): Date (`YYYY-MM-DD`)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
+
+**Returns:** `Vec<AggregationResult>`
+
+### get_weekly_aggregation
+
+Aggregates one week by year and week number. No screen uses it today.
+
+**Parameters:**
+- `year` (i32): Year
+- `week` (u32): ISO 8601 week number (1-53)
+- `week_start` (String): First day of the week (`sunday` / `monday`)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
+
+**Returns:** `Vec<AggregationResult>`
+
+**Behavior:**
+- With `sunday`, the week of the same number starts one day earlier. A week number the year does not have is an error.
+
+### get_weekly_aggregation_by_date
+
+Aggregates the week that contains a date.
+
+**Parameters:**
+- `reference_date` (String): Any date in the week (`YYYY-MM-DD`)
+- `week_start` (String): First day of the week (`sunday` / `monday`)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
+
+**Returns:** `Vec<AggregationResult>`
+
+### get_period_aggregation
+
+Aggregates any period.
+
+**Parameters:**
+- `start_date` (String): First date (`YYYY-MM-DD`), inclusive
+- `end_date` (String): Last date (`YYYY-MM-DD`), inclusive
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
+
+**Returns:** `Vec<AggregationResult>`
+
+**Behavior:**
+- It fails when the first date is after the last one.
+
+### get_yearly_aggregation
+
+Aggregates one year.
+
+**Parameters:**
+- `year` (i32): Year (1900-2100)
+- `group_by` (String): Grouping axis ([table below](#grouping-axes))
+- `include_scheduled` (`Option<bool>`): `true` also counts scheduled ones. Defaults to `false`
+
+**Returns:** `Vec<AggregationResult>`
+
+**Behavior:**
+- The period follows the user's start month and day of the year.
 
 ---
 
-## Data Structures
+## Grouping axes
+
+Values accepted by `group_by`.
+
+| Value | Groups by |
+|-------|-----------|
+| `category1` | Category 1 |
+| `category2` | Category 2 |
+| `category3` | Category 3 |
+| `account` | Account |
+| `shop` | Shop |
+| `product` | Product |
+| `date` | Date |
+
+## Aggregation rules
+
+- Expenses count as negative and incomes as positive. Transfers count as 0, except by account, where the source is negative and the destination positive.
+- A cancelled expense and its refund are left out of every aggregation.
+- Category 2, category 3 and product are computed from the details. A transaction without details counts with its header total in a "no details" group.
+- Names are in the current display language. The unspecified account, shop and product have an empty `group_name`, which the screen shows as "Unspecified".
+
+## Errors
+
+These commands fail with a string, not an `ApiError` (e.g. `"Invalid group_by value: ..."`). `aggregation-common.js` replaces it with a message in the display language.
+
+---
+
+## Data structures
 
 ### AggregationResult
 
 ```rust
 pub struct AggregationResult {
-    pub code: Option<String>,       // Category code, account code, etc.
-    pub name: String,                // Name (multilingual)
-    pub total_amount: i64,           // Total amount
-    pub transaction_count: i64,      // Transaction count
-}
-```
-
-**Frontend reception:**
-```javascript
-{
-    code: "EXPENSE",
-    name: "Expense",
-    total_amount: 150000,
-    transaction_count: 25
+    pub group_key: String,
+    pub group_name: String,
+    pub total_amount: i64,
+    pub count: i64,
+    pub avg_amount: i64,
 }
 ```
 
 ---
 
-## Aggregation Axes (group_by)
+## Implementation files
 
-| Value | Description | Example |
-|-------|-------------|---------|
-| `"category1"` | By Category1 | Expense, Income, Transfer |
-| `"category2"` | By Category2 | Food, Transportation, Entertainment |
-| `"category3"` | By Category3 | Groceries, Dining Out, Beverages |
-| `"account"` | By Account | Cash, Bank Account, Credit Card |
-| `"shop"` | By Shop | AEON, 7-Eleven |
-
----
-
-## Error Handling
-
-### Common Error Patterns
-
-| Error Message | Cause | Solution |
-|--------------|-------|----------|
-| `"User not authenticated"` | Session not authenticated | Login required |
-| `"Invalid month: ..."` | Month out of 1-12 range | Specify valid month |
-| `"Invalid date format: ..."` | Invalid date format | Fix to "YYYY-MM-DD" format |
-| `"start_date must be <= end_date"` | Period reversed | Fix start_date ≤ end_date |
-| `"Invalid week_start: ..."` | Invalid week start day | Specify "sunday" or "monday" |
-| `"Invalid year_start: ..."` | Invalid fiscal year start | Specify "january" or "april" |
-
-### Frontend Error Handling Example
-
-```javascript
-async function loadMonthlyAggregation(year, month, groupBy) {
-    try {
-        const results = await invoke('get_monthly_aggregation', {
-            year,
-            month,
-            groupBy
-        });
-        
-        return results;
-    } catch (error) {
-        if (error.includes('Invalid month')) {
-            alert('Invalid month specified (1-12)');
-        } else if (error.includes('not authenticated')) {
-            window.location.href = 'index.html';
-        } else {
-            alert(`Aggregation error: ${error}`);
-        }
-        return [];
-    }
-}
-```
-
----
-
-## Usage Examples: Aggregation Screen Implementation
-
-### Monthly Aggregation Display
-
-```javascript
-async function displayMonthlyAggregation() {
-    const year = parseInt(document.getElementById('year-select').value);
-    const month = parseInt(document.getElementById('month-select').value);
-    const groupBy = document.getElementById('groupby-select').value;
-    
-    try {
-        const results = await invoke('get_monthly_aggregation', {
-            year,
-            month,
-            groupBy
-        });
-        
-        const tbody = document.getElementById('aggregation-table-body');
-        tbody.innerHTML = '';
-        
-        // Calculate total amount
-        const totalAmount = results.reduce((sum, r) => sum + r.total_amount, 0);
-        
-        results.forEach(result => {
-            const row = document.createElement('tr');
-            const percentage = ((result.total_amount / totalAmount) * 100).toFixed(1);
-            
-            row.innerHTML = `
-                <td>${result.name}</td>
-                <td>¥${result.total_amount.toLocaleString()}</td>
-                <td>${result.transaction_count} items</td>
-                <td>${percentage}%</td>
-            `;
-            tbody.appendChild(row);
-        });
-        
-        // Add total row
-        const totalRow = document.createElement('tr');
-        totalRow.innerHTML = `
-            <td><strong>Total</strong></td>
-            <td><strong>¥${totalAmount.toLocaleString()}</strong></td>
-            <td><strong>${results.reduce((sum, r) => sum + r.transaction_count, 0)} items</strong></td>
-            <td><strong>100%</strong></td>
-        `;
-        tbody.appendChild(totalRow);
-        
-    } catch (error) {
-        alert(`Aggregation error: ${error}`);
-    }
-}
-```
-
-### Period Aggregation Implementation
-
-```javascript
-async function displayPeriodAggregation() {
-    const startDate = document.getElementById('start-date').value;
-    const endDate = document.getElementById('end-date').value;
-    const groupBy = document.getElementById('groupby-select').value;
-    
-    // Date validation
-    if (new Date(startDate) > new Date(endDate)) {
-        alert('Start date must be before end date');
-        return;
-    }
-    
-    try {
-        const results = await invoke('get_period_aggregation', {
-            startDate,
-            endDate,
-            groupBy
-        });
-        
-        renderAggregationResults(results);
-    } catch (error) {
-        alert(`Aggregation error: ${error}`);
-    }
-}
-```
-
-### Category-based Aggregation Implementation
-
-```javascript
-async function displayCategoryAggregation() {
-    const year = parseInt(document.getElementById('year-select').value);
-    const month = parseInt(document.getElementById('month-select').value);
-    const category1Code = document.getElementById('category1-select').value;
-    const category2Code = document.getElementById('category2-select').value || null;
-    
-    try {
-        const results = await invoke('get_monthly_aggregation_by_category', {
-            year,
-            month,
-            groupBy: 'category3',
-            category1Code,
-            category2Code,
-            category3Code: null
-        });
-        
-        renderAggregationResults(results);
-    } catch (error) {
-        alert(`Aggregation error: ${error}`);
-    }
-}
-```
-
----
-
-## Multilingual Support
-
-Aggregation APIs return names according to configured language.
-
-**Mechanism:**
-1. Get language from `settings.get_string("language")`
-2. Retrieve name in that language from I18N table
-3. Fallback to default name if not found via LEFT JOIN
-
-**Example:**
-```javascript
-// When Japanese is configured
-{
-    code: "EXPENSE",
-    name: "支出",  // Retrieved from I18N table
-    total_amount: 150000,
-    transaction_count: 25
-}
-
-// When English is configured
-{
-    code: "EXPENSE",
-    name: "Expense",  // Retrieved from I18N table
-    total_amount: 150000,
-    transaction_count: 25
-}
-```
-
----
-
-## Performance Optimization
-
-### Index Utilization
-
-Aggregation queries use the following indexes:
-
-```sql
-CREATE INDEX idx_transaction_headers_user_date 
-ON TRANSACTION_HEADERS(USER_ID, TRANSACTION_DATE);
-
-CREATE INDEX idx_transaction_headers_category 
-ON TRANSACTION_HEADERS(USER_ID, CATEGORY1_CODE);
-```
-
-### Processing Large Data
-
-- **GROUP BY**: Aggregation on database side
-- **ORDER BY**: Descending by amount (highest expenses first)
-- **LEFT JOIN**: Efficient retrieval of multilingual names
-
----
-
-## Future Extensions
-
-- [ ] Amount range filter
-- [ ] Product/manufacturer aggregation
-- [ ] Pagination support
-- [ ] CSV export
-- [ ] Data formatting for graphs
-
----
-
-## Test Coverage
-
-**AggregationService:**
-- ✅ Monthly aggregation test
-- ✅ Daily aggregation test
-- ✅ Period aggregation test
-- ✅ Weekly aggregation test
-- ✅ Yearly aggregation test
-- ✅ Category-filtered aggregation test
-- ✅ Date validation test
-
----
-
-## Related Documents
-
-### Implementation Files
-
-- Aggregation Service: `src/services/aggregation.rs`
-- SQL Definitions: `src/sql_queries.rs`
-- Tauri Commands: `src/lib.rs`
-
-### Other API References
-
-- [Common API](./API_COMMON.md) - Session management
-- [Transaction Management API](./API_TRANSACTION.md) - Transaction data
-- [Category Management API](./API_CATEGORY.md) - Category information
-
----
-
-**Change History:**
-- 2025-11-21: Initial version
-- 2025-12-05: Revised based on implementation code
-  - Removed user_id parameter (auto-retrieved from session)
-  - Fixed usage examples to match implementation
-  - Unified with new template
+- `src/commands/aggregation.rs`
+- `src/services/aggregation.rs`
+- `src/services/period.rs`
+- `src/types/aggregation.rs`

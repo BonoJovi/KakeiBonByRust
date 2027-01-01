@@ -441,6 +441,6 @@ switchLanguage('en');
 ---
 
 **関連ドキュメント**:
-- [アーキテクチャ設計](./ARCHITECTURE.md)
+- [アーキテクチャ設計](../developer/ja/design/ARCHITECTURE.md)
 - [データベース設計](../developer/ja/design/DATABASE_DESIGN.md)
 - [API仕様書](../developer/ja/api/)

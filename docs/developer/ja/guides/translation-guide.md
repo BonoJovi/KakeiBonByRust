@@ -1,7 +1,7 @@
 # 翻訳ガイド
 
 **バージョン**: 1.0
-**最終更新**: 2025-12-04
+**最終更新**: 2026-12-31
 **対象読者**: 翻訳者（プログラミング経験不要）
 
 ---
@@ -27,7 +27,6 @@ KakeiBonは、データベース駆動の国際化（i18n）システムを使�
 ### 現在の状況
 
 - **サポート言語**: 日本語（ja）、英語（en）
-- **翻訳キー総数**: 650+エントリ
 - **翻訳カバレッジ**: jaとenで100%
 
 ### なぜ貢献するのか？
@@ -105,14 +104,21 @@ KakeiBonは、データベース駆動の国際化（i18n）システムを使�
 ### データベーススキーマ
 
 ```sql
-CREATE TABLE I18N_RESOURCES (
-    RESOURCE_KEY   TEXT NOT NULL,   -- 一意のキー（例: "app.title"）
-    LANG_CODE      TEXT NOT NULL,   -- 言語コード（ISO 639-1: en, ja, zh）
-    CATEGORY       TEXT,             -- カテゴリ（general, menu, errorなど）
-    RESOURCE_VALUE TEXT NOT NULL,   -- 翻訳されたテキスト
-    PRIMARY KEY (RESOURCE_KEY, LANG_CODE)
+CREATE TABLE IF NOT EXISTS I18N_RESOURCES (
+    RESOURCE_ID INTEGER NOT NULL,         -- 全言語で一意のID
+    RESOURCE_KEY VARCHAR(256) NOT NULL,   -- キー（例: "common.save"）
+    LANG_CODE VARCHAR(10) NOT NULL,       -- 言語コード（ja, en）
+    RESOURCE_VALUE TEXT NOT NULL,         -- 訳文
+    CATEGORY VARCHAR(64),                 -- 分類
+    DESCRIPTION VARCHAR(512),             -- 説明
+    ENTRY_DT DATETIME NOT NULL,
+    UPDATE_DT DATETIME,
+    PRIMARY KEY(RESOURCE_ID),
+    UNIQUE(RESOURCE_KEY, LANG_CODE)
 );
 ```
+
+定義は `res/sql/dbaccess.sql` にあります。
 
 ### 翻訳カテゴリ
 
@@ -340,220 +346,36 @@ KakeiBonは**丁寧だが過度にフォーマルでない**言語を使用：
 
 ## SQL INSERT文の作成
 
-KakeiBonはすべての翻訳をSQLiteデータベースに保存します。翻訳が完了したら、INSERT文を含むSQLファイルを作成する必要があります。
+翻訳は `res/sql/dbaccess.sql` の INSERT 文として追加します。アプリは起動のたびにこのファイルを実行し、文言を上書きで反映するので、既存のDBにも新しい訳が届きます。`sql/init/i18n/` などルートの `sql/` フォルダーはアプリが読まないので、そこに置いても反映されません。
 
-### なぜSQL？
-
-- **データベース駆動**: すべてのi18nリソースは`I18N_RESOURCES`テーブルに保存されます
-- **自動読み込み**: `sql/init/i18n/`内のSQLファイルはデータベース初期化時に実行されます
-- **バージョン管理**: SQLファイルで翻訳の変更を追跡できます
-
-### SQLファイルの構造
-
-各翻訳SQLファイルは以下のテンプレートに従います：
+### SQLの形
 
 ```sql
--- Translation resources for [カテゴリ]
--- Language: [言語名] ([言語コード])
--- Category: [カテゴリ]
-
 INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
 VALUES
-(RESOURCE_ID, 'resource.key', 'lang', '翻訳されたテキスト', 'category', '説明', datetime('now')),
-(RESOURCE_ID, 'resource.key', 'lang', '翻訳されたテキスト', 'category', '説明', datetime('now'));
+(2569, 'common.save', 'zh', '保存', 'common', 'Save button', datetime('now')),
+(2570, 'common.cancel', 'zh', '取消', 'common', 'Cancel button', datetime('now'));
 ```
 
-### ステップバイステップガイド
+### 手順
 
-#### ステップ1: 最新のRESOURCE_IDを取得
+1. **RESOURCE_ID の最大値を確かめる**: `INSERT OR IGNORE` は使用中のIDの行を黙って捨てるので、必ず最大値の次から使います。メンテナーは `/i18n-add` スキルで確かめられます。手元では次のように調べます
+   ```bash
+   grep -oP "^\(\K[0-9]+(?=, *')" res/sql/dbaccess.sql | sort -n | tail -1
+   ```
+2. **行を足す**: 同じキーでも言語ごとに別のIDにします。シングルクォートは `''` と重ねます（例: `'It''s'`）
+3. **確かめる**: Jest の `project-rules.test.js` は、すべてのキーに日本語と英語があることを検査します。ファイルを保存すると、IDの重複も検査されます
+4. **アプリで見る**: アプリを再起動し、その言語に切り替えて画面を見ます
 
-SQLファイルを作成する前に、競合を避けるために次に使用可能なRESOURCE_IDを知る必要があります。
-
-**現在の最高ID**: ~1290（2025-12-04時点）
-
-**メンテナーに連絡**して、現在の最高IDを取得し、あなたの言語用の範囲を予約してください。
-
-例：
-```
-あなたの言語: 中国語（zh）
-予約されたID範囲: 1291-1940（650キー分の650 ID）
-```
-
-#### ステップ2: ファイル命名規則を選択
-
-SQLファイルは説明的な名前にする必要があります：
-
-```
-sql/init/i18n/init_[カテゴリ]_i18n_[言語コード].sql
-```
-
-例：
-- `init_app_i18n_zh.sql` - 中国語のアプリ翻訳
-- `init_menu_i18n_ko.sql` - 韓国語のメニュー翻訳
-- `init_common_i18n_fr.sql` - フランス語の共通翻訳
-
-**完全な言語の場合**: カテゴリごとに1ファイル、または1つの大きなファイルを作成できます：
-
-```
-sql/init/i18n/init_all_i18n_zh.sql
-```
-
-#### ステップ3: CSVをSQLに変換
-
-完成した翻訳CSVを使用して、INSERT文を作成します。
-
-**例CSV**:
-```csv
-RESOURCE_KEY,CATEGORY,ENGLISH,CHINESE
-app.title,general,KakeiBon,记账本
-app.description,general,Household Budget Manager,家庭预算管理器
-menu.file,menu,File,文件
-btn.save,button,Save,保存
-```
-
-**SQLに変換**:
-```sql
--- Translation resources for Chinese (Simplified)
--- Language: Chinese (zh)
--- Auto-generated from translation CSV
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-(1291, 'app.title', 'zh', '记账本', 'general', 'Application title', datetime('now')),
-(1292, 'app.description', 'zh', '家庭预算管理器', 'general', 'Application description', datetime('now')),
-(1293, 'menu.file', 'zh', '文件', 'menu', 'File menu', datetime('now')),
-(1294, 'btn.save', 'zh', '保存', 'button', 'Save button', datetime('now'));
-```
-
-#### ステップ4: ID一貫性の維持
-
-**重要なルール**:
-
-1. **連続したID**: 連続したRESOURCE_IDを使用（1291, 1292, 1293...）
-2. **隙間なし**: 意図的でない限りIDをスキップしない
-3. **重複なし**: 各RESOURCE_IDはすべての言語で一意でなければならない
-4. **同じキー、異なるID**: 異なる言語の同じ`RESOURCE_KEY`は異なるIDを取得
-
-**例**:
-```sql
--- 英語
-(401, 'app.title', 'en', 'KakeiBon', 'general', 'App title', datetime('now')),
-
--- 日本語
-(402, 'app.title', 'ja', '家計簿', 'general', 'App title', datetime('now')),
-
--- 中国語（あなたの新しい翻訳）
-(1291, 'app.title', 'zh', '记账本', 'general', 'App title', datetime('now')),
-```
-
-#### ステップ5: 特殊文字の処理
-
-SQLではシングルクォートをエスケープする必要があります：
-
-```sql
--- ❌ 間違い（SQLエラーになります）
-'It's a test'
-
--- ✅ 正しい（シングルクォートを別のシングルクォートでエスケープ）
-'It''s a test'
-```
-
-**例**:
-```sql
-(1295, 'msg.cant_delete', 'zh', '无法删除，因为它''s正在使用中', 'message', 'Cannot delete message', datetime('now')),
-```
-
-#### ステップ6: カテゴリ別に整理（オプション）
-
-保守性を高めるために、カテゴリごとにINSERTをグループ化：
-
-```sql
--- Translation resources for Chinese (Simplified)
--- Language: Chinese (zh)
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
--- General
-(1291, 'app.title', 'zh', '记账本', 'general', 'App title', datetime('now')),
-(1292, 'app.description', 'zh', '家庭预算管理器', 'general', 'App description', datetime('now')),
-
--- Menu
-(1293, 'menu.file', 'zh', '文件', 'menu', 'File menu', datetime('now')),
-(1294, 'menu.settings', 'zh', '设置', 'menu', 'Settings menu', datetime('now')),
-
--- Buttons
-(1295, 'btn.save', 'zh', '保存', 'button', 'Save button', datetime('now')),
-(1296, 'btn.cancel', 'zh', '取消', 'button', 'Cancel button', datetime('now'));
-```
-
-### ツールと自動化
-
-#### CSVからSQLへの変換ツール（推奨）
-
-メンテナーが変換スクリプトを提供できます：
-
-```bash
-# CSVをSQLに変換（メンテナーが提供するスクリプト）
-python3 scripts/csv_to_sql.py translations_zh.csv --lang zh --start-id 1291 > init_all_i18n_zh.sql
-```
-
-**またはメンテナーにCSVを変換してもらうこともできます！**
-
-#### 手動変換テンプレート
-
-手動で変換する場合は、このテンプレートを使用：
-
-```sql
--- Translation resources for [あなたの言語名]
--- Language: [あなたの言語名] ([言語コード])
--- Generated from: translations_[言語コード].csv
--- Date: [日付]
-
-INSERT OR IGNORE INTO I18N_RESOURCES (RESOURCE_ID, RESOURCE_KEY, LANG_CODE, RESOURCE_VALUE, CATEGORY, DESCRIPTION, ENTRY_DT)
-VALUES
-([開始ID], '[RESOURCE_KEY]', '[言語コード]', '[あなたの翻訳]', '[カテゴリ]', '[説明]', datetime('now')),
--- 各翻訳について繰り返し...
-([終了ID], '[最後のキー]', '[言語コード]', '[最後の翻訳]', '[カテゴリ]', '[説明]', datetime('now'));
-```
+新しい言語を表示するには、訳の追加だけでなく、言語を受け付けるコード（`src/commands/settings.rs` の `normalize_language` と `src/consts.rs` の言語定数）の変更も要ります。メンテナーが行うので、訳だけ送ってもらえれば十分です。
 
 ### 検証チェックリスト
 
-SQLファイルを提出する前に、以下を確認：
-
-- [ ] すべてのRESOURCE_IDが一意
-- [ ] IDに隙間がない（意図的でない限り）
-- [ ] IDが予約範囲内
-- [ ] すべてのシングルクォートがエスケープされている（`''`）
-- [ ] LANG_CODEが全体で一貫している
-- [ ] ファイルがUTF-8エンコーディングを使用
-- [ ] SQL構文が有効（末尾のカンマなど）
-- [ ] `INSERT OR IGNORE`を使用（重複キーエラーを防ぐ）
-
-### SQLファイルのテスト
-
-ソースからKakeiBonをビルドできる場合：
-
-1. **SQLファイルを配置** `sql/init/i18n/`に
-
-2. **既存のデータベースを削除**（まずバックアップ！）
-   ```bash
-   # バックアップ
-   cp ~/.local/share/KakeiBon/KakeiBonDB.sqlite3 ~/backup.db
-
-   # 削除
-   rm ~/.local/share/KakeiBon/KakeiBonDB.sqlite3
-   ```
-
-3. **リビルドして実行**
-   ```bash
-   cargo tauri build
-   ./target/release/KakeiBon
-   ```
-
-4. **翻訳が読み込まれたことを確認**
-   - 設定であなたの言語に切り替え
-   - アプリ内を移動
-   - すべてのテキストが正しく表示されることを確認
+- [ ] RESOURCE_ID が最大値より大きく、重複していない
+- [ ] シングルクォートを `''` にした
+- [ ] LANG_CODE がそろっている
+- [ ] ファイルが UTF-8 のまま
+- [ ] アプリを再起動して表示を確かめた
 
 ### よくある問題
 
@@ -600,7 +422,7 @@ Error: Invalid UTF-8 sequence
 Gitに慣れている場合：
 
 1. リポジトリをフォーク
-2. `sql/init/i18n/`に翻訳を追加
+2. `res/sql/dbaccess.sql` に翻訳を追加
 3. SQLマイグレーションファイルを作成（メンテナーがサポート）
 4. プルリクエストを提出
 
@@ -614,7 +436,7 @@ Gitに慣れている場合：
 
 ## よくある質問
 
-### Q: 650+のキーをすべて一度に翻訳する必要がありますか？
+### Q: すべてのキーをすべて一度に翻訳する必要がありますか？
 
 **A**: いいえ！段階的に翻訳できます：
 1. 重要なキーから開始（アプリタイトル、メニュー項目、ボタン）

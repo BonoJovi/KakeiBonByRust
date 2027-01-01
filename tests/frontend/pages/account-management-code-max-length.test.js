@@ -64,12 +64,12 @@ await bootPage();
 
 const codeInput = () => document.getElementById('account-code');
 const counterText = () => {
-    const el = codeInput().parentElement.querySelector('.char-counter');
-    return el ? el.textContent : null;
+    const element = codeInput().parentElement.querySelector('.char-counter');
+    return element ? element.textContent : null;
 };
 const errorText = () => {
-    const el = codeInput().parentElement.querySelector('.validation-error');
-    return el ? el.textContent : '';
+    const element = codeInput().parentElement.querySelector('.validation-error');
+    return element ? element.textContent : '';
 };
 
 async function openAdd() {

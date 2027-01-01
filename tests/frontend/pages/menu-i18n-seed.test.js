@@ -45,7 +45,7 @@ describe('menu bar i18n keys are seeded (scan2-C2)', () => {
         document.body.innerHTML = '<div id="menu-bar"></div>';
         createMenuBar('transaction-detail');
         const keys = [...document.querySelectorAll('[data-i18n]')]
-            .map((el) => el.getAttribute('data-i18n'));
+            .map((element) => element.getAttribute('data-i18n'));
         expect(keys).toContain('menu.back_to_transactions');
 
         const seeded = seededLanguages();

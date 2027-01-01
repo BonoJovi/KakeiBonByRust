@@ -42,7 +42,7 @@ loadPageBody('dashboard.html');
 await import('../../../res/js/dashboard.js');
 await bootPage();
 
-const recalcCalls = () => invoke.mock.calls.filter(([cmd]) => cmd === 'recalculate_all_transaction_totals').length;
+const recalculationCalls = () => invoke.mock.calls.filter(([cmd]) => cmd === 'recalculate_all_transaction_totals').length;
 const dialog = () => document.getElementById('confirm-dialog');
 const isOpen = () => !!dialog() && !dialog().classList.contains('hidden');
 
@@ -56,7 +56,7 @@ describe('dashboard header recalculation confirmation', () => {
 
         document.getElementById('confirm-dialog-cancel').click();
         await flush(10);
-        expect(recalcCalls()).toBe(0);
+        expect(recalculationCalls()).toBe(0);
     });
 
     test('should recalculate when the confirm button of the app window is pressed', async () => {
@@ -66,6 +66,6 @@ describe('dashboard header recalculation confirmation', () => {
 
         document.getElementById('confirm-dialog-ok').click();
         await flush(10);
-        expect(recalcCalls()).toBe(1);
+        expect(recalculationCalls()).toBe(1);
     });
 });

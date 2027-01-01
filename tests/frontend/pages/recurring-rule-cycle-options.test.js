@@ -51,9 +51,9 @@ function check(name, value) {
 }
 
 function setInput(id, value) {
-    const el = document.getElementById(id);
-    el.value = value;
-    el.dispatchEvent(new Event('input'));
+    const element = document.getElementById(id);
+    element.value = value;
+    element.dispatchEvent(new Event('input'));
 }
 
 async function fillAndSubmit() {

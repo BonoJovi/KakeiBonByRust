@@ -1,5 +1,7 @@
 # Database Configuration Guide
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 The KakeiBon application stores user data and configuration information in a SQLite database. This guide explains database file placement, path management, and configuration methods.
@@ -8,16 +10,15 @@ The KakeiBon application stores user data and configuration information in a SQL
 
 ### Production Environment
 
-The official database file is located at:
+Data lives in `$HOME/.kakeibon/`.
 
-```
-$HOME/.kakeibon/KakeiBonDB.sqlite3
-```
+| File | Contents | Created by |
+|------|----------|------------|
+| `KakeiBonCommon.sqlite3` | Users, keys, the reset log, texts (not encrypted) | `get_common_db_path` / `Database::new` in `src/db.rs` |
+| `users/<USER_ID>.sqlite3` | Each user's budget data (encrypted with SQLCipher) | `src/user_database.rs` |
+| `KakeiBonDB.sqlite3` | The single database of older versions. Deleted once everyone has moved | `get_db_path` in `src/db.rs`, `src/legacy_database.rs` |
 
-- **Path**: `$HOME/.kakeibon/KakeiBonDB.sqlite3`
-- **Directory**: `$HOME/.kakeibon/`
-- **Filename**: `KakeiBonDB.sqlite3`
-- **Size**: Approximately 170KB (initial state)
+Per-user files cannot be opened with the `sqlite3` command without their key.
 
 ### Test Environment
 
@@ -39,7 +40,7 @@ Database-related constants are centrally managed in `src/consts.rs`:
 ```rust
 // src/consts.rs
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 ```
 
 ### Path Helper Function
@@ -49,16 +50,16 @@ Common helper function used for all database connections:
 ```rust
 // src/db.rs
 use std::path::PathBuf;
-use crate::consts::{DB_DIR_NAME, DB_FILE_NAME};
+use crate::consts::{DB_DIR_NAME, COMMON_DB_FILE_NAME};
 
-pub fn get_db_path() -> PathBuf {
+pub fn get_common_db_path() -> PathBuf {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".to_string());
 
     PathBuf::from(home)
         .join(DB_DIR_NAME)
-        .join(DB_FILE_NAME)
+        .join(COMMON_DB_FILE_NAME)
 }
 ```
 
@@ -68,12 +69,12 @@ pub fn get_db_path() -> PathBuf {
 // src/db.rs
 impl Database {
     pub async fn new() -> Result<Self, sqlx::Error> {
-        let db_path = get_db_path();
+        let db_path = get_common_db_path();
         // ... create the folder, then open the pool with sqlite://<db_path>?mode=rwc
     }
 
     pub fn db_exists() -> bool {
-        let db_path = get_db_path();
+        let db_path = get_common_db_path();
         db_path.exists()
     }
 }
@@ -86,16 +87,16 @@ impl Database {
 ```rust
 // 1. Define constants in consts.rs
 pub const DB_DIR_NAME: &str = ".kakeibon";
-pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
 
 // 2. Use helper function
-fn get_db_path() -> PathBuf {
+fn get_common_db_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(DB_DIR_NAME).join(DB_FILE_NAME)
+    PathBuf::from(home).join(DB_DIR_NAME).join(COMMON_DB_FILE_NAME)
 }
 
 // 3. Use helper function for all connections
-let conn = Connection::open(get_db_path())?;
+let conn = Connection::open(get_common_db_path())?;
 ```
 
 ### ❌ Approaches to Avoid
@@ -125,7 +126,7 @@ pub fn get_connection() -> Result<Connection> {
 #[cfg(not(test))]
 pub fn get_connection() -> Result<Connection> {
     // Production: File-based DB
-    Connection::open(get_db_path())
+    Connection::open(get_common_db_path())
 }
 ```
 
@@ -183,7 +184,7 @@ pub fn initialize_database() -> Result<()> {
     }
     
     // Create database file if it doesn't exist
-    let db_path = get_db_path();
+    let db_path = get_common_db_path();
     if !db_path.exists() {
         let conn = Connection::open(&db_path)?;
         create_tables(&conn)?;
@@ -241,26 +242,14 @@ CREATE TABLE CATEGORY1 (
 
 ## Backup and Restore
 
-### Manual Backup
+Quit the app, then copy the whole `$HOME/.kakeibon/` folder. `KakeiBonCommon.sqlite3` and the `users` folder only work together (the keys are in the common file, the data in the per-user files).
 
 ```bash
-# Create backup
-cp $HOME/.kakeibon/KakeiBonDB.sqlite3 \
-   $HOME/.kakeibon/KakeiBonDB.sqlite3.backup.$(date +%Y%m%d_%H%M%S)
+# Back up
+tar -czf ~/kakeibon_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C ~ .kakeibon
 
-# Restore
-cp $HOME/.kakeibon/KakeiBonDB.sqlite3.backup.20251028_120000 \
-   $HOME/.kakeibon/KakeiBonDB.sqlite3
-```
-
-### SQL Dump Backup
-
-```bash
-# Backup (SQL dump)
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 .dump > backup.sql
-
-# Restore
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < backup.sql
+# Restore (with the app closed)
+tar -xzf ~/kakeibon_backup_20270101_120000.tar.gz -C ~
 ```
 
 ## Troubleshooting
@@ -269,7 +258,7 @@ sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < backup.sql
 
 ```bash
 # Check database file existence
-ls -lh $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -lh $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # Check directory
 ls -la $HOME/.kakeibon/
@@ -279,21 +268,21 @@ ls -la $HOME/.kakeibon/
 
 ```bash
 # Check permissions
-ls -l $HOME/.kakeibon/KakeiBonDB.sqlite3
+ls -l $HOME/.kakeibon/KakeiBonCommon.sqlite3
 
 # Fix permissions
-chmod 644 $HOME/.kakeibon/KakeiBonDB.sqlite3
+chmod 644 $HOME/.kakeibon/KakeiBonCommon.sqlite3
 ```
 
 ### Database Corruption
 
 ```bash
 # Integrity check
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 "PRAGMA integrity_check;"
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 "PRAGMA integrity_check;"
 
 # Repair (rebuild to new DB)
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 ".dump" | \
-  sqlite3 $HOME/.kakeibon/KakeiBonDB_new.sqlite3
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 ".dump" | \
+  sqlite3 $HOME/.kakeibon/KakeiBonCommon_new.sqlite3
 ```
 
 ## .gitignore Configuration

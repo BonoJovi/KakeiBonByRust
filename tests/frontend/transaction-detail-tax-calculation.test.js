@@ -89,7 +89,7 @@ describe('Transaction Detail Tax Calculation Tests', () => {
     // ========================================================================
     // Fable-5 review #8 — three-value self-consistency pins.
     //
-    // The historic `calcFromIncluding` shape assigned `tax = included -
+    // The historic `updateFromIncluding` shape assigned `tax = included -
     // excluded` and then warned (but did NOT correct) when it disagreed
     // with the authoritative `round(excluded * rate)`. That left THREE
     // inconsistent numbers on the DB row (AMOUNT / TAX_AMOUNT /

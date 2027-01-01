@@ -1,5 +1,7 @@
 # Dynamic Language Menu Implementation
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 
 Changed the language selection menu from hardcoded options to dynamically loading languages from the database.

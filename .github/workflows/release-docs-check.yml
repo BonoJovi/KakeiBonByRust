@@ -1,0 +1,38 @@
+name: Release Docs Check
+
+# Checks that the version and release date agree across Cargo.toml,
+# tauri.conf.json, package.json, the changelogs, the READMEs and
+# .ai-context/core/QUICK_REFERENCE.md. See scripts/check-release-docs.sh.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - dev
+    paths:
+      - 'Cargo.toml'
+      - 'tauri.conf.json'
+      - 'package.json'
+      - 'CHANGELOG*.md'
+      - 'README*.md'
+      - '.ai-context/core/QUICK_REFERENCE.md'
+      - 'scripts/check-release-docs.sh'
+      - '.github/workflows/release-docs-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check release docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Check version and dates
+        run: ./scripts/check-release-docs.sh

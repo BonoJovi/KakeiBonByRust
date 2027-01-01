@@ -1,5 +1,7 @@
 # User Settings Management System
 
+> **Historical record**: written at the time of the work and may differ from the current code. For the current behavior, start from the [documentation index](../../../INDEX_en.md).
+
 ## Overview
 A system to save and manage user customization settings in the `$HOME/.kakeibon/KakeiBon.json` file.
 

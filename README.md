@@ -5,10 +5,10 @@
 > **A Modern Household Budget App with Focus on Readability and Usability**  
 > **見やすさと使いやすさを追求した、モダンな家計簿アプリケーション**
 
-[![Version](https://img.shields.io/badge/Version-2.10.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v2.10.0)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
-[![Tauri](https://img.shields.io/badge/Tauri-v2.11.1-blue.svg)](https://tauri.app/)
-[![Tests](https://img.shields.io/badge/tests-1254%20passing-brightgreen.svg)](#test-results--テスト結果)
+[![Version](https://img.shields.io/badge/Version-3.0.0-blue)](https://github.com/BonoJovi/KakeiBonByRust/releases/tag/v3.0.0)
+[![Rust](https://img.shields.io/badge/Rust-1.96+-orange.svg)](https://www.rust-lang.org/)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.13.1-blue.svg)](https://tauri.app/)
+[![Tests](https://img.shields.io/badge/tests-1746%20passing-brightgreen.svg)](#test-test-results--テスト結果)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/bonojovi)
 
@@ -27,22 +27,23 @@
 いつもKakeiBonに気を留めていただき、誠にありがとうございます。
 プロジェクト発案者のBonoJovi(Yoshihiro NAKAHARA)です。
 
-**Ver.2.10.0を正式リリースいたしました！**
+**Ver.3.0.0を正式リリースいたしました！**
 
-Ver.2.10.0 は、v2.9.0 から 3 か月分の作業をまとめたリリースです。2 回の潜在バグ調査、全画面の確認、3 回のセキュリティレビューで見つかった不具合をまとめて直し、いくつかの新機能を加えました。
+Ver.3.0.0 では、家計簿のデータの保存方法を変えました。データはユーザーごとに別のファイルに分けて保存し、それぞれ本人のパスワードがないと開けない形にしています。あわせて、コードの整理と資料の見直しを行い、表示言語の切り替えの不具合なども直しました。
 
-特に大事なお知らせとして、v2.7.0〜v2.9.0 のリリース版では、画面の JavaScript が動かない不具合がありました。この版で直っていますので、該当するバージョンをお使いの方は更新をお願いします。
+**更新するときのお願い**（データの保存形式が変わるため）：
+
+1. 更新の前に、ホームフォルダの `.kakeibon` フォルダをフォルダごとバックアップしてください。移したデータは旧版では開けません
+2. 更新後は、**最初に管理者でログイン**してください。管理者の**復旧コード**が一度だけ表示されるので、書き留めて保管してください。管理者のパスワードを忘れたときに使います
+3. そのあと、各ユーザーが最初にログインしたときに、その人のデータが新しいファイルへ移ります
 
 主な変化：
 
-- **取引のキャンセル**: 支出の編集ウィンドウから「キャンセル登録」をすると、同じ口座への返金を自動で作り、支出と結び付けます。キャンセルした取引は集計と件数から外れます。
-- **一覧の摘要**: 取引一覧の 2 行目に、先頭の明細の品名を表示します。明細が複数あるときは「etc.」が付きます。
-- **管理者によるパスワード再設定**: パスワードを忘れた一般ユーザーに、管理者が新しいパスワードを設定できます。
-- **使い勝手の改善**: 確認はアプリのウィンドウで行い、ボタンは「削除」「非表示」のように動作の名前になりました。最大化したまま画面を移れる、入力チェックの吹き出しが表示言語で出る、なども直しています。
-- **セキュリティの強化**: 画面に与える権限を最小限にし、CSP を厳しくしました。
-- **インストール手順**: Windows の SmartScreen の警告を越える手順と、Linux・macOS のパッケージの手順を、README とインストールガイドに書きました。
+- **データの保存方法**: 家計簿のデータを `.kakeibon/users` フォルダに、ユーザーごとに分けて保存します。今後のバックアップは `.kakeibon` フォルダごと取ってください。
+- **パスワードの再設定**: 管理者が一般ユーザーのパスワードを再設定すると、本人が次にログインしたときにお知らせが出ます。管理者自身のパスワードは、ログイン画面から復旧コードで再設定できます。
+- **表示言語**: 口座・取引・明細・定期登録の画面が、表示言語の設定に従うようになりました。日本語と英語で行の高さもそろえました。
 
-テストは 1623 件（Rust 798 件、JavaScript 825 件）で、すべて成功しています。詳しくは [CHANGELOG](CHANGELOG_ja.md) をご覧ください。
+テストは 1746 件（Rust 856 件、JavaScript 890 件）で、すべて成功しています。詳しくは [CHANGELOG](CHANGELOG_ja.md) をご覧ください。
 
 安定版リリースをご利用になりたい方は、[mainブランチ](https://github.com/BonoJovi/KakeiBonByRust/tree/main)をご参照ください。
 
@@ -54,7 +55,7 @@ GitHub の issue や e メールでのメッセージも受け付けています
 
 それでは、引き続き KakeiBon をご愛顧頂ますよう、お願い申し上げます。
 
-**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
+**2027-01-01 (JST) Written by Yoshihiro NAKAHARA**
 
 ---
 
@@ -63,22 +64,23 @@ GitHub の issue や e メールでのメッセージも受け付けています
 Thank you for your continued interest in KakeiBon.
 I'm BonoJovi (Yoshihiro NAKAHARA), the project initiator.
 
-**We have officially released Ver.2.10.0!**
+**We have officially released Ver.3.0.0!**
 
-Ver.2.10.0 collects three months of work since v2.9.0. It fixes what two latent bug hunts, a screen-by-screen check of the whole app and three security reviews found, and adds a few new features.
+Ver.3.0.0 changes how your budget is stored. Each user's data is kept in a separate file that only opens with that user's password. This release also cleans up the code and the documents, and fixes the display language on several screens.
 
-Important: in the release builds of v2.7.0 to v2.9.0, the JavaScript of the screens did not run. This version fixes it, so if you use one of those versions, please update.
+**When you update** (the data format changes):
+
+1. Before updating, back up the whole `.kakeibon` folder in your home folder. Moved data cannot be opened by older versions
+2. After updating, **log in as the administrator first**. The administrator's **recovery code** is shown once; write it down and keep it. You need it if you forget the administrator's password
+3. After that, each user's data moves to their new file the first time they log in
 
 Key changes:
 
-- **Cancel a transaction**: "Register cancellation" on the edit window of an expense creates the refund to the same account and links the two. A cancelled transaction is left out of the totals and counts.
-- **List description**: the second line of each row in the transaction list shows the first detail's item name, followed by "etc." when there are more details.
-- **Password reset by the administrator**: the administrator can set a new password for a general user who forgot theirs.
-- **Easier to use**: confirmations appear in an app window, with buttons named for the action (Delete, Hide). A maximized window stays maximized when the screen changes, and validation bubbles appear in the UI language.
-- **Security**: the screens get only the permissions they need, and the CSP is stricter.
-- **Install steps**: the README and the installation guides explain how to get past the Windows SmartScreen warning, and how to install the Linux and macOS packages.
+- **How data is stored**: each user's budget is kept separately in the `.kakeibon/users` folder. From now on, back up the whole `.kakeibon` folder.
+- **Password resets**: when the administrator sets a new password for a general user, the user is told at their next login. The administrator can reset their own password with the recovery code from the login screen.
+- **Display language**: the account, transaction, detail and recurring screens follow the display language setting, and Japanese and English lines are the same height.
 
-All 1623 tests (798 Rust, 825 JavaScript) pass. See the [CHANGELOG](CHANGELOG_en.md) for details.
+All 1746 tests (856 Rust, 890 JavaScript) pass. See the [CHANGELOG](CHANGELOG_en.md) for details.
 
 If you would like to use the stable release version, please refer to the [main branch](https://github.com/BonoJovi/KakeiBonByRust/tree/main).
 
@@ -90,7 +92,7 @@ We welcome messages via GitHub issues or email, whether it's words of encouragem
 
 Thank you for your continued support of KakeiBon.
 
-**2026-12-16 (JST) Written by Yoshihiro NAKAHARA**
+**2027-01-01 (JST) Written by Yoshihiro NAKAHARA**
 
 </div>
 
@@ -254,18 +256,18 @@ KakeiBon開発だけでなく、AI協働手法、設計思想、その他さま�
 
 ## [Bookmark] Table of Contents / 目次
 
-- [[WIP] Development Status / 開発状況](#-development-status--開発状況)
+- [[WIP] Development Status / 開発状況](#wip-development-status--開発状況)
 - [[Chart] Repository Statistics / リポジトリ統計](#-repository-statistics--リポジトリ統計)
-- [[Books] Legacy Version / 前身プロジェクト](#-legacy-version--前身プロジェクト)
+- [[Books] Legacy Version / 前身プロジェクト](#books-legacy-version--前身プロジェクト)
 - [✨ Key Features / 主な特徴](#-key-features--主な特徴)
-- [[Rocket] Current Features / 実装済み機能](#-current-features--実装済み機能)
-- [[PC] Technology Stack / 技術スタック](#-technology-stack--技術スタック)
-- [[Package] Installation / インストール](#-installation--インストール)
-- [[Test] Test Results / テスト結果](#-test-results--テスト結果)
-- [[Books] Documentation / ドキュメント](#-documentation--ドキュメント)
-- [[Handshake] Contributing / コントリビューション](#-contributing--コントリビューション)
-- [[Doc] License / ライセンス](#-license--ライセンス)
-- [[Star] Development Roadmap / 開発ロードマップ](#-development-roadmap--開発ロードマップ)
+- [[Rocket] Current Features / 実装済み機能](#rocket-current-features--実装済み機能)
+- [[PC] Technology Stack / 技術スタック](#pc-technology-stack--技術スタック)
+- [[Package] Installation / インストール](#package-installation--インストール)
+- [[Test] Test Results / テスト結果](#test-test-results--テスト結果)
+- [[Books] Documentation / ドキュメント](#books-documentation--ドキュメント)
+- [[Handshake] Contributing / コントリビューション](#handshake-contributing--コントリビューション)
+- [[Doc] License / ライセンス](#doc-license--ライセンス)
+- [[Star] Development Roadmap / 開発ロードマップ](#star-development-roadmap--開発ロードマップ)
 
 ---
 
@@ -301,10 +303,10 @@ Development is progressing smoothly, and we strive to update daily!
 
 | Metric | Count |
 |--------|-------|
-| 👁️ **Total Views** / 総閲覧数 | **73** |
-| 📦 **Total Clones** / 総クローン数 | **1,288** |
+| 👁️ **Total Views** / 総閲覧数 | **107** |
+| 📦 **Total Clones** / 総クローン数 | **848** |
 
-*Last Updated / 最終更新: 2026-12-16 01:12 UTC*
+*Last Updated / 最終更新: 2027-01-01 08:00 UTC*
 
 </div>
 <!-- STATS_END -->
@@ -354,7 +356,7 @@ Every feature is designed with **explicit user needs and usability** in mind
 Designed with high visibility in mind - comfortable for long-term use  
 視認性を重視した設計で、長時間の使用でも目が疲れにくい
 
-### [Build]️ Enterprise-Grade Architecture / エンタープライズグレードのアーキテクチャ
+### [Build] Enterprise-Grade Architecture / エンタープライズグレードのアーキテクチャ
 **Session-Based Authentication** throughout all 52 API functions  
 **セッションベース認証**を全52個のAPI関数で実装
 
@@ -413,7 +415,7 @@ Switch between Japanese and English seamlessly
 | **Backend** / **バックエンド** | Rust + Tauri | v2.8.5 |
 | **Database** / **データベース** | SQLite | WAL mode |
 | **Security** / **セキュリティ** | Argon2id + AES-256-GCM | Password hashing + Data encryption |
-| **Testing** / **テスト** | Jest + Cargo Test | 1623 tests passing (Rust: 798, JS: 825) |
+| **Testing** / **テスト** | Jest + Cargo Test | 1746 tests passing (Rust: 856, JS: 890) |
 | **i18n Resources** / **翻訳** | JSON-based | 984 resources (505 unique keys, 2 languages) |
 | **Code Lines** / **コード行数** | Total / 合計 | ~49,789 lines (Rust: 20,173, JS: 11,796, HTML: 4,011, CSS: 6,683, SQL: 7,126) |
 
@@ -438,7 +440,7 @@ The installer is not code-signed, so Windows shows this warning for it. The warn
 To build from source, see below. / ソースからビルドする場合は、以下を参照してください。
 
 ### Prerequisites / 前提条件
-- Rust 1.70+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
+- Rust 1.96+ (Install via [rustup](https://rustup.rs/) / [rustup](https://rustup.rs/)でインストール)
 - Node.js 20+ (for Tauri CLI and the frontend tests / Tauri CLI・フロントエンドテスト用)
 
 ### Build & Run / ビルド・実行
@@ -459,12 +461,12 @@ cargo tauri build
 
 ## [Test] Test Results / テスト結果
 
-As of 2026-12-16 (`dev`) / 2026-12-16 時点（`dev`）:
+As of 2027-01-01 (`dev`) / 2027-01-01 時点（`dev`）:
 
 ```
-Backend (Rust) / バックエンド:     798 passing ✅
-Frontend (JavaScript) / フロント:  825 passing ✅ (4 skipped / 4 件スキップ)
-Total / 合計:                      1623 passing ✅
+Backend (Rust) / バックエンド:     856 passing ✅
+Frontend (JavaScript) / フロント:  890 passing ✅ (4 skipped / 4 件スキップ)
+Total / 合計:                      1746 passing ✅
 ```
 
 **How the tests are counted / 件数の数え方**: the passing test cases that `cargo test` and Jest report. Skipped tests are not counted. / `cargo test` と Jest が報告する、成功したテストケースの数です。スキップしたテストは数えていません。

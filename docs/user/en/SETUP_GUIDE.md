@@ -1,218 +1,105 @@
 # Setup Guide
 
-**Last Updated**: 2024-12-05 04:59 JST
-
-This guide explains how to install and set up KakeiBon.
+**Last Updated**: 2026-12-31 JST
 
 ---
 
 ## Table of Contents
 
-1. [System Requirements](#system-requirements)
+1. [Overview](#overview)
 2. [Installation](#installation)
-3. [Initial Setup](#initial-setup)
-4. [Troubleshooting](#troubleshooting)
+3. [First Settings](#first-settings)
+4. [Where Your Data Is Stored](#where-your-data-is-stored)
+5. [Troubleshooting](#troubleshooting)
+6. [Next Steps](#next-steps)
 
 ---
 
-## System Requirements
+## Overview
 
-### Supported Operating Systems
-- Linux (Ubuntu 20.04 or later recommended)
-- Windows 10/11 (build from source)
-- macOS 10.15 or later (build from source)
-
-### Required Software
-The following tools must be installed on your system:
-
-| Software | Version | Purpose |
-|----------|---------|---------|
-| Rust | 1.70+ | Building the application |
-| Node.js | 20+ | Tauri CLI and frontend tests |
-| npm | 9+ | Package manager |
+This guide covers what to do between installing KakeiBon by Rust and starting your budget.
 
 ---
 
 ## Installation
 
-Currently, pre-built binaries are not available. You need to build from source code.
+### Using a Prebuilt Package
 
-### 1. Install Prerequisites
+Packages for Linux, Windows and macOS are on the [Releases page](https://github.com/BonoJovi/KakeiBonByRust/releases/latest). See the [Installation Guide](INSTALLATION_GUIDE.md) for the steps on each OS and what to do about the warning shown because the app is not signed.
 
-#### Linux (Ubuntu/Debian)
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
+### Building from Source
 
-# Install Node.js and npm
-sudo apt update
-sudo apt install nodejs npm
-
-# Install required libraries
-sudo apt install libwebkit2gtk-4.0-dev \
-    build-essential \
-    curl \
-    wget \
-    file \
-    libssl-dev \
-    libgtk-3-dev \
-    libayatana-appindicator3-dev \
-    librsvg2-dev
-```
-
-#### Windows
-1. Install [Rust](https://www.rust-lang.org/tools/install)
-2. Install [Node.js](https://nodejs.org/)
-3. Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/)
-
-#### macOS
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-
-# Install Node.js (using Homebrew)
-brew install node
-```
-
-### 2. Download Source Code
-
-```bash
-git clone https://github.com/BonoJovi/KakeiBonByRust.git
-cd KakeiBonByRust
-```
-
-### 3. Build the Application
-
-```bash
-# Install frontend dependencies
-npm install
-
-# Build and run in development mode
-npm run tauri dev
-
-# Or build for production
-npm run tauri build
-```
-
-### 4. Install the Application
-
-#### Linux
-After building, the executable is located at:
-```
-target/release/kakeibonbyrust
-```
-
-You can copy it to a location in your PATH:
-```bash
-sudo cp target/release/kakeibonbyrust /usr/local/bin/
-```
-
-#### Windows
-After building, the installer is located at:
-```
-target\release\bundle\msi\KakeiBon_x.x.x_x64.msi
-```
-
-Double-click the installer to install.
-
-#### macOS
-After building, the app bundle is located at:
-```
-target/release/bundle/macos/KakeiBon.app
-```
-
-Copy it to your Applications folder:
-```bash
-cp -r target/release/bundle/macos/KakeiBon.app /Applications/
-```
+To build it yourself, follow "Build from Source" in the [Installation Guide](INSTALLATION_GUIDE.md). To take part in development, see the [Development Setup Guide](../../developer/en/setup/DEVELOPMENT_SETUP.md).
 
 ---
 
-## Initial Setup
+## First Settings
 
-### 1. First Launch
+### Registering the Administrator and a General User
 
-When you launch KakeiBon for the first time:
+1. On the first start, register the **administrator** (user name up to 128 characters, password 16 characters or more)
+2. On the login screen, log in as the administrator
+3. On the next screen, register a **general user**
+4. Log out of the administrator with **File** → **Logout**, and log in as the general user
 
-1. **Administrator Setup Screen** appears
-2. Create your administrator account:
-   - Enter a username (4-20 characters)
-   - Enter a secure password (16+ characters)
-   - Confirm your password
-3. Click "Create Admin & Login"
+You keep your budget as the general user. See [Initial Setup in the User Manual](USER_MANUAL_en.md#initial-setup).
 
-### 2. Language Settings
+### Language and Text Size
 
-- The application automatically detects your system language
-- Currently supports:
-  - Japanese (日本語)
-  - English
-- You can change the language in Settings after login
+**Language** in the menu bar switches between 日本語 and English, and **Font Size** changes the text size.
 
-### 3. Data Location
+### Aggregation Start Days
 
-Application data is stored at:
-- **Linux**: `~/.local/share/kakeibonbyrust/`
-- **Windows**: `C:\Users\<username>\AppData\Roaming\kakeibonbyrust\`
-- **macOS**: `~/Library/Application Support/kakeibonbyrust/`
+To move where months and years start, for example to your payday, use **Open Period Settings** in **Admin** → **Master Data** → **User Management**. See [Aggregation Period Settings in the User Manual](USER_MANUAL_en.md#aggregation-period-settings).
+
+### Accounts and Categories
+
+1. Add your accounts, such as your wallet and bank, in **Account Management**
+2. Categories are set up from the start. In **Category Management**, add any you are missing and hide the ones you do not use
+
+---
+
+## Where Your Data Is Stored
+
+Your data is in the `.kakeibon` folder in your home folder.
+
+| File | Contents |
+|------|----------|
+| `KakeiBonCommon.sqlite3` | Login details and other data shared by all users |
+| `users/<user ID>.sqlite3` | Each user's budget, encrypted |
+| `KakeiBon.json` | Settings such as the language and font size |
+
+- Linux / macOS: `~/.kakeibon`
+- Windows: `C:\Users\<user name>\.kakeibon`
+
+To back up, quit the app and copy this folder. See [Backing Up Your Data in the Quick Start Guide](QUICK_START_GUIDE.md#backing-up-your-data).
 
 ---
 
 ## Troubleshooting
 
-### Build Fails
+### The Application Does Not Start
 
-**Problem**: Build errors during `npm run tauri build`
+- **Windows / macOS**: The app is not signed, so the OS warns you the first time. Allow it as the [Installation Guide](INSTALLATION_GUIDE.md) describes
+- **Linux**: Check that the AppImage is executable (`chmod +x`)
 
-**Solutions**:
-1. Ensure all prerequisites are installed
-2. Update Rust: `rustup update`
-3. Clean build cache: `cargo clean && npm run tauri build`
-4. Check for detailed error messages in the console
-
-### Application Won't Start
-
-**Problem**: Application crashes on startup
-
-**Solutions**:
-1. Check if database file is corrupted
-2. Verify file permissions on data directory
-3. Check console output for error messages
-4. Try removing the data directory (backup first!)
+For other causes, see the [Troubleshooting Guide](TROUBLESHOOTING.md).
 
 ### Database Errors
 
-**Problem**: "Database is locked" or similar errors
+- Check that the `.kakeibon` folder can be written to
+- Check the free disk space
+- If that does not help, go back to the `.kakeibon` folder you backed up
 
-**Solutions**:
-1. Ensure no other instance is running
-2. Restart the application
-3. Check file permissions on database file
+### If You Forgot Your Password
 
-### Language Issues
-
-**Problem**: Wrong language or missing translations
-
-**Solutions**:
-1. Check system locale settings
-2. Manually change language in Settings
-3. Report missing translations on GitHub
+For a general user, the administrator can set a new password. If you forgot the administrator's password, see [Troubleshooting in the User Manual](USER_MANUAL_en.md#forgot-your-password).
 
 ---
 
-## Getting Help
+## Next Steps
 
-If you encounter issues not covered here:
-
-1. Check existing [GitHub Issues](https://github.com/BonoJovi/KakeiBonByRust/issues)
-2. Create a new issue with:
-   - Your operating system and version
-   - Steps to reproduce the problem
-   - Error messages or screenshots
-3. Review the [Developer Documentation](../../developer/en/) for more technical details
-
----
-
-**Next Steps**: After installation, see the [User Manual](USER_MANUAL_en.md) for how to use KakeiBon.
+- [Quick Start Guide](QUICK_START_GUIDE.md) - up to your first transaction
+- [User Manual](USER_MANUAL_en.md) - every feature explained
+- [FAQ](FAQ.md) - common questions
+- **GitHub Issues**: [Report a problem](https://github.com/BonoJovi/KakeiBonByRust/issues)

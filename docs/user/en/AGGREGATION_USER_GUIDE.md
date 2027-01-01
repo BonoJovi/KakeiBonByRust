@@ -1,363 +1,284 @@
 # Aggregation User Guide
 
-**Last Updated**: 2025-11-21 05:05 JST
+**Last Updated**: 2026-12-31 JST
 
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [5 Aggregation Methods](#5-aggregation-methods)
+2. [Five Kinds of Aggregation](#five-kinds-of-aggregation)
 3. [Common Features](#common-features)
-4. [How to Use Each Screen](#how-to-use-each-screen)
-5. [Understanding Results](#understanding-results)
-6. [Tips & Troubleshooting](#tips--troubleshooting)
+4. [Using Each Screen](#using-each-screen)
+5. [Reading the Results](#reading-the-results)
+6. [FAQ](#faq)
+7. [Related Documents](#related-documents)
 
 ---
 
 ## Overview
 
-KakeiBon's aggregation feature allows you to analyze transaction data from various perspectives.
+Aggregation adds up the transactions you recorded, for a period and grouped the way you choose, so you can see how much came in and went out.
 
 ### What You Can Do
 
-- **Period Analysis**: Daily, weekly, monthly, yearly, or custom period aggregation
-- **Category Analysis**: Aggregate by category (level 1/2/3)
-- **Account Analysis**: Track income/expenses per account
-- **Shop Analysis**: Identify frequently used shops and manage expenses
+- **Income and expense by period**: a day, week, month, year or any period
+- **By category**: major, medium or minor category
+- **By account**: money in and out of each account (transfers included)
+- **By shop**: how much you spent where
 
-### Information Displayed in Results
+To see charts, use the [Dashboard](USER_MANUAL_en.md#dashboard).
 
-Each aggregation result shows:
+### Information in the Results
 
-- **Group Name**: Category name, account name, shop name, etc.
-- **Total Amount (Net Change)**: Income added, expenses subtracted
-- **Count**: Number of transactions
-- **Average Amount**: Total amount divided by count
+- **Group**: The category, account or shop name
+- **Net Amount**: Income counted as plus and expenses as minus
+- **Count**: The number of matching transactions
+- **Average Net Amount**: Net amount ÷ count
 
 ---
 
-## 5 Aggregation Methods
+## Five Kinds of Aggregation
 
-KakeiBon provides 5 aggregation methods for different use cases.
+| Aggregation | Use | What you choose |
+|-------------|-----|-----------------|
+| **Monthly** | One month | Year and month |
+| **Daily** | One day | Date |
+| **Weekly** | One week | Reference date and week start |
+| **Yearly** | One year | Year |
+| **Period** | Any period | Start and end dates |
 
-| Method | Use Case | Input |
-|--------|----------|-------|
-| **Monthly** | Check monthly income/expenses | Year & month |
-| **Daily** | Check daily income/expenses | Date |
-| **Weekly** | Check weekly income/expenses | Reference date & week start day |
-| **Yearly** | Check annual income/expenses | Year & fiscal year start month |
-| **Period** | Check custom period income/expenses | Start date & end date |
+### Which One to Use
 
-### Which Method Should I Use?
-
-- **Monthly income/expenses** → **Monthly Aggregation**
-- **Today's transactions** → **Daily Aggregation**
-- **This week's transactions** → **Weekly Aggregation**
-- **Annual summary** → **Yearly Aggregation** (Calendar: Jan start, Fiscal: Apr start)
-- **Specific period** → **Period Aggregation** (e.g., Oct 1 - Nov 20)
+- Income and expense for each month → **Monthly**
+- Today → **Daily**
+- This week → **Weekly**
+- A whole year → **Yearly**
+- A set period, such as a trip → **Period**
 
 ---
 
 ## Common Features
 
-Features available on all aggregation screens.
+### Choosing the Grouping
 
-### Grouping Axis Selection
+**Group By** chooses what the totals are grouped by.
 
-Choose from 5 grouping axes:
+1. **Category 1 (major)**: Expense, Income, Transfer
+2. **Category 2 (medium)**: Food, transport and so on
+3. **Category 3 (minor)**: Eating out, train and so on
+4. **Account**: Each account, such as cash or a bank
+5. **Shop**: Each shop
 
-1. **Category 1 (Level 1)** - Expense, Income, Transfer
-2. **Category 2 (Level 2)** - Food, Transportation, etc.
-3. **Category 3 (Level 3)** - Dining out, Groceries, etc.
-4. **Account** - Cash, Bank accounts, etc.
-5. **Shop** - Convenience stores, Supermarkets, etc.
+Monthly aggregation can also group by **Date** (day by day).
 
-### Filter Panel Toggle
+### Include Scheduled
 
-Each screen has a collapsible filter panel.
+Tick **Include Scheduled** to count [scheduled transactions](USER_MANUAL_en.md#scheduled-transactions) too. Otherwise only actual transactions are counted.
 
-- **Open/Close**: Click "Filter" heading or ▲/▼ button
-- Execute button remains visible when collapsed
+### Opening and Closing the Filter Panel
 
-### Execution
+Click the **Filter** heading, or ▲ / ▼ on the right, to open or close the conditions.
 
-1. Specify period
-2. Select grouping axis (Category/Account/Shop)
-3. Click "Execute" button
+### Running It
 
-※ You can also press Enter in date input fields
+1. Choose the period
+2. Choose the grouping
+3. Click **Execute**
+
+Pressing Enter in a date or year field also runs it.
 
 ---
 
-## How to Use Each Screen
+## Using Each Screen
 
 ### 1. Monthly Aggregation
 
-**Menu**: Management → Monthly Aggregation
+**Screen**: **Admin** → **Reports** → **Monthly Aggregation**
 
 #### Steps
 
-1. **Select Year**
-   - Use ↑↓ buttons next to year field
-   - Or type year directly
+1. **Year**: Change it with ◀ / ▶, or type it
+2. **Month**: Choose 1 to 12
+3. Choose the **grouping**
+4. Click **Execute**
 
-2. **Select Month**
-   - Choose 1-12 from month dropdown
+#### Where a Month Starts
 
-3. **Select Grouping Axis**
-   - Choose from "Group By" dropdown
+The first day of a month follows the [aggregation period settings](USER_MANUAL_en.md#aggregation-period-settings), the 1st at first. If you set the monthly start day to 25, for example, "December" runs from December 25 to January 24.
 
-4. **Execute**
-   - Click "Execute" button
+#### Initial Values
 
-#### Default Settings
-
-- Year: Current year
-- Month: Current month
-- Group By: Category 1
+- Year and month: this month
+- Grouping: Category 1
 
 ---
 
 ### 2. Daily Aggregation
 
-**Menu**: Management → Daily Aggregation
+**Screen**: **Admin** → **Reports** → **Daily Aggregation**
 
 #### Steps
 
-1. **Select Date**
-   - Click calendar icon to pick date
-   - Or type date directly (YYYY-MM-DD format)
+1. **Date**: Pick it from the calendar, or type it
+2. Choose the **grouping**
+3. Click **Execute**
 
-2. **Select Grouping Axis**
-   - Choose from "Group By" dropdown
+#### Initial Values
 
-3. **Execute**
-   - Click "Execute" button or press Enter
-
-#### Default Settings
-
-- Date: Today
-- Group By: Category 1
+- Date: today
+- Grouping: Category 1
 
 ---
 
 ### 3. Weekly Aggregation
 
-**Menu**: Management → Weekly Aggregation
+**Screen**: **Admin** → **Reports** → **Weekly Aggregation**
 
 #### Steps
 
-1. **Select Reference Date**
-   - Pick any date from calendar
-   - Any day within target week is OK (doesn't have to be Monday)
+1. **Reference Date**: Any day in the week
+2. **Week Start**: Sunday or Monday
+3. Choose the **grouping**
+4. Click **Execute**
 
-2. **Select Week Start Day**
-   - Choose "Sunday" or "Monday"
-   - Monday is commonly used in Japan
+#### The Week's Range
 
-3. **Select Grouping Axis**
-   - Choose from "Group By" dropdown
+- **Monday start**: Monday to Sunday of the week containing the reference date
+- **Sunday start**: Sunday to Saturday of the week containing the reference date
 
-4. **Execute**
-   - Click "Execute" button
+Example, with Thursday, December 31, 2026 as the reference date:
+- Monday start: Monday, December 28 to Sunday, January 3, 2027
+- Sunday start: Sunday, December 27 to Saturday, January 2, 2027
 
-#### Week Range Calculation
+The week actually used is shown on screen.
 
-- **Monday Start**: Monday to Sunday of the week containing reference date
-- **Sunday Start**: Sunday to Saturday of the week containing reference date
+#### Initial Values
 
-Example: Reference date = Nov 20, 2025 (Thursday)
-- Monday Start: Nov 17 (Mon) - Nov 23 (Sun), 2025
-- Sunday Start: Nov 16 (Sun) - Nov 22 (Sat), 2025
-
-#### Default Settings
-
-- Reference Date: Today
-- Week Start: Monday
-- Group By: Category 1
+- Reference date: today
+- Week start: Monday
+- Grouping: Category 1
 
 ---
 
 ### 4. Yearly Aggregation
 
-**Menu**: Management → Yearly Aggregation
+**Screen**: **Admin** → **Reports** → **Yearly Aggregation**
 
 #### Steps
 
-1. **Select Year**
-   - Use ↑↓ buttons next to year field
-   - Or type year directly
+1. **Year**: Change it with ◀ / ▶, or type it
+2. Choose the **grouping**
+3. Click **Execute**
 
-2. **Select Year Start Month**
-   - "January (Calendar)": Jan 1 - Dec 31
-   - "April (Fiscal)": Apr 1 - Mar 31 next year
+#### Where a Year Starts
 
-3. **Select Grouping Axis**
-   - Choose from "Group By" dropdown
+The start of a year follows the yearly start month and day in the [aggregation period settings](USER_MANUAL_en.md#aggregation-period-settings), January 1 (the calendar year) at first.
 
-4. **Execute**
-   - Click "Execute" button
+If you set the yearly start month to 4 and day to 1, for example, "2026" runs from April 1, 2026 to March 31, 2027 (the same way a Japanese fiscal year is counted).
 
-#### Fiscal Year Concept
+#### Initial Values
 
-- **Calendar Year**: Standard Jan-Dec year
-- **Fiscal Year**: Japanese fiscal year (Apr-Mar)
-
-Example: Year=2025, Start Month=April
-- Period: Apr 1, 2025 - Mar 31, 2026 (FY2025)
-
-#### Default Settings
-
-- Year: Current year
-- Year Start: January (Calendar)
-- Group By: Category 1
+- Year: this year
+- Grouping: Category 1
 
 ---
 
 ### 5. Period Aggregation
 
-**Menu**: Management → Period Aggregation
+**Screen**: **Admin** → **Reports** → **Period Aggregation**
 
 #### Steps
 
-1. **Select Start Date**
-   - Pick start date from calendar
+1. Choose the **start date**
+2. Choose the **end date**
+3. Choose the **grouping**
+4. Click **Execute**
 
-2. **Select End Date**
-   - Pick end date from calendar
+#### Input Rules
 
-3. **Select Grouping Axis**
-   - Choose from "Group By" dropdown
+- The start date cannot be after the end date
 
-4. **Execute**
-   - Click "Execute" button
+#### Initial Values
 
-#### Validation
+- Start date: the 1st of this month
+- End date: today
+- Grouping: Category 1
 
-- Start date must be before end date
-- Future dates are not allowed
+#### Examples
 
-#### Default Settings
-
-- Start Date: First day of current month
-- End Date: Today
-- Group By: Category 1
-
-#### Use Cases
-
-- **Last 7 days**: 7 days ago - today
-- **Quarterly**: Oct 1 - Dec 31
-- **Travel period**: Nov 1 - Nov 5
+- **The last week**: 7 days ago to today
+- **A quarter (3 months)**: October 1 to December 31
+- **A trip**: November 1 to November 5
 
 ---
 
-## Understanding Results
+## Reading the Results
 
-### Result Table Structure
+### The Results Table
 
-Results are displayed in table format:
-
-| Group Name | Total Amount (Net) | Count | Average |
-|-----------|-------------------|-------|---------|
+| Group | Net Amount | Count | Average Net Amount |
+|-------|------------|-------|--------------------|
 | Food | -50,000 | 30 | -1,667 |
-| Salary | +300,000 | 1 | +300,000 |
+| Salary | 300,000 | 1 | 300,000 |
 
-### Amount Display Rules
+Transactions with no account or shop are grouped as "Unspecified".
 
-- **Plus (+)**: Income (asset increase)
-- **Minus (-)**: Expense (asset decrease)
-- **Net Change**: Income and expenses combined
+### Plus and Minus
 
-### Transfer Handling
+- **Plus**: Income (money came in)
+- **Minus**: Expense (money went out)
+- **Net**: Income and expenses added together
 
-#### General Aggregation (Category/Shop)
+The net amount does not include accounts' initial balances. An initial balance is what the account held when you started recording, not money that moved in the period.
 
-Transfer transactions (account-to-account moves) are **always 0** and excluded from results.
+### How Transfers Count
 
-Reason: Transfers don't change total assets, so they're omitted.
+A transfer moves money from one of your accounts to another (such as withdrawing cash from the bank to your wallet).
 
-#### Account Aggregation
+#### Grouping by Category or Shop
 
-Account aggregation includes transfer transactions:
+Transfers count as 0. The money only changes place, so in total it neither grows nor shrinks.
 
-- **FROM Account (source)**: Negative amount
-- **TO Account (destination)**: Positive amount
+#### Grouping by Account
 
-**Note**: "※ Account aggregation includes transfers" is displayed at bottom.
+Grouping by account counts transfers.
 
----
+- **From account**: minus
+- **To account**: plus
 
-## Tips & Troubleshooting
+The screen notes at the bottom that account aggregation includes transfers.
 
-### FAQ
+### Cancelled Transactions
 
-#### Q1. No Data Displayed
-
-**Causes and Solutions**:
-1. No data exists in selected period → Try different period
-2. Filter too strict → Change grouping axis
-3. No transaction data in database → Register data first
-
-#### Q2. All Amounts are Negative
-
-When expenses exceed income, most items show negative amounts.
-
-- **Budget Tip**: Review items with largest negative amounts first
-
-#### Q3. Account Aggregation Shows Different Amounts
-
-Account aggregation includes transfers, so results differ from other axes.
-
-- Category/Shop: Transfers excluded (pure income/expenses)
-- Account: Transfers included (shows fund movements)
-
-#### Q4. Weekly Range is Unclear
-
-Week range is auto-calculated based on reference date.
-
-**Verification**: After execution, check console log for actual period (Developer Tools → Console)
+An expense with a [cancellation](USER_MANUAL_en.md#cancelling-a-transaction) registered, and its refund, are left out of both the amount and the count.
 
 ---
 
-### Performance Tips
+## FAQ
 
-#### Large Dataset
+### Q1. No data appears
 
-- **Shorter periods**: Daily faster than monthly, monthly faster than yearly
-- **Simpler grouping**: Category 1 faster than Category 3
+1. There are no transactions in the period → try another period
+2. There are only scheduled transactions → tick **Include Scheduled**
+3. The month or year boundaries are not what you expected → check the [aggregation period settings](USER_MANUAL_en.md#aggregation-period-settings)
 
-#### Slow Display
+### Q2. Almost every amount is negative
 
-- Clear browser cache
-- Database optimization (planned feature)
+Expenses are shown as minus, so expense categories are negative. Looking at the largest negative categories first helps you improve your budget.
 
----
+### Q3. Grouping by account gives different amounts
 
-### Keyboard Shortcuts
+Only grouping by account counts transfers.
 
-- **Enter**: Execute after date input
-- **Tab**: Navigate between fields
-- **Esc**: Close modal (if applicable)
+- By category or shop: transfers are 0
+- By account: transfers count (you see money moving between accounts)
 
----
+### Q4. The week's range is unclear
 
-## Planned Features
-
-Currently in development or planned:
-
-- [ ] Graph display (bar/pie/line charts)
-- [ ] CSV export
-- [ ] Advanced filters (amount range, keyword search)
-- [ ] Product/Manufacturer aggregation
-- [ ] Budget vs Actual comparison
+The week actually used is shown on the screen.
 
 ---
 
-## Related Documentation
+## Related Documents
 
-- [Aggregation API Reference](../../developer/en/api/API_AGGREGATION.md) - Developer API specs
-- [Transaction Management Guide](../../developer/en/guides/TRANSACTION_MANAGEMENT_UI_V2.md) - Data entry
-- [Category Management Guide](../../developer/en/guides/CATEGORY_MANAGEMENT_UI.md) - Category setup
-
----
-
-**Last Updated**: 2025-11-21 05:05 JST
+- [User Manual](USER_MANUAL_en.md)
+- [Aggregation API Reference](../../developer/en/api/API_AGGREGATION.md) - for developers

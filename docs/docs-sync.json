@@ -1,0 +1,399 @@
+{
+  "docs": [
+    "**/*.md"
+  ],
+  "exclude": [
+    "CHANGELOG*.md",
+    "TODO.md",
+    "READER_INSIGHTS_MEMO.md",
+    "docs/RELEASE_ROADMAP.md",
+    "docs/etc/**",
+    "docs/design/decisions/**",
+    "docs/design/requirements/**",
+    ".ai-context/development/TAX_CALCULATION_REFACTOR_PLAN.md",
+    ".claude/**",
+    "res/vendor/**"
+  ],
+  "history": {
+    "banner": "履歴資料|Historical record",
+    "files": [
+      "docs/developer/*/guides/ACCOUNT_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/CATEGORY_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/USER_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/TRANSACTION_MANAGEMENT_UI.md",
+      "docs/developer/*/guides/TRANSACTION_MANAGEMENT_UI_V2.md",
+      "docs/developer/*/guides/IS_DISABLED_IMPLEMENTATION_GUIDE.md",
+      "docs/developer/*/guides/DYNAMIC_LANGUAGE_MENU.md",
+      "docs/developer/*/guides/font-size-implementation.md",
+      "docs/developer/*/guides/I18N_IMPLEMENTATION.md",
+      "docs/developer/*/guides/SETTINGS_MANAGEMENT.md",
+      "docs/developer/*/guides/USER_MANAGEMENT.md",
+      "docs/developer/*/guides/ENCRYPTION_MANAGEMENT.md",
+      "docs/developer/*/guides/DATABASE_CONFIGURATION.md",
+      "docs/developer/*/guides/I18N_RESOURCES.md",
+      "docs/developer/*/guides/FRONTEND_DESIGN_PHASE4.md",
+      "docs/developer/*/guides/INPUT_SCREENS_IMPLEMENTATION.md",
+      "docs/design/architecture/*.md",
+      "docs/testing/*/TEST_RESULTS.md",
+      "docs/testing/en/session-management-test-report.md",
+      "docs/security/alerts/*.md"
+    ]
+  },
+  "paths": {
+    "prefixes": [
+      "src/",
+      "res/",
+      "sql/",
+      "scripts/",
+      "docs/",
+      "tests/",
+      ".github/",
+      ".ai-context/",
+      "capabilities/"
+    ],
+    "extensions": [
+      "rs",
+      "js",
+      "cjs",
+      "sql",
+      "html",
+      "css",
+      "sh",
+      "py",
+      "json",
+      "md",
+      "yml"
+    ],
+    "ignore": {
+      "src/new-feature.rs": "example name in the conventions",
+      "tests/frontend/validation-helpers.js": "example name in the conventions",
+      "tests/frontend/pages/new-screen.test.js": "example of a new test"
+    }
+  },
+  "symbols": [
+    {
+      "name": "commands",
+      "source": [
+        {
+          "files": "src/lib.rs",
+          "block": "generate_handler!\\[([\\s\\S]*?)\\]",
+          "strip": "//.*$",
+          "item": "(?:\\w+::)*(?P<name>\\w+)\\s*(?:,|\\Z)"
+        },
+        {
+          "files": "src/commands/*.rs",
+          "strip": "//.*$",
+          "item": "#\\[tauri::command[^\\]]*\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:pub\\s+)?(?:async\\s+)?fn\\s+(?P<name>\\w+)\\s*\\((?P<members>[^)]*)\\)",
+          "member": "(?P<name>\\w+)\\s*:(?!:)",
+          "members_only": true
+        }
+      ],
+      "ignore_members": [
+        "state",
+        "app",
+        "window",
+        "_.*"
+      ],
+      "heading": "`?(?P<name>[a-z][a-z0-9]*(?:_[a-z0-9]+)+)`?",
+      "docs": {
+        "ja": "docs/developer/ja/api/*.md",
+        "en": "docs/developer/en/api/*.md"
+      },
+      "ignore": {}
+    },
+    {
+      "name": "tables",
+      "source": [
+        {
+          "files": "res/sql/dbaccess.sql",
+          "strip": "--.*$",
+          "item": "CREATE TABLE IF NOT EXISTS (?P<name>\\w+)\\s*\\((?P<members>[\\s\\S]*?)\\n\\s*\\);",
+          "member": "^\\s*(?!UNIQUE|PRIMARY|FOREIGN|CHECK|CONSTRAINT|REFERENCES|ON )(?P<name>[A-Z][A-Z0-9_]*)\\s+[A-Z]"
+        },
+        {
+          "files": "src/sql_queries.rs",
+          "item": "CREATE TABLE (?P<name>TRANSACTIONS_DETAIL)_NEW \\((?P<members>[\\s\\S]*?)\\n\\s*\\);?",
+          "member": "^\\s*(?!UNIQUE|PRIMARY|FOREIGN|CHECK|CONSTRAINT|REFERENCES|ON )(?P<name>[A-Z][A-Z0-9_]*)\\s+[A-Z]"
+        }
+      ],
+      "heading": "(?P<name>[A-Z][A-Z0-9_]+)(?: テーブル| table)",
+      "documented_member": "^\\| `?(?P<name>[A-Z][A-Z0-9_]+)`? \\|",
+      "docs": {
+        "ja": "docs/developer/ja/design/DATABASE_DESIGN.md",
+        "en": "docs/developer/en/design/DATABASE_DESIGN_en.md"
+      },
+      "ignore": {}
+    }
+  ],
+  "mentions": [
+    {
+      "page": ".ai-context/architecture/PROJECT_STRUCTURE.md",
+      "files": [
+        "src/**/*.rs",
+        "res/*.html",
+        "res/js/*.js",
+        "res/sql/*.sql"
+      ],
+      "exclude": [
+        "**/unit_tests/**",
+        "src/latent_audit/**",
+        "src/services/latent_audit/**"
+      ],
+      "match": "section"
+    }
+  ],
+  "entries": [
+    {
+      "name": "rust-tests",
+      "docs": "docs/testing/*/BACKEND_TEST_INDEX.md",
+      "row": "^\\| `(?P<name>\\w+)` \\|.*\\| (?P<file>src/\\S+\\.rs) \\|$",
+      "source": [
+        {
+          "files": "src/**/*.rs",
+          "item": "#\\[(?:tokio::)?test\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:async\\s+)?fn\\s+(?P<name>\\w+)"
+        },
+        {
+          "files": "src/unit_tests/validation_tests.rs",
+          "item": "pub (?:async )?fn (?P<name>\\w+)"
+        }
+      ]
+    },
+    {
+      "name": "jest-files",
+      "docs": "docs/testing/*/FRONTEND_TEST_INDEX.md",
+      "row": "^(?:- \\*\\*|### )(?P<name>[\\w./-]+\\.(?:test\\.)?js)\\b",
+      "source": {
+        "files": "tests/frontend/**/*.js",
+        "strip_prefix": "tests/frontend/"
+      },
+      "complete": "\\.test\\.js$"
+    }
+  ],
+  "pairs": [
+    {
+      "left": "docs/developer/ja/",
+      "right": "docs/developer/en/",
+      "names": {
+        "docs/developer/ja/design/DATABASE_DESIGN.md": "docs/developer/en/design/DATABASE_DESIGN_en.md",
+        "docs/developer/ja/design/ARCHITECTURE.md": "docs/developer/en/design/ARCHITECTURE_en.md",
+        "docs/developer/ja/guides/CODING_STANDARDS.md": "docs/developer/en/guides/CODING_STANDARDS_en.md"
+      },
+      "ignore": {
+        "docs/developer/en/guides/DOCUMENTATION_POLICY.md": "written in both languages in one file"
+      }
+    },
+    {
+      "left": "docs/user/ja/",
+      "right": "docs/user/en/",
+      "names": {
+        "docs/user/ja/USER_MANUAL.md": "docs/user/en/USER_MANUAL_en.md"
+      }
+    },
+    {
+      "left": "docs/testing/ja/",
+      "right": "docs/testing/en/",
+      "loose": {
+        "docs/testing/ja/FRONTEND_TEST_INDEX.md": "the English index is a per-file summary; the Japanese one lists the test cases"
+      }
+    },
+    {
+      "left": "docs/design/",
+      "right": "docs/design/",
+      "names": {
+        "docs/design/SECURITY_DESIGN.md": "docs/design/SECURITY_DESIGN_en.md",
+        "docs/design/UI_DESIGN.md": "docs/design/en/UI_DESIGN_en.md"
+      },
+      "loose": {
+        "docs/design/UI_DESIGN.md": "updated step by step as screens change; the English one is shorter for now"
+      }
+    }
+  ],
+  "map": [
+    {
+      "code": [
+        "src/commands/*.rs",
+        "src/api_error.rs",
+        "src/types/*.rs"
+      ],
+      "docs": "docs/developer/*/api/*.md"
+    },
+    {
+      "code": [
+        "res/sql/dbaccess.sql",
+        "src/db.rs"
+      ],
+      "docs": [
+        "docs/developer/*/design/DATABASE_DESIGN*.md",
+        "docs/developer/*/guides/DATABASE_MIGRATION.md"
+      ]
+    },
+    {
+      "code": [
+        "src/*.rs",
+        "src/**/*.rs",
+        "res/*.html",
+        "res/js/*.js"
+      ],
+      "docs": [
+        ".ai-context/architecture/PROJECT_STRUCTURE.md",
+        "docs/developer/*/design/ARCHITECTURE*.md"
+      ]
+    },
+    {
+      "code": [
+        "res/*.html",
+        "res/js/*.js",
+        "res/css/*.css"
+      ],
+      "docs": [
+        "docs/user/**/*.md"
+      ]
+    },
+    {
+      "code": [
+        "src/**/unit_tests/*.rs",
+        "src/**/latent_audit/*.rs"
+      ],
+      "docs": "docs/testing/*/BACKEND_TEST_INDEX.md"
+    },
+    {
+      "code": "tests/frontend/**/*.js",
+      "docs": "docs/testing/*/FRONTEND_TEST_INDEX.md"
+    },
+    {
+      "code": [
+        ".claude/checks.conf",
+        ".claude/hooks/*",
+        ".github/workflows/*.yml",
+        "scripts/*"
+      ],
+      "docs": [
+        "docs/developer/*/guides/DEVELOPER_GUIDE.md",
+        "docs/testing/*/TEST_OVERVIEW.md"
+      ]
+    },
+    {
+      "code": [
+        "src/security.rs",
+        "src/crypto.rs",
+        "src/validation.rs",
+        "src/services/auth.rs",
+        "src/services/session.rs",
+        "src/services/encryption.rs",
+        "src/services/user_management.rs",
+        "src/commands/mod.rs",
+        "src/commands/auth.rs",
+        "src/commands/user.rs",
+        "src/commands/encryption.rs",
+        "capabilities/*.json",
+        "tauri.conf.json"
+      ],
+      "docs": "docs/design/SECURITY_DESIGN*.md"
+    },
+    {
+      "code": [
+        "CLAUDE.md",
+        "tests/frontend/project-rules.test.js",
+        ".claude/checks.conf"
+      ],
+      "docs": "docs/developer/*/guides/CODING_STANDARDS*.md"
+    }
+  ],
+  "map_ignore": [
+    "**/*.md",
+    "docs/docs-sync.json",
+    ".claude/skills/**",
+    "Cargo.lock",
+    "**/package-lock.json"
+  ],
+  "index": [
+    {
+      "page": "docs/INDEX_ja.md",
+      "must_link": [
+        "docs/user/ja/*.md",
+        "docs/developer/ja/**/*.md",
+        "docs/testing/ja/*.md"
+      ],
+      "ignore": {}
+    },
+    {
+      "page": "docs/INDEX_en.md",
+      "must_link": [
+        "docs/user/en/*.md",
+        "docs/developer/en/**/*.md",
+        "docs/testing/en/*.md"
+      ],
+      "ignore": {}
+    }
+  ],
+  "values": [
+    {
+      "name": "tauri-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^tauri = \\{ version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/Tauri-v([0-9.]+)-"
+        },
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "Tauri v([0-9.]+)"
+        }
+      ]
+    },
+    {
+      "name": "rust-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^rust-version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/Rust-([0-9.]+)\\+-"
+        },
+        {
+          "files": "README*.md",
+          "regex": "^- Rust ([0-9.]+)\\+"
+        },
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "Rust ([0-9.]+)\\+"
+        }
+      ]
+    },
+    {
+      "name": "sqlx-version",
+      "source": {
+        "file": "Cargo.toml",
+        "regex": "^sqlx = \\{ version = \"([^\"]+)\""
+      },
+      "docs": [
+        {
+          "files": ".ai-context/core/QUICK_REFERENCE.md",
+          "regex": "sqlx ([0-9.]+)"
+        }
+      ]
+    },
+    {
+      "name": "test-count",
+      "source": {
+        "file": "README.md",
+        "regex": "All (\\d+) tests"
+      },
+      "docs": [
+        {
+          "files": "README*.md",
+          "regex": "badge/tests-(\\d+)%20passing"
+        },
+        {
+          "files": "README*.md",
+          "regex": "(\\d+) tests passing"
+        }
+      ]
+    }
+  ]
+}

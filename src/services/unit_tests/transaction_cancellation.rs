@@ -46,9 +46,9 @@ async fn pair_count(pool: &SqlitePool) -> i64 {
         .unwrap()
 }
 
-async fn header_exists(pool: &SqlitePool, txn_id: i64) -> bool {
+async fn header_exists(pool: &SqlitePool, transaction_id: i64) -> bool {
     sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM TRANSACTIONS_HEADER WHERE TRANSACTION_ID = ?")
-        .bind(txn_id)
+        .bind(transaction_id)
         .fetch_one(pool)
         .await
         .unwrap()
@@ -325,15 +325,15 @@ async fn should_delete_the_refund_too_when_the_cancelled_expense_is_deleted() {
 }
 
 // ----------------------------------------------------------------------------
-// Bulk recalc
+// Bulk recalculation
 // ----------------------------------------------------------------------------
 
 #[tokio::test]
-async fn should_leave_both_totals_when_the_bulk_recalc_reaches_a_cancelled_pair() {
+async fn should_leave_both_totals_when_the_bulk_recalculation_reaches_a_cancelled_pair() {
     let (_home, pool) = sandboxed_file_db().await;
     let service = TransactionService::new(pool.clone());
     // The details add up to 1000 + 8% = 1080, the header says 2000: the
-    // recalc would overwrite an ordinary header's total with 1080.
+    // recalculation would overwrite an ordinary header's total with 1080.
     let expense_id = expense(&service, 2000).await;
     service
         .add_transaction_detail(USER, expense_id, detail_request(1000, 8, 80, Some(1080)))

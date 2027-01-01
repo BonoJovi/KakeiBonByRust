@@ -74,7 +74,7 @@ async fn latent_m6_readd_deleted_product_name_is_not_database_error() {
     }
 }
 
-fn add_req(name: &str, memo: Option<&str>) -> AddProductRequest {
+fn add_request(name: &str, memo: Option<&str>) -> AddProductRequest {
     AddProductRequest {
         product_name: name.to_string(),
         manufacturer_id: None,
@@ -117,11 +117,11 @@ async fn latent_m6_readd_disabled_product_name_revives_original_row() {
     let pool = setup_test_db().await;
     let user_id = 2;
 
-    add_product(&pool, user_id, add_req("サバ缶", None)).await.expect("initial add");
+    add_product(&pool, user_id, add_request("サバ缶", None)).await.expect("initial add");
     let original_id = get_products(&pool, user_id, true).await.expect("list")[0].product_id;
     disable_product(&pool, user_id, original_id).await;
 
-    add_product(&pool, user_id, add_req("サバ缶", Some("再登録")))
+    add_product(&pool, user_id, add_request("サバ缶", Some("再登録")))
         .await
         .expect("re-adding a disabled product name must succeed");
 
@@ -141,7 +141,7 @@ async fn latent_m6_rename_onto_disabled_product_name_is_duplicate_name() {
     let user_id = 2;
 
     for name in ["サバ缶", "イワシ缶"] {
-        add_product(&pool, user_id, add_req(name, None)).await.expect("add");
+        add_product(&pool, user_id, add_request(name, None)).await.expect("add");
     }
     let all = get_products(&pool, user_id, true).await.expect("list");
     let id_of = |name: &str| all.iter().find(|p| p.product_name == name).expect(name).product_id;

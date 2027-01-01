@@ -37,8 +37,8 @@ export function setupInputIndicators() {
     document.querySelectorAll('input, textarea, select').forEach(input => {
         input.addEventListener('focus', function() {
             // Remove active class from all other form-groups and checkbox-labels
-            document.querySelectorAll('.form-group.active, .checkbox-label.active').forEach(el => {
-                el.classList.remove('active');
+            document.querySelectorAll('.form-group.active, .checkbox-label.active').forEach(element => {
+                element.classList.remove('active');
             });
 
             // For checkboxes and radio buttons, highlight the label

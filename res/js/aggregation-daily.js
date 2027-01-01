@@ -139,20 +139,20 @@ async function executeAggregation() {
     }
 
     // Get filter values
-    const dateStr = document.getElementById('date').value;
+    const dateString = document.getElementById('date').value;
     const groupBy = document.getElementById('group-by').value;
 
-    if (!dateStr) {
+    if (!dateString) {
         showMessage('error', i18n.t('aggregation.error_no_date') || 'Please select a date');
         return;
     }
 
     const includeScheduled = document.getElementById('filter-include-scheduled').checked;
-    await runAggregation({ user, groupBy, dateStr, includeScheduled });
+    await runAggregation({ user, groupBy, dateString, includeScheduled });
 }
 
 async function runAggregation(request) {
-    const { user, groupBy, dateStr, includeScheduled } = request;
+    const { user, groupBy, dateString, includeScheduled } = request;
     lastRequest = request;
 
     // Show loading state
@@ -171,10 +171,10 @@ async function runAggregation(request) {
     }
 
     try {
-        console.log(`Executing daily aggregation: user_id=${user.user_id}, date=${dateStr}, group_by=${groupBy}`);
+        console.log(`Executing daily aggregation: user_id=${user.user_id}, date=${dateString}, group_by=${groupBy}`);
 
         const results = await invoke('get_daily_aggregation', {
-            date: dateStr,
+            date: dateString,
             groupBy: groupBy,
             includeScheduled: includeScheduled
         });

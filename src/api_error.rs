@@ -55,6 +55,10 @@ impl ApiError {
     // raw English `Err` string next to a Japanese label.
     pub const CODE_AUTH_INVALID_CREDENTIALS: &'static str = "auth_invalid_credentials";
     pub const CODE_AUTH_SETUP_COMPLETED: &'static str = "auth_setup_completed";
+    // Upgrading from the single-database version: a general user cannot log
+    // in (or be added) until the administrator has logged in once, which
+    // creates the keys each user's database key is sealed with.
+    pub const CODE_ADMIN_LOGIN_REQUIRED: &'static str = "admin_login_required";
     // Fable-5 #1/#5 — password change rejected because the caller-supplied
     // "current password" did not verify against the stored hash. Distinct
     // from `auth_invalid_credentials` (login) so the user-management
@@ -171,10 +175,10 @@ impl ApiError {
 
     /// Validation error (empty, too long, ...). Passes the original English
     /// message from `validation.rs` through as the fallback text.
-    pub fn validation(msg: impl Into<String>) -> Self {
+    pub fn validation(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_VALIDATION.to_string(),
-            message: msg.into(),
+            message: message.into(),
             entity: None,
         }
     }
@@ -182,10 +186,18 @@ impl ApiError {
     /// Wraps an unexpected database error. The frontend does not classify
     /// on the message contents — it just shows a generic "save failed"
     /// toast — so any specific text is safe to keep for logs.
-    pub fn database(msg: impl Into<String>) -> Self {
+    pub fn database(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_DATABASE.to_string(),
-            message: msg.into(),
+            message: message.into(),
+            entity: None,
+        }
+    }
+
+    pub fn admin_login_required() -> Self {
+        Self {
+            code: Self::CODE_ADMIN_LOGIN_REQUIRED.to_string(),
+            message: "The administrator must log in first".to_string(),
             entity: None,
         }
     }
@@ -324,10 +336,10 @@ impl ApiError {
     /// admin setup runs once at first launch, and general-user setup
     /// runs once per admin. PR14 (Fable-5 #21): the frontend maps this
     /// to `error.setup_completed`.
-    pub fn auth_setup_completed(msg: impl Into<String>) -> Self {
+    pub fn auth_setup_completed(message: impl Into<String>) -> Self {
         Self {
             code: Self::CODE_AUTH_SETUP_COMPLETED.to_string(),
-            message: msg.into(),
+            message: message.into(),
             entity: None,
         }
     }
@@ -348,94 +360,5 @@ impl From<sqlx::Error> for ApiError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn duplicate_name_carries_lowercased_entity_and_stable_code() {
-        let err = ApiError::duplicate_name("Shop");
-        assert_eq!(err.code, "duplicate_name");
-        assert_eq!(err.entity.as_deref(), Some("shop"));
-        assert!(err.message.contains("already exists"));
-    }
-
-    #[test]
-    fn not_found_carries_lowercased_entity_and_stable_code() {
-        let err = ApiError::not_found("Manufacturer");
-        assert_eq!(err.code, "not_found");
-        assert_eq!(err.entity.as_deref(), Some("manufacturer"));
-    }
-
-    #[test]
-    fn duplicate_code_carries_lowercased_entity_and_distinct_code() {
-        let err = ApiError::duplicate_code("Account");
-        assert_eq!(err.code, "duplicate_code");
-        assert_ne!(err.code, ApiError::CODE_DUPLICATE_NAME);
-        assert_eq!(err.entity.as_deref(), Some("account"));
-        assert!(err.message.contains("code already exists"));
-    }
-
-    #[test]
-    fn admin_protected_carries_lowercased_entity_and_stable_code() {
-        let err = ApiError::admin_protected("User");
-        assert_eq!(err.code, "admin_protected");
-        assert_eq!(err.entity.as_deref(), Some("user"));
-        assert!(err.message.contains("Admin"));
-    }
-
-    #[test]
-    fn in_use_carries_lowercased_entity_and_stable_code() {
-        let err = ApiError::in_use("Shop");
-        assert_eq!(err.code, "in_use");
-        assert_eq!(err.entity.as_deref(), Some("shop"));
-        assert!(err.message.contains("still in use"));
-    }
-
-    #[test]
-    fn last_general_user_has_its_own_code_and_no_entity() {
-        let err: ApiError = crate::services::user_management::UserManagementError::LastGeneralUser.into();
-        assert_eq!(err.code, ApiError::CODE_LAST_GENERAL_USER);
-        assert_eq!(err.code, "last_general_user");
-        assert!(err.entity.is_none());
-    }
-
-    #[test]
-    fn manufacturer_not_found_has_its_own_code() {
-        let err = ApiError::manufacturer_not_found();
-        assert_eq!(err.code, "manufacturer_not_found");
-        assert_eq!(err.entity.as_deref(), Some("manufacturer"));
-    }
-
-    #[test]
-    fn validation_carries_message_through_and_omits_entity() {
-        let err = ApiError::validation("Shop name cannot be empty");
-        assert_eq!(err.code, "validation");
-        assert_eq!(err.message, "Shop name cannot be empty");
-        assert!(err.entity.is_none());
-    }
-
-    #[test]
-    fn database_from_sqlx_row_not_found() {
-        let sqlx_err = sqlx::Error::RowNotFound;
-        let err: ApiError = sqlx_err.into();
-        assert_eq!(err.code, "database");
-        assert!(err.entity.is_none());
-    }
-
-    #[test]
-    fn serialises_with_snake_case_code_and_optional_entity() {
-        let err = ApiError::duplicate_name("Shop");
-        let json = serde_json::to_value(&err).unwrap();
-        assert_eq!(json["code"], "duplicate_name");
-        assert_eq!(json["entity"], "shop");
-        assert!(json["message"].as_str().unwrap().contains("Shop"));
-    }
-
-    #[test]
-    fn serialises_without_entity_key_when_none() {
-        let err = ApiError::validation("Password too short");
-        let json = serde_json::to_value(&err).unwrap();
-        assert!(json.get("entity").is_none());
-        assert_eq!(json["code"], "validation");
-    }
-}
+#[path = "unit_tests/api_error.rs"]
+mod tests;
