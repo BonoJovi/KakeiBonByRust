@@ -262,6 +262,10 @@ jobs:
         if: matrix.platform == 'windows-latest'
         shell: powershell
         run: |
+          # SQLCipher builds OpenSSL from source, and its Configure needs a
+          # full Perl: use the Strawberry Perl the runner ships, not one that
+          # an MSYS2 or Git Bash directory on PATH might provide.
+          echo "OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           # Install MSYS2
           choco install msys2 -y --no-progress
           # Wait for installation to complete
