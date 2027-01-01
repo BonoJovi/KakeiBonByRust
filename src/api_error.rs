@@ -59,6 +59,9 @@ impl ApiError {
     // in (or be added) until the administrator has logged in once, which
     // creates the keys each user's database key is sealed with.
     pub const CODE_ADMIN_LOGIN_REQUIRED: &'static str = "admin_login_required";
+    // First-run setup refused: user database files exist but the common
+    // database has no users, so it was lost and should be restored.
+    pub const CODE_COMMON_DATABASE_MISSING: &'static str = "common_database_missing";
     // Fable-5 #1/#5 — password change rejected because the caller-supplied
     // "current password" did not verify against the stored hash. Distinct
     // from `auth_invalid_credentials` (login) so the user-management
@@ -190,6 +193,14 @@ impl ApiError {
         Self {
             code: Self::CODE_DATABASE.to_string(),
             message: message.into(),
+            entity: None,
+        }
+    }
+
+    pub fn common_database_missing() -> Self {
+        Self {
+            code: Self::CODE_COMMON_DATABASE_MISSING.to_string(),
+            message: "The common database is missing; restore it from a backup".to_string(),
             entity: None,
         }
     }

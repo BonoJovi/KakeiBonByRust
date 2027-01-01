@@ -20,6 +20,14 @@
 
 **戻り値:** `bool`：`true` なら管理者の登録が必要
 
+### check_common_database_missing
+
+共通ファイルがなくなったかどうかを返す。ユーザーが1人もいないのに、ユーザーのデータファイル（`users/<USER_ID>.sqlite3`）がある状態。
+
+**パラメータ:** なし
+
+**戻り値:** `bool`: `true` なら、ログイン画面は初期設定の代わりにバックアップから戻す案内を出す
+
 ### check_needs_user_setup
 
 一般ユーザーが1人もいないかを返します。
@@ -48,6 +56,7 @@
 
 **エラー:**
 - `auth_setup_completed`: ユーザーがすでにいる
+- `common_database_missing`: ユーザーはいないが、ユーザーのデータファイルがある（共通ファイルがなくなった）
 - `validation`: ユーザー名またはパスワードが決まりに合わない
 
 ### register_user

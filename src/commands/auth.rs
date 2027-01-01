@@ -128,6 +128,14 @@ pub async fn check_needs_setup(state: tauri::State<'_, AppState>) -> Result<bool
     }
 }
 
+/// True when first-run setup would start although user database files
+/// exist: the common database is missing and should be restored.
+#[tauri::command]
+pub async fn check_common_database_missing(state: tauri::State<'_, AppState>) -> Result<bool, api_error::ApiError> {
+    let auth = state.auth.lock().await;
+    Ok(auth.is_common_database_missing().await?)
+}
+
 #[tauri::command]
 pub async fn check_needs_user_setup(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     let auth = state.auth.lock().await;
