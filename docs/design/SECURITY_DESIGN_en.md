@@ -9,29 +9,29 @@
 
 1. [Overview](#overview)
 2. [Passwords](#passwords)
-3. [Field encryption](#field-encryption)
-4. [Login and permissions](#login-and-permissions)
-5. [Input and screen protection](#input-and-screen-protection)
-6. [Threats and countermeasures](#threats-and-countermeasures)
-7. [Tests and reviews](#tests-and-reviews)
-8. [Related documents](#related-documents)
+3. [Data file encryption](#data-file-encryption)
+4. [Field encryption](#field-encryption)
+5. [Login and permissions](#login-and-permissions)
+6. [Input and screen protection](#input-and-screen-protection)
+7. [Threats and countermeasures](#threats-and-countermeasures)
+8. [Tests and reviews](#tests-and-reviews)
+9. [Related documents](#related-documents)
 
 ---
 
 ## Overview
 
-KakeiBon is a desktop app that runs on one computer. Its data is kept only in a SQLite file on that computer (`~/.kakeibon/KakeiBonDB.sqlite3`) and is never sent over the network.
+KakeiBon is a desktop app that runs on one computer. Its data is kept only in SQLite files on that computer (in `~/.kakeibon/`) and is never sent over the network. Each user's household data is in a separate file, encrypted with its own key.
 
 ### What is protected
 
 - Login passwords
-- Each user's household data (other users must not see it)
-- The contents of fields registered for encryption
+- Each user's household data (neither other users nor anyone who obtains the files can read it)
 
 ### Assumptions and out of scope
 
 - The computer and its OS user account are assumed to be controlled by their owner. Access to the database file is left to the OS.
-- The database file as a whole is not encrypted. Anyone who obtains the file can read every field not registered for encryption (amounts, dates, shop names, memos and so on).
+- The common file (`KakeiBonCommon.sqlite3`) is not encrypted. It holds user names, password hashes, wrapped keys and the reset log.
 - There is no network communication and no external service integration.
 
 ---
@@ -59,16 +59,49 @@ Passwords themselves are never stored. Only an Argon2id hash (a one-way transfor
 | Operation | Who | Condition |
 |-----------|-----|-----------|
 | Change one's own password | The user (administrator included) | Current password required |
-| Reset another user's password | Administrator only | The target user has no encrypted values |
+| Reset another user's password | Administrator only | General users only. Recorded, and the user is told |
+| Reset the administrator's password | Administrator (before login) | Recovery code required |
 | Rename another user | Administrator only | No password needed |
 | Rename oneself | The user | Current password required |
 
-- Changing one's own password re-encrypts every encrypted value with the new key and stores the new hash in a single transaction (`change_password_in_tx` in `src/services/user_management.rs`). If anything fails, the data is left with either the old key and old password or the new key and new password, never a mix.
-- An administrator reset has no old password, so it cannot re-encrypt. Encrypted values would become unreadable, so the reset is refused while any exist.
+- Changing one's own password rewraps the data file key with the new password (and, for the administrator, the secret key too). Any field-encrypted values are re-encrypted with the new key as well, and the new hash is stored, all in a single transaction (`change_password_in_tx` in `src/services/user_management.rs`). If anything fails, the data is left with either the old key and old password or the new key and new password, never a mix.
+- An administrator reset rewraps the data file key using the sealed copy ([Password reset by the administrator](#password-reset-by-the-administrator)).
+
+---
+
+## Data file encryption
+
+### How the files are split
+
+| File | Contents | Encryption |
+|------|----------|------------|
+| `~/.kakeibon/KakeiBonCommon.sqlite3` | Users (`USERS`), key tables (`USER_DATABASE_KEYS` / `ADMIN_KEYS`), the reset log (`PASSWORD_RESET_LOG`), text used before login | None |
+| `~/.kakeibon/users/<USER_ID>.sqlite3` | That user's budget data (their rows only) | Whole file, with SQLCipher |
+
+- Each user's file is encrypted with its own random 256-bit key (`generate_database_key` in `src/database_key.rs`). It is opened at login (`src/user_database.rs`) and closed at logout.
+- The key itself is never stored. The common file stores only two wrapped copies:
+  - wrapped with the user's password: AES-256-GCM under a key made from the password with Argon2id (purpose string `KEY_WRAP_CONTEXT`, 16-byte salt). The purpose and user ID go into the associated data, so a wrap copied to another user's row does not open.
+  - sealed with the administrator's public key (crypto_box sealed box): used only when the administrator sets a new password.
+- The administrator's secret key is stored wrapped twice: with the administrator's password and with a **recovery code**. The recovery code is shown once, when the administrator registers (or, after updating from an older version, at the administrator's first login), and is not stored (6 groups of 4 characters from a 32-character alphabet).
+
+### Password reset by the administrator
+
+- The administrator opens the sealed key with their secret key and wraps it with the new password (`reset_general_user_password` in `src/services/user_management.rs`). The budget data is not read; only the key is rewrapped.
+- Each reset is recorded in `PASSWORD_RESET_LOG` (append only), and the user is told at their next login.
+- There is no screen for the administrator to view other users' data. The administrator can, however, log in as the user with the password they set. This is the trade-off for supporting a general user who forgot their password, and it closes when the user changes their password.
+- An administrator who forgot their own password resets it with the recovery code from the login screen (`reset_admin_password_with_recovery_code`). This is recorded too.
+
+### Moving from older versions
+
+- At startup, the users in the old `KakeiBonDB.sqlite3` are copied to the common file (`src/legacy_database.rs`).
+- Each user's budget rows move to their new encrypted file at their first login. Sealing their key needs the administrator's public key, so the administrator has to log in first.
+- Once everyone has moved, the old file and the unencrypted backups made by the old "recalculate all totals" are deleted.
 
 ---
 
 ## Field encryption
+
+> Now that whole data files are encrypted, this mechanism is unused and will be removed.
 
 ### How it works
 
@@ -144,6 +177,7 @@ Only an administrator can register a field (command `register_encrypted_field`).
 
 - Commands that handle household data take the user ID from the session (`get_session_user_id`), never from the screen.
 - SQL for household data filters by `USER_ID`. Even an administrator never receives another user's data.
+- The logged-in user's file holds only their own rows in the first place. Another user's file cannot be opened without that user's key.
 
 ---
 
@@ -175,6 +209,8 @@ Only an administrator can register a field (command `register_encrypted_field`).
 | Threat | Countermeasure |
 |--------|----------------|
 | Passwords learned from the database file | Only Argon2id hashes are stored |
+| Household data read from a stolen file | Each user's file is encrypted with SQLCipher; the key is stored only wrapped with the password |
+| Opening another user's file | A separate key per user; wrapped keys are bound to the user ID |
 | Encrypted values read | AES-256-GCM; the key is derived from the password each time and never stored |
 | Encrypted values modified or copied elsewhere | The auth tag and the binding to row, column and user make decryption fail |
 | A failed password change leaving encrypted values unreadable | Re-encryption and the hash update are one transaction |
@@ -187,7 +223,9 @@ Only an administrator can register a field (command `register_encrypted_field`).
 
 | Risk | Details |
 |------|---------|
-| Unencrypted data | No column is encrypted today, so anyone with the database file can read the household data. Protection relies on the OS account and disk encryption |
+| The administrator's master key | The administrator can reset a password and log in as that user. The reset log and the notice to the user make it visible |
+| The common file | Not encrypted, so user names and the reset log can be read |
+| Keeping the recovery code | Anyone with the recovery code can reset the administrator's password. It is assumed to be kept safe, for example on paper |
 | Weak passwords | 16 characters are required, but an easily guessed password is still open to dictionary attacks |
 | Login attempts | Failed attempts are not limited. The slowness of Argon2id slows brute force |
 | Whether a username exists | An unknown username returns at once without checking a hash, so the response time reveals whether a name exists. Impact is small for a local app |

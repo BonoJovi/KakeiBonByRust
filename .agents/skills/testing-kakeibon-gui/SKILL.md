@@ -12,7 +12,8 @@ description: How to build, launch and GUI-test the KakeiBon Tauri desktop app lo
 - The window title is `KakeiBon`. It un-maximizes on almost every page navigation, and other
   windows may steal focus, so after each navigation run:
   `wmctrl -a KakeiBon; wmctrl -r KakeiBon -b add,maximized_vert,maximized_horz`
-- Data lives in `~/.kakeibon/`: `KakeiBonDB.sqlite3` (delete to reset first-run setup) and
+- Data lives in `~/.kakeibon/`: `KakeiBonCommon.sqlite3` and the `users/` folder (move both away to reset
+  first-run setup; registering the administrator shows a recovery code to dismiss) and
   `KakeiBon.json` (UI settings — useful to assert language/font_size persistence from the shell).
 
 ## Accounts / navigation

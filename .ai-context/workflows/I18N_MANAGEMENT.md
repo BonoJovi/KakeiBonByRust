@@ -47,5 +47,5 @@ New IDs always start at the current maximum + 1 (the command above); the ranges 
 ## Verify
 
 ```bash
-sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3 "SELECT COUNT(*), MAX(RESOURCE_ID) FROM I18N_RESOURCES;"
+sqlite3 ~/.kakeibon/KakeiBonCommon.sqlite3 "SELECT COUNT(*), MAX(RESOURCE_ID) FROM I18N_RESOURCES;"
 ```

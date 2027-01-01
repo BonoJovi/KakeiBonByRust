@@ -4,11 +4,11 @@
 
 ## Overview
 
-KakeiBon keeps its data in one SQLite file. This document describes the tables the app creates at startup, after every migration has run.
+KakeiBon keeps its data in a common file shared by all users and one encrypted file per user. Every file is created with the same tables (`Database::migrate_all`); the common file holds the users and keys, and each user's file holds only that user's budget rows. For the encryption, see [Security Design](../../../design/SECURITY_DESIGN_en.md#data-file-encryption). This document describes the tables the app creates at startup, after every migration has run.
 
 | Item | Value |
 |------|-------|
-| File | `~/.kakeibon/KakeiBonDB.sqlite3` (`get_db_path` in `src/db.rs`) |
+| File | Common: `~/.kakeibon/KakeiBonCommon.sqlite3` (`get_common_db_path` in `src/db.rs`). Per user: `~/.kakeibon/users/<USER_ID>.sqlite3` (`src/user_database.rs`, SQLCipher). The older `KakeiBonDB.sqlite3` (`get_db_path`) stays until the move is done |
 | Mode | WAL. Foreign keys are switched on for each connection (`PRAGMA foreign_keys = ON`) |
 | Table definitions | `res/sql/dbaccess.sql` (new databases) and `src/db.rs` (migrating existing ones) |
 | SQL | All in `src/sql_queries.rs`, run as prepared statements |

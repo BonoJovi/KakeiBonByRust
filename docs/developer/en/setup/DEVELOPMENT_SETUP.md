@@ -124,13 +124,13 @@ cd tests/frontend && npm install     # Jest
 
 ## Database
 
-Nothing to prepare. At startup the app creates `~/.kakeibon/KakeiBonDB.sqlite3` with its tables and seed data. To look inside:
+Nothing to prepare. At startup the app creates `~/.kakeibon/KakeiBonCommon.sqlite3` (users, keys, texts), and registering a user creates `~/.kakeibon/users/<USER_ID>.sqlite3` (that user's budget, encrypted with SQLCipher). To look inside the common file (per-user files need their key):
 
 ```bash
-sqlite3 ~/.kakeibon/KakeiBonDB.sqlite3 ".tables"
+sqlite3 ~/.kakeibon/KakeiBonCommon.sqlite3 ".tables"
 ```
 
-To start over, close the app and move the database files in `~/.kakeibon/` (including `-wal` and `-shm`) somewhere else. Tests use temporary databases and never touch this file.
+To start over, close the app and move `KakeiBonCommon.sqlite3` (including `-wal` and `-shm`) and the `users` folder in `~/.kakeibon/` somewhere else together. Tests use temporary databases and never touch this file.
 
 ---
 

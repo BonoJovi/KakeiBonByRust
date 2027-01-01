@@ -271,8 +271,8 @@ When a check fails, fix the cause. Never skip, delete or loosen a test, or raise
 
 ## Database file
 
-- The file is `KakeiBonDB.sqlite3` (`DB_FILE_NAME` in `src/consts.rs`) in `~/.kakeibon/`. Never use other names such as `kakeibo.db`.
-- To look inside, use `db.sh` at the repository root.
+- Files live in `~/.kakeibon/`: the common file `KakeiBonCommon.sqlite3` (`COMMON_DB_FILE_NAME` in `src/consts.rs`) and each user's `users/<USER_ID>.sqlite3` (`src/user_database.rs`). Never use other names such as `kakeibo.db`.
+- To look inside the common file, use `db.sh` at the repository root.
 
 ```bash
 ./db.sh "SELECT USER_ID, NAME, ROLE FROM USERS;"

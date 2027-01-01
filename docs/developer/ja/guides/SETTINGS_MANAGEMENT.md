@@ -220,9 +220,10 @@ cargo test settings::tests --lib
 ```
 $HOME/
   .kakeibon/
-    ├── KakeiBonDB.sqlite3      # データベースファイル
-    ├── KakeiBonDB.sqlite3-wal  # WALファイル
-    ├── KakeiBonDB.sqlite3-shm  # 共有メモリファイル
+    ├── KakeiBonCommon.sqlite3      # 共通のデータベースファイル
+    ├── KakeiBonCommon.sqlite3-wal  # WALファイル
+    ├── KakeiBonCommon.sqlite3-shm  # 共有メモリファイル
+    ├── users/                      # ユーザーごとの暗号化したデータベース
     └── KakeiBon.json           # ユーザ設定ファイル（新規）
 ```
 

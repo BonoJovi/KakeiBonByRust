@@ -271,8 +271,8 @@ Claude Code で作業すると、`.claude/settings.json` の hook が次を自�
 
 ## データベースファイル
 
-- ファイル名は `KakeiBonDB.sqlite3` (`src/consts.rs` の `DB_FILE_NAME`)、場所は `~/.kakeibon/`。`kakeibo.db` などの別の名前は使わない。
-- 中を見るときはリポジトリ直下の `db.sh` を使う。
+- 場所は `~/.kakeibon/`。共通ファイルは `KakeiBonCommon.sqlite3` (`src/consts.rs` の `COMMON_DB_FILE_NAME`)、ユーザーごとのファイルは `users/<USER_ID>.sqlite3` (`src/user_database.rs`)。`kakeibo.db` などの別の名前は使わない。
+- 共通ファイルの中を見るときはリポジトリ直下の `db.sh` を使う。
 
 ```bash
 ./db.sh "SELECT USER_ID, NAME, ROLE FROM USERS;"

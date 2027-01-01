@@ -19,7 +19,7 @@ Commands    src/commands/<area>.rs     check session and permission, call a serv
               │
 Services    src/services/<area>.rs     business rules, SQL from src/sql_queries.rs
               │ sqlx
-Data        ~/.kakeibon/KakeiBonDB.sqlite3
+Data        ~/.kakeibon/KakeiBonCommon.sqlite3 (shared) and users/<USER_ID>.sqlite3 (per user, encrypted)
 ```
 
 | Layer | Rules |
@@ -78,7 +78,8 @@ The codes are listed in the [Common API](../api/API_COMMON.md#error-format).
 | Subject | Method |
 |---------|--------|
 | Passwords | Argon2id hash |
-| Field encryption | AES-256-GCM with a key derived by Argon2id from the password and the user's `ENCRYPTION_SALT`. Fields are registered in `ENCRYPTED_FIELDS`, but none is registered by default, so no data is encrypted today |
+| Data file encryption | Each user's file is encrypted with SQLCipher. The key is random per user; the common file stores it only wrapped with the password and sealed with the administrator's public key. See [Security Design](../../../design/SECURITY_DESIGN_en.md#data-file-encryption) |
+| Field encryption | Old mechanism. Fields would be registered in `ENCRYPTED_FIELDS`, but none is, and it will be removed |
 | SQL | Prepared statements only |
 | Data separation | Every query and update is filtered by `USER_ID` |
 | Screens | User input is HTML-escaped before display (`escape-html.js`) |

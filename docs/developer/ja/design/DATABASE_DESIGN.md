@@ -4,11 +4,11 @@
 
 ## 概要
 
-KakeiBon のデータは SQLite のファイル1つに入っています。この資料は、アプリが起動時に作るテーブルを、移行（マイグレーション）まで済ませた形で説明します。
+KakeiBon のデータは、全ユーザーで共有する共通ファイルと、ユーザーごとの暗号化したファイルに分かれています。どのファイルも同じテーブルの形で作り（`Database::migrate_all`）、共通ファイルにはユーザーと鍵、ユーザーごとのファイルにはその人の家計簿の行だけが入ります。暗号化の仕組みは[セキュリティ設計](../../../design/SECURITY_DESIGN.md#データファイルの暗号化)を見てください。この資料は、アプリが起動時に作るテーブルを、移行（マイグレーション）まで済ませた形で説明します。
 
 | 項目 | 内容 |
 |------|------|
-| ファイル | `~/.kakeibon/KakeiBonDB.sqlite3`（`src/db.rs` の `get_db_path`） |
+| ファイル | 共通: `~/.kakeibon/KakeiBonCommon.sqlite3`（`src/db.rs` の `get_common_db_path`）。ユーザーごと: `~/.kakeibon/users/<USER_ID>.sqlite3`（`src/user_database.rs`、SQLCipher）。旧版の `KakeiBonDB.sqlite3`（`get_db_path`）は移行が済むまで残る |
 | 方式 | WAL。外部キー制約は接続ごとに有効にする（`PRAGMA foreign_keys = ON`） |
 | テーブルの定義 | `res/sql/dbaccess.sql`（新規作成）と `src/db.rs`（既存DBの移行） |
 | SQL | すべて `src/sql_queries.rs` に置き、プリペアドステートメントで実行する |

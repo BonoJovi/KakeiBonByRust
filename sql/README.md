@@ -61,8 +61,8 @@ Execute with sqlite3:
 ./db.sh < sql/add_dashboard_i18n.sql
 
 # Or specify the full path
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < sql/init/categories/init_categories.sql
-sqlite3 $HOME/.kakeibon/KakeiBonDB.sqlite3 < sql/add_dashboard_i18n.sql
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 < sql/init/categories/init_categories.sql
+sqlite3 $HOME/.kakeibon/KakeiBonCommon.sqlite3 < sql/add_dashboard_i18n.sql
 ```
 
 **Note:** These scripts are for reference and initial setup.

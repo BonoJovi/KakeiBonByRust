@@ -112,22 +112,20 @@ KakeiBon by Rust がインストールされていることを確認してくだ
 
 ### 安全に使うために
 - **長いパスワードを使う**（16文字以上）
-- **管理者のパスワードを忘れない**: 忘れると、データベースを作り直す必要があります
+- **管理者の復旧コードを保管する**: 管理者を登録したとき（v2.10.0 以前から更新した場合は、更新後に管理者が最初にログインしたとき）に一度だけ表示されます。管理者のパスワードを忘れたときは、ログイン画面からこのコードで再設定します
 - **定期的にバックアップする**（次の節）
 
 ### データのバックアップ
 
 データは `.kakeibon` フォルダに保存されています。
 
-**Linux / macOS:**
-- データベース: `~/.kakeibon/KakeiBonDB.sqlite3`
-- 設定ファイル: `~/.kakeibon/KakeiBon.json`
+- ログイン情報など: `KakeiBonCommon.sqlite3`
+- 家計簿のデータ（ユーザーごとに暗号化）: `users` フォルダ
+- 設定ファイル: `KakeiBon.json`
 
-**Windows:**
-- データベース: `%USERPROFILE%\.kakeibon\KakeiBonDB.sqlite3`
-- 設定ファイル: `%USERPROFILE%\.kakeibon\KakeiBon.json`
+フォルダは Linux / macOS では `~/.kakeibon`、Windows では `%USERPROFILE%\.kakeibon` です。
 
-アプリを終了してから、フォルダごとコピーするのがかんたんです。
+`KakeiBonCommon.sqlite3` と `users` フォルダは両方そろっていないと使えません。アプリを終了してから、フォルダごとコピーしてください。
 
 ```bash
 # Linux / macOS
