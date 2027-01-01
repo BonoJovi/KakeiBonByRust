@@ -214,7 +214,7 @@ impl TransactionService {
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
-        let base_name = format!("{}.backup_before_recalc_{}", file_name, timestamp);
+        let base_name = format!("{}{}{}", file_name, crate::consts::RECALCULATION_BACKUP_MARKER, timestamp);
         let mut backup_path = dir.join(&base_name);
         let mut suffix = 2;
         while backup_path.exists() || get_recalculation_journal_path(&backup_path).exists() {

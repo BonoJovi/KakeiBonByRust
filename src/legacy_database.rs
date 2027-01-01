@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use sqlx::sqlite::SqlitePool;
 use sqlx::{Row, SqliteConnection};
 use zeroize::Zeroizing;
-use crate::consts::{ADMIN_KEY_LEN, ROLE_ADMIN};
+use crate::consts::{ADMIN_KEY_LEN, RECALCULATION_BACKUP_MARKER, ROLE_ADMIN};
 #[cfg(test)]
 use crate::consts::DB_FILE_NAME;
 use crate::database_key::{decode_admin_public_key, WrappedKey};
@@ -275,7 +275,26 @@ async fn try_remove_legacy_database(common_pool: &SqlitePool, legacy_path: &Path
         return Ok(());
     }
     remove_database_files(legacy_path)?;
+    remove_legacy_recalculation_backups(legacy_path)?;
     sqlx::query(sql_queries::LEGACY_FINISH_MIGRATION).execute(common_pool).await?;
+    Ok(())
+}
+
+/// The bulk recalculation of older versions left unencrypted copies of the
+/// whole older database beside it, with their change journals. They hold
+/// everyone's data, so they go with the older database (owner's decision).
+fn remove_legacy_recalculation_backups(legacy_path: &Path) -> Result<(), UserDatabaseError> {
+    let (Some(dir), Some(file_name)) = (legacy_path.parent(), legacy_path.file_name()) else {
+        return Ok(());
+    };
+    let prefix = format!("{}{}", file_name.to_string_lossy(), RECALCULATION_BACKUP_MARKER);
+    let entries = std::fs::read_dir(dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            std::fs::remove_file(entry.path())
+                .map_err(|e| UserDatabaseError::File(format!("{}: {}", entry.path().display(), e)))?;
+        }
+    }
     Ok(())
 }
 

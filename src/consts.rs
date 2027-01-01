@@ -33,6 +33,12 @@ pub const SQLITE_SIDE_FILE_SUFFIXES: [&str; 2] = ["-wal", "-shm"];
 /// move that stops midway never leaves a file under the real name.
 pub const USER_DB_MOVING_SUFFIX: &str = ".moving";
 
+/// Inserted between a database's file name and the time stamp of the copy
+/// the bulk recalculation of totals takes first
+/// (`<db file>.backup_before_recalc_<time>`, plus its change journal in
+/// older versions).
+pub const RECALCULATION_BACKUP_MARKER: &str = ".backup_before_recalc_";
+
 // Language constants
 pub const LANG_ENGLISH: &str = "en";
 pub const LANG_JAPANESE: &str = "ja";
