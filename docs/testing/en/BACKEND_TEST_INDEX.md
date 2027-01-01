@@ -24,6 +24,10 @@ The `docs-sync` check makes sure every test named here still exists and that its
   - [sql_queries.rs](#sql_queriesrs)
   - [services/master_data.rs](#servicesmaster_datars)
   - [services/like_escape.rs](#serviceslike_escapers)
+  - [database_key.rs](#database_keyrs)
+  - [services/key_store.rs](#serviceskey_storers)
+  - [user_database.rs](#user_databasers)
+  - [legacy_database.rs](#legacy_databasers)
   - [services/auth.rs](#servicesauthrs)
   - [services/user_management.rs](#servicesuser_managementrs)
   - [services/encryption.rs](#servicesencryptionrs)
@@ -297,6 +301,91 @@ Pure-function tests for `escape_like_pattern`, the shared LIKE-metacharacter esc
 
 **Total**: 7 tests
 
+### database_key.rs
+
+Tests for the key parts of the per-user databases (random key, wrapping with the password, sealing with the administrator's public key, recovery code).
+
+| Test Function | Description | File |
+|---------------|-------------|------|
+| `should_give_different_keys_when_generated_twice` | Each generated key is different | src/unit_tests/database_key.rs |
+| `should_return_the_same_key_when_unwrapped_with_the_same_password` | Unwrapping with the same password returns the original key | src/unit_tests/database_key.rs |
+| `should_refuse_when_password_is_wrong` | A wrong password does not open the wrap | src/unit_tests/database_key.rs |
+| `should_refuse_when_wrap_is_copied_to_another_user` | A wrap copied to another user does not open | src/unit_tests/database_key.rs |
+| `should_refuse_when_wrap_is_used_for_another_purpose` | A wrap used for another purpose does not open | src/unit_tests/database_key.rs |
+| `should_use_a_new_salt_and_nonce_when_the_same_key_is_wrapped_again` | Wrapping the same key again uses a new salt and nonce | src/unit_tests/database_key.rs |
+| `should_report_malformed_when_stored_value_is_not_base64` | A stored value that is not Base64 is reported as malformed | src/unit_tests/database_key.rs |
+| `should_open_sealed_key_when_admin_secret_key_matches` | The matching administrator secret key opens a sealed key | src/unit_tests/database_key.rs |
+| `should_refuse_sealed_key_when_admin_secret_key_is_another` | Another secret key does not open a sealed key | src/unit_tests/database_key.rs |
+| `should_keep_public_key_when_encoded_and_decoded` | The public key survives encoding and decoding | src/unit_tests/database_key.rs |
+| `should_open_admin_secret_key_when_recovery_code_is_typed_in_lower_case` | A recovery code typed in lower case still opens the administrator secret key | src/unit_tests/database_key.rs |
+| `should_have_six_groups_of_four_letters_when_recovery_code_is_generated` | A recovery code has six groups of four characters | src/unit_tests/database_key.rs |
+| `should_read_look_alike_letters_as_digits_when_recovery_code_is_normalized` | Look-alike letters (O, I, L) in a recovery code are read as digits | src/unit_tests/database_key.rs |
+
+**Total**: 13 tests
+
+### services/key_store.rs
+
+Tests for the key tables in the common file (USER_DATABASE_KEYS / ADMIN_KEYS / PASSWORD_RESET_LOG).
+
+| Test Function | Description | File |
+|---------------|-------------|------|
+| `should_read_back_user_database_key_when_added` | A user's database key reads back after it is added | src/services/unit_tests/key_store.rs |
+| `should_return_none_when_user_has_no_database_key` | A user without a database key gives None | src/services/unit_tests/key_store.rs |
+| `should_keep_reset_time_until_user_sets_own_password` | The reset time stays until the user sets their own password | src/services/unit_tests/key_store.rs |
+| `should_delete_database_key_when_user_is_deleted` | Deleting the user deletes their database key | src/services/unit_tests/key_store.rs |
+| `should_read_back_admin_keys_when_added` | The administrator keys read back after they are added | src/services/unit_tests/key_store.rs |
+| `should_refuse_second_admin_key_pair` | A second administrator key pair is refused | src/services/unit_tests/key_store.rs |
+| `should_list_newest_first_when_resets_are_recorded` | Reset records are listed newest first | src/services/unit_tests/key_store.rs |
+| `should_refuse_to_change_or_delete_reset_record` | A reset record cannot be changed or deleted | src/services/unit_tests/key_store.rs |
+
+**Total**: 8 tests
+
+### user_database.rs
+
+Tests for each user's encrypted database (creating, opening at login, password change, delete).
+
+| Test Function | Description | File |
+|---------------|-------------|------|
+| `should_open_own_database_when_password_is_right` | The right password opens the user's own database | src/unit_tests/user_database.rs |
+| `should_refuse_to_open_when_password_is_wrong` | A wrong password does not open it | src/unit_tests/user_database.rs |
+| `should_keep_household_data_out_of_common_database_when_user_is_registered` | A registered user's budget data stays out of the common file | src/unit_tests/user_database.rs |
+| `should_refuse_general_user_when_administrator_keys_are_missing` | A general user is refused while the administrator keys are missing | src/unit_tests/user_database.rs |
+| `should_give_recovery_code_and_own_database_when_admin_registers` | Registering the administrator gives a recovery code and their own database | src/unit_tests/user_database.rs |
+| `should_remove_side_files_and_ignore_missing_ones` | Side files (-wal / -shm) are removed and missing ones are ignored | src/unit_tests/user_database.rs |
+| `should_open_with_new_password_only_when_password_is_changed` | After a password change only the new password opens it | src/unit_tests/user_database.rs |
+| `should_keep_sealed_keys_openable_when_admin_changes_password` | Sealed keys still open after the administrator changes their password | src/unit_tests/user_database.rs |
+| `should_remove_database_file_when_user_is_deleted` | Deleting the user removes their file | src/unit_tests/user_database.rs |
+| `should_keep_an_existing_file_when_a_new_user_would_get_its_id` | A new user never takes the id of an existing file | src/unit_tests/user_database.rs |
+| `should_refuse_to_open_when_the_database_file_is_missing` | A missing file is an error, not recreated empty | src/unit_tests/user_database.rs |
+
+**Total**: 11 tests
+
+### legacy_database.rs
+
+Tests for moving from the single database of older versions (KakeiBonDB.sqlite3) to per-user files.
+
+| Test Function | Description | File |
+|---------------|-------------|------|
+| `should_copy_the_users_when_the_common_database_is_empty_and_an_older_one_exists` | Users are copied when the common file is empty and an older database exists | src/unit_tests/legacy_database.rs |
+| `should_not_copy_when_the_common_database_already_has_users` | Nothing is copied when the common file already has users | src/unit_tests/legacy_database.rs |
+| `should_do_nothing_when_there_is_no_older_database` | Nothing happens without an older database | src/unit_tests/legacy_database.rs |
+| `should_move_only_the_users_own_rows_when_they_log_in_the_first_time` | A user's first login moves only their own rows | src/unit_tests/legacy_database.rs |
+| `should_refuse_a_general_user_when_the_administrator_has_not_logged_in` | A general user is refused before the administrator has logged in | src/unit_tests/legacy_database.rs |
+| `should_delete_the_older_database_only_when_every_user_has_moved` | The older database is deleted only once every user has moved | src/unit_tests/legacy_database.rs |
+| `should_delete_the_older_unencrypted_backups_with_the_older_database` | The older unencrypted backups are deleted with the older database | src/unit_tests/legacy_database.rs |
+| `should_do_nothing_when_the_user_has_already_moved` | Nothing happens for a user who has already moved | src/unit_tests/legacy_database.rs |
+| `should_leave_no_key_and_no_file_when_the_move_fails` | A failed move leaves no key and no file | src/unit_tests/legacy_database.rs |
+| `should_move_the_users_rows_when_the_administrator_resets_their_password` | An administrator reset also moves the user's rows | src/unit_tests/legacy_database.rs |
+| `should_leave_a_moved_users_file_alone_when_the_common_database_was_lost` | A moved user's file is left alone when the common file was lost | src/unit_tests/legacy_database.rs |
+| `should_keep_an_older_database_put_back_after_every_user_has_moved` | An older database put back after everyone moved is kept | src/unit_tests/legacy_database.rs |
+| `should_drop_the_rows_of_a_user_deleted_before_moving` | A user deleted before moving has their rows dropped from the older database | src/unit_tests/legacy_database.rs |
+| `should_accept_the_recovery_code_when_the_older_admin_name_has_surrounding_spaces` | The recovery code works when the older administrator name has surrounding spaces | src/unit_tests/legacy_database.rs |
+| `should_leave_no_file_when_a_reset_that_moves_the_user_fails_afterwards` | A reset that moves the user and then fails leaves no file | src/unit_tests/legacy_database.rs |
+| `should_finish_the_rename_at_login_when_the_app_stopped_after_the_commit` | A rename interrupted after the commit finishes at the next login | src/unit_tests/legacy_database.rs |
+| `should_not_touch_the_moving_file_when_another_run_already_committed_the_key` | The file being built is left alone when another run already committed the key | src/unit_tests/legacy_database.rs |
+
+**Total**: 17 tests
+
 ### services/auth.rs
 
 Authentication service tests (user registration, login).
@@ -370,8 +459,10 @@ User management service tests (CRUD operations).
 | `latent_m13_update_rejects_blank_username` | Renaming a user (general / admin, with or without password) to a blank name is rejected (latent-audit M13) | src/services/latent_audit/user_management.rs |
 | `latent_scan2_c1_user_management_rejects_surrounding_whitespace` | Registering or renaming a general user with surrounding whitespace is rejected (latent-audit scan2-C1) | src/services/latent_audit/user_management.rs |
 | `latent_scan2_c5_delete_last_general_user_is_refused` | Deleting one of two general users is allowed; deleting the last one is refused with `LastGeneralUser` and the row stays (latent-audit scan2-C5) | src/services/latent_audit/user_management.rs |
+| `should_record_the_current_admin_name_when_the_admin_renamed_after_login` | The reset record uses the administrator's current name after a rename | src/services/unit_tests/user_management.rs |
+| `should_keep_the_reset_notice_when_the_user_saves_the_same_password` | Saving the same password keeps the reset notice | src/services/unit_tests/user_management.rs |
 
-**Total**: 32 tests
+**Total**: 34 tests
 
 ### services/encryption.rs
 
@@ -829,7 +920,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **507** |
+| **Inline Tests** | **558** |
 | validation.rs | 25 |
 | security.rs | 14 |
 | crypto.rs | 16 |
@@ -839,8 +930,12 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | sql_queries.rs | 3 |
 | services/master_data.rs | 4 |
 | services/like_escape.rs | 7 |
+| database_key.rs | 13 |
+| services/key_store.rs | 8 |
+| user_database.rs | 11 |
+| legacy_database.rs | 17 |
 | services/auth.rs | 25 |
-| services/user_management.rs | 32 |
+| services/user_management.rs | 34 |
 | services/encryption.rs | 14 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
@@ -854,7 +949,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **Total** | **530** |
+| **Total** | **581** |
 
 ---
 

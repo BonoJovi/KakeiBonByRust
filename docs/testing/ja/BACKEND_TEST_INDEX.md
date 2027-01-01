@@ -20,6 +20,10 @@ Rust のバックエンドテストのうち、主なものの一覧です。全
   - [crypto.rs](#cryptors)
   - [db.rs](#dbrs)
   - [settings.rs](#settingsrs)
+  - [database_key.rs](#database_keyrs)
+  - [services/key_store.rs](#serviceskey_storers)
+  - [user_database.rs](#user_databasers)
+  - [legacy_database.rs](#legacy_databasers)
   - [services/auth.rs](#servicesauthrs)
   - [services/user_management.rs](#servicesuser_managementrs)
   - [services/encryption.rs](#servicesencryptionrs)
@@ -297,6 +301,91 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 
 **合計**: 7件
 
+### database_key.rs
+
+ユーザーごとのデータベースの鍵の部品（乱数の鍵、パスワードで包む、管理者の公開鍵で封をする、復旧コード）のテスト。
+
+| テスト関数 | 説明 | ファイル |
+|-----------|------|---------|
+| `should_give_different_keys_when_generated_twice` | 作るたびに別の鍵になる | src/unit_tests/database_key.rs |
+| `should_return_the_same_key_when_unwrapped_with_the_same_password` | 同じパスワードで開くと元の鍵に戻る | src/unit_tests/database_key.rs |
+| `should_refuse_when_password_is_wrong` | パスワードが違うと開けない | src/unit_tests/database_key.rs |
+| `should_refuse_when_wrap_is_copied_to_another_user` | ほかのユーザーの行に写した包みは開けない | src/unit_tests/database_key.rs |
+| `should_refuse_when_wrap_is_used_for_another_purpose` | 別の用途の包みとしては開けない | src/unit_tests/database_key.rs |
+| `should_use_a_new_salt_and_nonce_when_the_same_key_is_wrapped_again` | 同じ鍵を包み直すたびにソルトとノンスが変わる | src/unit_tests/database_key.rs |
+| `should_report_malformed_when_stored_value_is_not_base64` | 保存値が Base64 でないと Malformed | src/unit_tests/database_key.rs |
+| `should_open_sealed_key_when_admin_secret_key_matches` | 管理者の秘密鍵が合えば封をした鍵を開ける | src/unit_tests/database_key.rs |
+| `should_refuse_sealed_key_when_admin_secret_key_is_another` | 別の秘密鍵では封をした鍵を開けない | src/unit_tests/database_key.rs |
+| `should_keep_public_key_when_encoded_and_decoded` | 公開鍵は保存形式にして戻しても同じ | src/unit_tests/database_key.rs |
+| `should_open_admin_secret_key_when_recovery_code_is_typed_in_lower_case` | 復旧コードを小文字で入れても管理者の秘密鍵を開ける | src/unit_tests/database_key.rs |
+| `should_have_six_groups_of_four_letters_when_recovery_code_is_generated` | 復旧コードは4文字×6組 | src/unit_tests/database_key.rs |
+| `should_read_look_alike_letters_as_digits_when_recovery_code_is_normalized` | 復旧コードの紛らわしい文字（O・I・L）を数字として読む | src/unit_tests/database_key.rs |
+
+**合計**: 13件
+
+### services/key_store.rs
+
+共通ファイルの鍵の表（USER_DATABASE_KEYS / ADMIN_KEYS / PASSWORD_RESET_LOG）のテスト。
+
+| テスト関数 | 説明 | ファイル |
+|-----------|------|---------|
+| `should_read_back_user_database_key_when_added` | 登録したユーザーの鍵を読み戻せる | src/services/unit_tests/key_store.rs |
+| `should_return_none_when_user_has_no_database_key` | 鍵のないユーザーは None | src/services/unit_tests/key_store.rs |
+| `should_keep_reset_time_until_user_sets_own_password` | 管理者の再設定時刻は本人がパスワードを設定するまで残る | src/services/unit_tests/key_store.rs |
+| `should_delete_database_key_when_user_is_deleted` | ユーザーを削除すると鍵も消える | src/services/unit_tests/key_store.rs |
+| `should_read_back_admin_keys_when_added` | 管理者の鍵を読み戻せる | src/services/unit_tests/key_store.rs |
+| `should_refuse_second_admin_key_pair` | 管理者の鍵の組は1つだけ | src/services/unit_tests/key_store.rs |
+| `should_list_newest_first_when_resets_are_recorded` | 再設定の記録は新しい順 | src/services/unit_tests/key_store.rs |
+| `should_refuse_to_change_or_delete_reset_record` | 再設定の記録は変更も削除もできない | src/services/unit_tests/key_store.rs |
+
+**合計**: 8件
+
+### user_database.rs
+
+ユーザーごとの暗号化したデータベース（作成・ログインで開く・パスワード変更・削除）のテスト。
+
+| テスト関数 | 説明 | ファイル |
+|-----------|------|---------|
+| `should_open_own_database_when_password_is_right` | 正しいパスワードで本人のデータベースを開ける | src/unit_tests/user_database.rs |
+| `should_refuse_to_open_when_password_is_wrong` | パスワードが違うと開けない | src/unit_tests/user_database.rs |
+| `should_keep_household_data_out_of_common_database_when_user_is_registered` | 登録したユーザーの家計簿のデータは共通ファイルに入らない | src/unit_tests/user_database.rs |
+| `should_refuse_general_user_when_administrator_keys_are_missing` | 管理者の鍵がないと一般ユーザーは作れない | src/unit_tests/user_database.rs |
+| `should_give_recovery_code_and_own_database_when_admin_registers` | 管理者の登録で復旧コードと本人のデータベースができる | src/unit_tests/user_database.rs |
+| `should_remove_side_files_and_ignore_missing_ones` | -wal / -shm も消し、ないファイルは無視する | src/unit_tests/user_database.rs |
+| `should_open_with_new_password_only_when_password_is_changed` | パスワード変更後は新しいパスワードでだけ開ける | src/unit_tests/user_database.rs |
+| `should_keep_sealed_keys_openable_when_admin_changes_password` | 管理者がパスワードを変えても封をした鍵を開ける | src/unit_tests/user_database.rs |
+| `should_remove_database_file_when_user_is_deleted` | ユーザーを削除するとファイルも消える | src/unit_tests/user_database.rs |
+| `should_keep_an_existing_file_when_a_new_user_would_get_its_id` | 既存のファイルの番号は新しいユーザーに使わない | src/unit_tests/user_database.rs |
+| `should_refuse_to_open_when_the_database_file_is_missing` | ファイルがないときは作らずにエラー | src/unit_tests/user_database.rs |
+
+**合計**: 11件
+
+### legacy_database.rs
+
+旧版の1つのデータベース（KakeiBonDB.sqlite3）からユーザーごとのファイルへの移行のテスト。
+
+| テスト関数 | 説明 | ファイル |
+|-----------|------|---------|
+| `should_copy_the_users_when_the_common_database_is_empty_and_an_older_one_exists` | 共通ファイルが空で旧ファイルがあれば、ユーザーを写す | src/unit_tests/legacy_database.rs |
+| `should_not_copy_when_the_common_database_already_has_users` | 共通ファイルにユーザーがいれば写さない | src/unit_tests/legacy_database.rs |
+| `should_do_nothing_when_there_is_no_older_database` | 旧ファイルがなければ何もしない | src/unit_tests/legacy_database.rs |
+| `should_move_only_the_users_own_rows_when_they_log_in_the_first_time` | 初回ログインで本人の行だけを移す | src/unit_tests/legacy_database.rs |
+| `should_refuse_a_general_user_when_the_administrator_has_not_logged_in` | 管理者がまだログインしていなければ一般ユーザーは断る | src/unit_tests/legacy_database.rs |
+| `should_delete_the_older_database_only_when_every_user_has_moved` | 全員が移ったときだけ旧ファイルを消す | src/unit_tests/legacy_database.rs |
+| `should_delete_the_older_unencrypted_backups_with_the_older_database` | 旧版の暗号化されていないバックアップも一緒に消す | src/unit_tests/legacy_database.rs |
+| `should_do_nothing_when_the_user_has_already_moved` | 移行済みのユーザーには何もしない | src/unit_tests/legacy_database.rs |
+| `should_leave_no_key_and_no_file_when_the_move_fails` | 移行に失敗したら鍵もファイルも残さない | src/unit_tests/legacy_database.rs |
+| `should_move_the_users_rows_when_the_administrator_resets_their_password` | 管理者による再設定でも移す | src/unit_tests/legacy_database.rs |
+| `should_leave_a_moved_users_file_alone_when_the_common_database_was_lost` | 共通ファイルを失っても移行済みのファイルは消さない | src/unit_tests/legacy_database.rs |
+| `should_keep_an_older_database_put_back_after_every_user_has_moved` | 全員の移行後に戻された旧ファイルは消さない | src/unit_tests/legacy_database.rs |
+| `should_drop_the_rows_of_a_user_deleted_before_moving` | 移行前に削除したユーザーの行は旧ファイルからも消す | src/unit_tests/legacy_database.rs |
+| `should_accept_the_recovery_code_when_the_older_admin_name_has_surrounding_spaces` | 旧版の管理者名の前後に空白があっても復旧コードが使える | src/unit_tests/legacy_database.rs |
+| `should_leave_no_file_when_a_reset_that_moves_the_user_fails_afterwards` | 移行を伴う再設定が後で失敗したらファイルを残さない | src/unit_tests/legacy_database.rs |
+| `should_finish_the_rename_at_login_when_the_app_stopped_after_the_commit` | 確定後に止まった名前の変更は次のログインで終える | src/unit_tests/legacy_database.rs |
+| `should_not_touch_the_moving_file_when_another_run_already_committed_the_key` | ほかの実行が鍵を確定済みなら作成中のファイルに触れない | src/unit_tests/legacy_database.rs |
+
+**合計**: 17件
+
 ### services/auth.rs
 
 認証サービス（ユーザー登録・ログイン）のテスト。
@@ -370,8 +459,10 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_m13_update_rejects_blank_username` | 一般 / 管理者ユーザーの空白名への変更を拒否 (潜在監査 M13) | src/services/latent_audit/user_management.rs |
 | `latent_scan2_c1_user_management_rejects_surrounding_whitespace` | 一般ユーザーの登録・改名で前後に空白のある名前を拒否 (潜在スキャン scan2-C1) | src/services/latent_audit/user_management.rs |
 | `latent_scan2_c5_delete_last_general_user_is_refused` | 一般ユーザー 2 人のうち 1 人は削除できる。最後の 1 人の削除は `LastGeneralUser` で拒否され、行は残る (潜在スキャン scan2-C5) | src/services/latent_audit/user_management.rs |
+| `should_record_the_current_admin_name_when_the_admin_renamed_after_login` | 記録の管理者名は、ログイン後に名前を変えても今の名前 | src/services/unit_tests/user_management.rs |
+| `should_keep_the_reset_notice_when_the_user_saves_the_same_password` | 同じパスワードを保存しても再設定のお知らせは消えない | src/services/unit_tests/user_management.rs |
 
-**合計**: 32件
+**合計**: 34件
 
 ### services/encryption.rs
 
@@ -829,7 +920,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **507件** |
+| **インラインテスト** | **558件** |
 | validation.rs | 25 |
 | security.rs | 14 |
 | crypto.rs | 16 |
@@ -839,8 +930,12 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | sql_queries.rs | 3 |
 | services/master_data.rs | 4 |
 | services/like_escape.rs | 7 |
+| database_key.rs | 13 |
+| services/key_store.rs | 8 |
+| user_database.rs | 11 |
+| legacy_database.rs | 17 |
 | services/auth.rs | 25 |
-| services/user_management.rs | 32 |
+| services/user_management.rs | 34 |
 | services/encryption.rs | 14 |
 | services/account.rs | 24 |
 | services/category.rs | 45 |
@@ -854,7 +949,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **総計** | **530件** |
+| **総計** | **581件** |
 
 ---
 
