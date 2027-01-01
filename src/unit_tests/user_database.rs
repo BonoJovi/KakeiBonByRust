@@ -155,3 +155,32 @@ async fn should_remove_database_file_when_user_is_deleted() {
     assert!(!path.exists());
     assert_eq!(key_store::get_user_database_key(&pool, user_id).await.expect("get"), None);
 }
+
+#[tokio::test]
+async fn should_keep_an_existing_file_when_a_new_user_would_get_its_id() {
+    let pool = setup_test_db().await;
+    let admin_id = create_test_admin(&pool, "admin", TEST_ADMIN_PASSWORD).await;
+    let service = UserManagementService::new(pool.clone());
+    let taken_path = get_user_db_path(service.user_db_dir(), admin_id + 1);
+    std::fs::create_dir_all(service.user_db_dir()).expect("create dir");
+    std::fs::write(&taken_path, b"someone's household book").expect("write");
+
+    let user_id = service.register_general_user("user", TEST_USER_PASSWORD).await.expect("register");
+
+    assert_eq!(user_id, admin_id + 2);
+    assert_eq!(std::fs::read(&taken_path).expect("read"), b"someone's household book");
+}
+
+#[tokio::test]
+async fn should_refuse_to_open_when_the_database_file_is_missing() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", TEST_ADMIN_PASSWORD).await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("user", TEST_USER_PASSWORD).await.expect("register");
+    remove_user_database_files(service.user_db_dir(), user_id).expect("remove");
+
+    let result = open_user_database(&pool, service.user_db_dir(), user_id, TEST_USER_PASSWORD).await;
+
+    assert!(matches!(result, Err(UserDatabaseError::File(_))));
+    assert!(!get_user_db_path(service.user_db_dir(), user_id).exists());
+}

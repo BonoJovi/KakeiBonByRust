@@ -103,6 +103,18 @@ pub fn get_user_db_path(user_db_dir: &Path, user_id: i64) -> PathBuf {
     user_db_dir.join(format!("{}.{}", user_id, USER_DB_FILE_EXTENSION))
 }
 
+/// The first id from `next_id` (MAX + 1 of USERS) that has no database file.
+/// A file can outlive its USERS row: a delete whose file removal has not
+/// run yet (or failed), or a common database that went missing. Skipping
+/// those ids means a new user never takes over someone's file.
+pub fn get_free_user_id(user_db_dir: &Path, next_id: i64) -> i64 {
+    let mut user_id = next_id;
+    while get_user_db_path(user_db_dir, user_id).exists() {
+        user_id += 1;
+    }
+    user_id
+}
+
 /// Open a user's database at login: unwrap its key with the password and
 /// bring the schema up to date. A wrong password gives
 /// `UserDatabaseError::Key(WrongSecret)`.
@@ -121,6 +133,11 @@ pub async fn open_user_database(
         &key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id),
     )?;
     let path = get_user_db_path(user_db_dir, user_id);
+    // Opening would otherwise create an empty file: a missing one must be
+    // restored from a backup, not replaced by an empty household book.
+    if !path.exists() {
+        return Err(UserDatabaseError::File(format!("{} not found", path.display())));
+    }
     let db = Database::open_encrypted(&path, &key).await?;
     if let Err(message) = db.migrate_all().await {
         db.close().await;
@@ -150,13 +167,15 @@ pub async fn create_user_database(
     let admin_sealed_key = seal_for_admin(&key, admin_public_key)?;
     key_store::add_user_database_key(&mut *common_connection, user_id, &password_wrap, &admin_sealed_key).await?;
 
-    // A USER_ID is reused after the newest user is deleted (MAX + 1). A
-    // file left behind under that id belongs to nobody now, and would not
-    // open with the new key anyway.
-    remove_user_database_files(user_db_dir, user_id)?;
+    // Never replace a file that is already there: registration picks an id
+    // without one (`get_free_user_id`), so an existing file belongs to
+    // someone, for example after the common database went missing.
+    let path = get_user_db_path(user_db_dir, user_id);
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
+    }
     std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
 
-    let path = get_user_db_path(user_db_dir, user_id);
     let db = Database::open_encrypted(&path, &key).await?;
     if let Err(message) = db.migrate_all().await {
         db.close().await;

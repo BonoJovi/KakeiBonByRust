@@ -498,12 +498,11 @@ async function handleAdminSetup(e) {
     }
     
     try {
-        const result = await invoke('register_admin', {
+        await invoke('register_admin', {
             username: username,
             password: password
         });
         
-        console.log('Admin registration result:', result);
         messageDiv.textContent = i18n.t('admin.registration_success');
         messageDiv.className = 'message success';
         
@@ -604,7 +603,6 @@ async function handleLoginSubmit(e) {
             password: password
         });
         
-        console.log('Login result:', user);
         
         messageDiv.textContent = i18n.t('login.success') + ' ' + i18n.t('login.welcome', { name: user.name });
         messageDiv.className = 'message success';
