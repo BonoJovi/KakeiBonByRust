@@ -347,6 +347,17 @@ impl UserManagementService {
             return Err(UserManagementError::OldPasswordIncorrect);
         }
 
+        // Saving the same password again changes nothing: in particular it
+        // must not clear the notice of a password the administrator set.
+        if new_password == old_password {
+            let mut tx = self.pool.begin().await?;
+            if let Some(name) = new_username {
+                self.update_username_in_tx(&mut tx, user_id, name).await?;
+            }
+            tx.commit().await?;
+            return Ok(());
+        }
+
         // Hash the new password outside the tx (Argon2 is CPU-heavy;
         // holding the tx open while it runs would extend lock windows
         // for no correctness benefit).
@@ -484,6 +495,12 @@ impl UserManagementService {
         let reset_dt = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
         let mut tx = self.pool.begin().await?;
+        // The administrator's name as it is now: they may have renamed
+        // themselves since logging in, and the record cannot be corrected.
+        let admin_name: String = sqlx::query_scalar(sql_queries::USER_GET_NAME_BY_ID)
+            .bind(admin.user_id)
+            .fetch_one(&mut *tx)
+            .await?;
         sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
             .bind(password_hash)
             .bind(user_id)
@@ -493,7 +510,7 @@ impl UserManagementService {
         key_store::add_password_reset_log(&mut *tx, &key_store::PasswordResetLogEntry {
             log_id: 0,
             admin_user_id: admin.user_id,
-            admin_name: admin.name.clone(),
+            admin_name,
             target_user_id: user_id,
             target_name: user.name.clone(),
             reset_dt,

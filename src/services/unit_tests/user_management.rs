@@ -569,6 +569,37 @@ async fn should_record_the_reset_and_keep_the_data_openable_when_an_administrato
 }
 
 #[tokio::test]
+async fn should_record_the_current_admin_name_when_the_admin_renamed_after_login() {
+    let pool = setup_test_db().await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+    service.update_admin_user(admin.user_id, Some("renamed")).await.unwrap();
+
+    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
+
+    let log = service.list_password_reset_log().await.unwrap();
+    assert_eq!(log[0].admin_name, "renamed");
+}
+
+#[tokio::test]
+async fn should_keep_the_reset_notice_when_the_user_saves_the_same_password() {
+    let pool = setup_test_db().await;
+    let (admin, admin_secret) = test_admin_session(&pool).await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("forgetful", "old_password_123456").await.unwrap();
+    service.reset_general_user_password(&admin, &admin_secret, user_id, "new_password_123456", None).await.unwrap();
+
+    service
+        .update_general_user_with_password(user_id, "new_password_123456", None, Some("new_password_123456"))
+        .await
+        .unwrap();
+
+    let stored = key_store::get_user_database_key(&pool, user_id).await.unwrap().unwrap();
+    assert!(stored.password_reset_dt.is_some());
+}
+
+#[tokio::test]
 async fn should_set_admin_password_when_recovery_code_is_right() {
     let pool = setup_test_db().await;
     let auth = crate::services::auth::AuthService::new(pool.clone());
