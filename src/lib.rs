@@ -3,9 +3,8 @@ mod validation;
 mod consts;
 mod security;
 mod crypto;
-// Used by the common database and the per-user databases that follow.
-#[allow(dead_code)]
 mod database_key;
+mod user_database;
 mod settings;
 mod sql_queries;
 mod api_error;
@@ -29,8 +28,6 @@ mod services {
     pub mod holiday;
     pub mod master_data;
     pub mod like_escape;
-    // Read and written by the per-user databases that follow.
-    #[allow(dead_code)]
     pub mod key_store;
 }
 
@@ -54,9 +51,6 @@ use services::auth::AuthService;
 use services::user_management::UserManagementService;
 use services::encryption::EncryptionService;
 use services::i18n::I18nService;
-use services::category::CategoryService;
-use services::transaction::TransactionService;
-use services::recurring::RecurringService;
 use services::session::SessionState;
 use settings::SettingsManager;
 
@@ -67,9 +61,8 @@ pub struct AppState {
     pub encryption: Arc<Mutex<EncryptionService>>,
     pub settings: Arc<Mutex<SettingsManager>>,
     pub i18n: Arc<Mutex<I18nService>>,
-    pub category: Arc<Mutex<CategoryService>>,
-    pub transaction: Arc<Mutex<TransactionService>>,
-    pub recurring: Arc<Mutex<RecurringService>>,
+    /// The logged-in user's encrypted database; `None` while logged out.
+    pub user_database: tokio::sync::RwLock<Option<Arc<user_database::UserDatabase>>>,
     pub session: Arc<SessionState>,
 }
 
@@ -203,50 +196,10 @@ pub fn run() {
             // Initialize database
             let rt = tokio::runtime::Runtime::new()
                 .map_err(|e| format!("Failed to create Tokio runtime: {}", e))?;
-            let (db, auth, user_management, encryption, settings, i18n, category, transaction, recurring) = rt.block_on(async {
+            let (db, auth, user_management, encryption, settings, i18n) = rt.block_on(async {
                 let database = Database::new().await
                     .map_err(|e| format!("Failed to connect to database: {}", e))?;
-                database.initialize().await
-                    .map_err(|e| format!("Failed to initialize database: {}", e))?;
-
-                // Run transaction-related table migrations
-                database.migrate_transactions().await
-                    .map_err(|e| format!("Failed to migrate transaction tables: {}", e))?;
-
-                // Run v2.1.0 recurring scheduled transactions migrations
-                database.migrate_recurring().await
-                    .map_err(|e| format!("Failed to migrate recurring tables: {}", e))?;
-
-                // Run v2.3.0 aggregation period customization migrations
-                database.migrate_period_customization().await
-                    .map_err(|e| format!("Failed to migrate period customization columns: {}", e))?;
-
-                // Run v2.4.0 monthly period start day holiday shift migrations
-                database.migrate_period_holiday_shift().await
-                    .map_err(|e| format!("Failed to migrate period holiday shift column: {}", e))?;
-
-                // Fable-5 review #15 — add ENCRYPTION_SALT to USERS and
-                // backfill legacy rows with per-user random salts.
-                database.migrate_encryption_salt().await
-                    .map_err(|e| format!("Failed to migrate encryption salt column: {}", e))?;
-
-                // PR15 (Fable-5 #20) — dedupe SHOPS and add UNIQUE(USER_ID,
-                // SHOP_NAME). No-op after the first successful run and on
-                // fresh installs (they get the inline UNIQUE via dbaccess.sql).
-                database.migrate_shops_unique().await
-                    .map_err(|e| format!("Failed to migrate SHOPS unique constraint: {}", e))?;
-
-                // Fable-5 review #11 — SHOPS FK to USERS was missing
-                // ON DELETE CASCADE, so deleting a user with SHOPS rows
-                // failed and rolled back. Recreate the table with the
-                // sibling-matching cascade. No-op after the first run.
-                database.migrate_shops_user_id_cascade().await
-                    .map_err(|e| format!("Failed to migrate SHOPS FK cascade: {}", e))?;
-
-                // Latent-audit M3 — sweep category rows left behind by
-                // user deletes before the fix. No-op once none remain.
-                database.cleanup_orphan_user_categories().await
-                    .map_err(|e| format!("Failed to clean up orphan user categories: {}", e))?;
+                database.migrate_all().await?;
 
                 // Key tables of the per-user encrypted databases. They
                 // belong to the common database only.
@@ -259,11 +212,8 @@ pub fn run() {
                 let settings_manager = SettingsManager::new()
                     .map_err(|e| format!("Failed to initialize settings: {}", e))?;
                 let i18n_service = I18nService::new(database.pool().clone());
-                let category_service = CategoryService::new(database.pool().clone());
-                let transaction_service = TransactionService::new(database.pool().clone());
-                let recurring_service = RecurringService::new(database.pool().clone());
 
-                Ok::<_, String>((database, auth_service, user_management_service, encryption_service, settings_manager, i18n_service, category_service, transaction_service, recurring_service))
+                Ok::<_, String>((database, auth_service, user_management_service, encryption_service, settings_manager, i18n_service))
             })?;
 
             app.manage(AppState {
@@ -273,9 +223,7 @@ pub fn run() {
                 encryption: Arc::new(Mutex::new(encryption)),
                 settings: Arc::new(Mutex::new(settings)),
                 i18n: Arc::new(Mutex::new(i18n)),
-                category: Arc::new(Mutex::new(category)),
-                transaction: Arc::new(Mutex::new(transaction)),
-                recurring: Arc::new(Mutex::new(recurring)),
+                user_database: tokio::sync::RwLock::new(None),
                 session: Arc::new(SessionState::new()),
             });
 

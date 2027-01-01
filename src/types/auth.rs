@@ -21,4 +21,14 @@ pub enum AuthError {
     /// The username is already taken (UNIQUE on USERS.NAME) — latent-audit
     /// L25. Mapped to the same `duplicate_name` code as user management.
     DuplicateUsername,
+    /// Creating or opening the user's encrypted database failed.
+    UserDatabase(crate::types::user_database::UserDatabaseError),
+}
+
+/// What first-run setup returns to the setup screen.
+#[derive(serde::Serialize)]
+pub struct AdminRegistration {
+    /// Shown to the administrator once, to write down. It is the only way
+    /// back in if the administrator forgets their password.
+    pub recovery_code: String,
 }

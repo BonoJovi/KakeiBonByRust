@@ -76,7 +76,8 @@ pub fn clear_session_modal_state(state: tauri::State<'_, AppState>) -> Result<()
 }
 
 #[tauri::command]
-pub fn clear_session(state: tauri::State<'_, AppState>) -> Result<(), String> {
+pub async fn clear_session(state: tauri::State<'_, AppState>) -> Result<(), String> {
     state.session.clear_all();
+    super::close_user_database(&state).await;
     Ok(())
 }

@@ -1,13 +1,14 @@
 use crate::AppState;
 use crate::api_error;
 use crate::services;
-use super::get_session_user_id;
+use super::{get_session_user_id, get_user_database};
 
 #[tauri::command]
 pub async fn get_account_templates(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::account::AccountTemplate>, api_error::ApiError> {
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
     services::account::get_account_templates(db.pool()).await
 }
 
@@ -22,7 +23,8 @@ pub async fn get_account_balances_as_of(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<services::account::AccountBalance>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
     services::account::get_account_balances_as_of(db.pool(), user_id, &as_of_date).await
 }
 
@@ -32,7 +34,8 @@ pub async fn get_accounts(
     state: tauri::State<'_, AppState>
 ) -> Result<Vec<services::account::Account>, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     // Everyone, the admin included, sees only their own accounts
     // (latent-audit M4).
@@ -49,7 +52,8 @@ pub async fn add_account(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     let request = services::account::AddAccountRequest {
         account_code,
@@ -73,7 +77,8 @@ pub async fn update_account(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     let request = services::account::UpdateAccountRequest {
         account_code,
@@ -93,7 +98,8 @@ pub async fn delete_account(
     state: tauri::State<'_, AppState>
 ) -> Result<String, api_error::ApiError> {
     let user_id = get_session_user_id(&state).map_err(api_error::ApiError::validation)?;
-    let db = &state.db;
+    let user_database = get_user_database(&state).await.map_err(api_error::ApiError::validation)?;
+    let db = &user_database;
 
     services::account::delete_account(db.pool(), user_id, &account_code).await
 }

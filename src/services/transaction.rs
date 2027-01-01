@@ -10,6 +10,9 @@ pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, T
 /// Transaction service for managing income/expense data
 pub struct TransactionService {
     pool: SqlitePool,
+    /// The file behind `pool`. The bulk total recalculation backs it up
+    /// next to itself, and a restore only accepts backups from there.
+    database_path: std::path::PathBuf,
 }
 
 impl std::fmt::Display for TransactionError {
@@ -341,8 +344,15 @@ fn find_matching_pattern(
 }
 
 impl TransactionService {
+    /// A service whose database is the single file of older versions.
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self { pool, database_path: crate::db::get_db_path() }
+    }
+
+    /// A service on the database stored at `database_path` (a user's own
+    /// encrypted database).
+    pub fn with_database_path(pool: SqlitePool, database_path: std::path::PathBuf) -> Self {
+        Self { pool, database_path }
     }
 }
 

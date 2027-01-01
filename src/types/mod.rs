@@ -22,3 +22,4 @@ pub mod security;
 pub mod crypto;
 pub mod database_key;
 pub mod key_store;
+pub mod user_database;

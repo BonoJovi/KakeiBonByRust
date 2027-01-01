@@ -1,10 +1,13 @@
+use std::sync::Arc;
 use crate::AppState;
 use crate::api_error;
+use crate::user_database;
 use crate::services;
 use crate::sql_queries;
 use crate::validation::validate_password;
 use crate::validation::validate_password_confirmation;
-use super::get_session_user;
+use super::{close_user_database, get_session_user};
+use crate::types::auth::AdminRegistration;
 
 #[tauri::command]
 pub async fn login_user(
@@ -15,6 +18,7 @@ pub async fn login_user(
     // Every login attempt starts from a clean session so no user or
     // side-trip state from a previous login can leak into the new one
     state.session.clear_all();
+    close_user_database(&state).await;
 
     let auth = state.auth.lock().await;
 
@@ -25,6 +29,18 @@ pub async fn login_user(
     // string to a Japanese label.
     match auth.authenticate_user(&username, &password).await? {
         Some(user) => {
+            // The password also unwraps the key of the user's own
+            // database, which stays open until logout.
+            let user_database = user_database::open_user_database(
+                state.db.pool(),
+                auth.user_db_dir(),
+                user.user_id,
+                &password,
+            )
+            .await
+            .map_err(services::auth::AuthError::from)?;
+            *state.user_database.write().await = Some(Arc::new(user_database));
+
             let session_user = services::session::User {
                 user_id: user.user_id,
                 name: user.name.clone(),
@@ -42,7 +58,7 @@ pub async fn register_admin(
     username: String,
     password: String,
     state: tauri::State<'_, AppState>
-) -> Result<String, api_error::ApiError> {
+) -> Result<AdminRegistration, api_error::ApiError> {
     validate_password(&password).map_err(api_error::ApiError::validation)?;
 
     let auth = state.auth.lock().await;
@@ -54,8 +70,8 @@ pub async fn register_admin(
         ));
     }
 
-    auth.register_admin_user(&username, &password).await?;
-    Ok("Admin user registered successfully".to_string())
+    let recovery_code = auth.register_admin_user(&username, &password).await?;
+    Ok(AdminRegistration { recovery_code: recovery_code.to_string() })
 }
 
 #[tauri::command]

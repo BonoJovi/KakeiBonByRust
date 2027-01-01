@@ -14,7 +14,19 @@ pub const NONE_ACCOUNT_CODE: &str = "NONE";
 
 // Database constants
 pub const DB_DIR_NAME: &str = ".kakeibon";
+/// The single database of versions before per-user encryption. Still read
+/// to move each user's data into their own database.
 pub const DB_FILE_NAME: &str = "KakeiBonDB.sqlite3";
+/// Not encrypted: what is needed before anyone logs in (user names,
+/// password hashes, the wrapped database keys, screen text). No household
+/// data goes here.
+pub const COMMON_DB_FILE_NAME: &str = "KakeiBonCommon.sqlite3";
+/// One encrypted database per user: `<DB_DIR_NAME>/users/<USER_ID>.sqlite3`.
+pub const USER_DB_DIR_NAME: &str = "users";
+pub const USER_DB_FILE_EXTENSION: &str = "sqlite3";
+/// Files SQLite keeps beside a database in WAL mode. Removed together with
+/// the database file.
+pub const SQLITE_SIDE_FILE_SUFFIXES: [&str; 2] = ["-wal", "-shm"];
 
 // Language constants
 pub const LANG_ENGLISH: &str = "en";

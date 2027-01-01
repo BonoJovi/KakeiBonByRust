@@ -199,7 +199,7 @@ impl TransactionService {
             .await?;
 
         // Build a timestamped backup path next to the live DB and copy.
-        let main_path = crate::db::get_db_path();
+        let main_path = &self.database_path;
         let dir = main_path.parent().ok_or_else(|| {
             TransactionError::DatabaseError("DB path has no parent directory".to_string())
         })?;
@@ -210,14 +210,18 @@ impl TransactionService {
         // journal and the first rollback restored nothing (CodeRabbit on
         // #147).
         let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
-        let base_name = format!("KakeiBonDB.sqlite3.backup_before_recalc_{}", timestamp);
+        let file_name = main_path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let base_name = format!("{}.backup_before_recalc_{}", file_name, timestamp);
         let mut backup_path = dir.join(&base_name);
         let mut suffix = 2;
         while backup_path.exists() || get_recalculation_journal_path(&backup_path).exists() {
             backup_path = dir.join(format!("{}_{}", base_name, suffix));
             suffix += 1;
         }
-        std::fs::copy(&main_path, &backup_path).map_err(|e| {
+        std::fs::copy(main_path, &backup_path).map_err(|e| {
             TransactionError::DatabaseError(format!(
                 "Failed to copy DB to backup path {:?}: {}",
                 backup_path, e
@@ -251,7 +255,8 @@ impl TransactionService {
         // Only allow paths that live in the same directory as the live DB.
         // Stops a hostile caller from passing an arbitrary file path that
         // ATTACH would happily open.
-        let main_dir = crate::db::get_db_path()
+        let main_dir = self
+            .database_path
             .parent()
             .map(|p| p.to_path_buf())
             .ok_or_else(|| {

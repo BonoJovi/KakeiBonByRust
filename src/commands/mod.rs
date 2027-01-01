@@ -16,9 +16,11 @@ pub mod product;
 pub mod aggregation;
 pub mod recurring;
 
+use std::sync::Arc;
 use crate::AppState;
 use crate::consts;
 use crate::services;
+use crate::user_database::UserDatabase;
 
 /// Helper function to get user_id from session
 /// Returns error if user is not authenticated
@@ -46,5 +48,25 @@ fn require_admin_session(state: &tauri::State<'_, AppState>) -> Result<(), Strin
         Ok(())
     } else {
         Err("Administrator privileges are required for this operation.".to_string())
+    }
+}
+
+/// The logged-in user's own database. Every command that reads or writes
+/// household data goes through here; only login opens it.
+async fn get_user_database(state: &tauri::State<'_, AppState>) -> Result<Arc<UserDatabase>, String> {
+    state
+        .user_database
+        .read()
+        .await
+        .clone()
+        .ok_or_else(|| "User not authenticated. Please login first.".to_string())
+}
+
+/// Close the logged-in user's database, if one is open. Its key leaves
+/// memory with the last connection.
+pub(crate) async fn close_user_database(state: &AppState) {
+    let user_database = state.user_database.write().await.take();
+    if let Some(user_database) = user_database {
+        user_database.close().await;
     }
 }

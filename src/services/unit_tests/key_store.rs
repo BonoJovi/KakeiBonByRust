@@ -2,7 +2,7 @@ use super::*;
 use sqlx::SqlitePool;
 use crate::database_key::{generate_database_key, key_wrap_aad, seal_for_admin, generate_admin_key_pair, wrap_key, encode_admin_public_key};
 use crate::consts::KEY_PURPOSE_USER_DATABASE;
-use crate::test_helpers::database::{create_test_admin, create_test_user, setup_test_db};
+use crate::test_helpers::database::{create_test_user, setup_test_db};
 
 const TEST_PASSWORD: &str = "correct horse battery staple";
 const TEST_RESET_DT: &str = "2027-01-01 10:00:00";
@@ -10,7 +10,8 @@ const TEST_RESET_DT: &str = "2027-01-01 10:00:00";
 async fn setup_common_db() -> (SqlitePool, i64, i64) {
     let pool = setup_test_db().await;
     create_key_tables(&pool).await.expect("create key tables");
-    let admin_id = create_test_admin(&pool, "admin", TEST_PASSWORD).await;
+    // A plain user row: create_test_admin would already add admin keys.
+    let admin_id = create_test_user(&pool, "admin", TEST_PASSWORD).await;
     let user_id = create_test_user(&pool, "user", TEST_PASSWORD).await;
     (pool, admin_id, user_id)
 }
