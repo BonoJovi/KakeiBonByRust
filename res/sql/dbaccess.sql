@@ -924,6 +924,18 @@ CREATE TABLE IF NOT EXISTS HOLIDAYS_USER_CUSTOM (
     UNIQUE (USER_ID, HOLIDAY_DATE)
 );
 
+-- Create RECALCULATION_JOURNALS table: what one bulk recalculation of the
+-- header totals changed (JSON), keyed by the file name of the backup taken
+-- before it, so the run can be rolled back. Kept inside the (encrypted)
+-- user database rather than in a file beside the backup.
+CREATE TABLE IF NOT EXISTS RECALCULATION_JOURNALS (
+    BACKUP_NAME TEXT PRIMARY KEY,
+    USER_ID INTEGER NOT NULL,
+    JOURNAL TEXT NOT NULL,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE
+);
+
 -- Create indexes for recurring rules
 CREATE INDEX IF NOT EXISTS idx_recurring_rules_user ON RECURRING_RULES(USER_ID, IS_DISABLED);
 CREATE INDEX IF NOT EXISTS idx_holidays_standard_locale_date ON HOLIDAYS_STANDARD(LOCALE, HOLIDAY_DATE);

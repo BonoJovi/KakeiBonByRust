@@ -175,7 +175,7 @@ impl TransactionService {
             }
         }
 
-        write_recalculation_journal(&backup_path, user_id, journal)?;
+        add_recalculation_journal(&mut tx, &backup_path, user_id, journal).await?;
 
         tx.commit().await?;
 
@@ -217,7 +217,7 @@ impl TransactionService {
         let base_name = format!("{}.backup_before_recalc_{}", file_name, timestamp);
         let mut backup_path = dir.join(&base_name);
         let mut suffix = 2;
-        while backup_path.exists() || get_recalculation_journal_path(&backup_path).exists() {
+        while backup_path.exists() {
             backup_path = dir.join(format!("{}_{}", base_name, suffix));
             suffix += 1;
         }
@@ -280,13 +280,18 @@ impl TransactionService {
             )));
         }
 
-        let journal_path = get_recalculation_journal_path(backup);
-        let journal_json = std::fs::read_to_string(&journal_path).map_err(|_| {
-            TransactionError::ValidationError(format!(
-                "Recalc change journal not found for backup: {}",
-                backup_path
-            ))
-        })?;
+        let backup_name = get_backup_name(backup);
+        let journal_json: String = sqlx::query_scalar(sql_queries::TRANSACTION_GET_RECALCULATION_JOURNAL)
+            .bind(&backup_name)
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or_else(|| {
+                TransactionError::ValidationError(format!(
+                    "Recalc change journal not found for backup: {}",
+                    backup_path
+                ))
+            })?;
         let journal: RecalculationJournal = serde_json::from_str(&journal_json).map_err(|e| {
             TransactionError::ValidationError(format!("Invalid recalc change journal: {}", e))
         })?;
@@ -449,21 +454,32 @@ fn get_recalculation_change_records(
     (change, RecalculationJournalEntry { transaction_id, before, after })
 }
 
-/// Write the change journal next to the backup.
-fn write_recalculation_journal(
+/// The journal's key: the backup's file name (it lives beside the database).
+fn get_backup_name(backup_path: &std::path::Path) -> String {
+    backup_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Store the change journal in the recalculation's own transaction, inside
+/// the user's encrypted database: written next to the backup it was a
+/// plain file showing the amounts before and after.
+async fn add_recalculation_journal(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     backup_path: &std::path::Path,
     user_id: i64,
     journal: Vec<RecalculationJournalEntry>,
 ) -> Result<(), TransactionError> {
-    // Write the change journal before committing: if the commit then
-    // fails, the journal is stale but harmless (restore only reverts
-    // rows that still hold the journaled "after" state).
     let journal = RecalculationJournal { user_id, changes: journal };
     let journal_json = serde_json::to_string(&journal).map_err(|e| {
         TransactionError::DatabaseError(format!("Failed to serialize recalc journal: {}", e))
     })?;
-    std::fs::write(get_recalculation_journal_path(backup_path), journal_json).map_err(|e| {
-        TransactionError::DatabaseError(format!("Failed to write recalc journal: {}", e))
-    })?;
+    sqlx::query(sql_queries::TRANSACTION_INSERT_RECALCULATION_JOURNAL)
+        .bind(get_backup_name(backup_path))
+        .bind(user_id)
+        .bind(journal_json)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }

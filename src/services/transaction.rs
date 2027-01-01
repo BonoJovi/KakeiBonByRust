@@ -158,13 +158,6 @@ struct RecalculationJournal {
     changes: Vec<RecalculationJournalEntry>,
 }
 
-/// Path of the change journal that belongs to a recalculation backup file.
-fn get_recalculation_journal_path(backup_path: &std::path::Path) -> std::path::PathBuf {
-    let mut name = backup_path.as_os_str().to_os_string();
-    name.push(".changes.json");
-    std::path::PathBuf::from(name)
-}
-
 /// Validate a transaction datetime as a real `YYYY-MM-DD HH:MM:SS` value
 /// (latent-audit L8). Only the length used to be checked, so strings such as
 /// "2024-13-45 99:99:99" were stored and broke the date-string comparisons

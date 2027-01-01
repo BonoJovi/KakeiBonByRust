@@ -28,6 +28,7 @@ async fn init_schema(pool: &SqlitePool) {
         sql_queries::TEST_TRANSACTION_INSERT_ACCOUNT_BANK,
         sql_queries::TEST_TRANSACTION_CREATE_HEADER_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE,
+        sql_queries::TEST_TRANSACTION_CREATE_RECALCULATION_JOURNALS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_SHOPS_TABLE,
         sql_queries::TEST_TRANSACTION_CREATE_CATEGORY2_TABLE,
         sql_queries::TEST_TRANSACTION_INSERT_CATEGORY2,
@@ -549,7 +550,33 @@ async fn latent_m9_back_to_back_recalcs_keep_separate_journals() {
     assert_eq!((total, rounding), (116, consts::TAX_ROUND_DOWN));
 }
 
-/// M9: without the change journal next to the backup, the rollback refuses
+/// The change journal holds amounts, so it stays inside the (encrypted)
+/// database instead of a plain file beside the backup.
+#[tokio::test]
+async fn should_keep_the_change_journal_out_of_plain_files_when_totals_are_recalculated() {
+    let (home, pool) = sandboxed_file_db().await;
+    let service = TransactionService::new(pool.clone());
+    let transaction_id = service
+        .save_transaction_header(USER, header_request(116, consts::TAX_ROUND_DOWN, consts::TAX_EXCLUDED))
+        .await
+        .unwrap();
+    service
+        .add_transaction_detail(USER, transaction_id, detail_request(105, 10, 10, Some(115)))
+        .await
+        .unwrap();
+
+    let summary = service.recalculate_all_transaction_totals(USER).await.unwrap();
+
+    let files: Vec<String> = std::fs::read_dir(&home.db_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(!files.iter().any(|name| name.ends_with(".json")), "{files:?}");
+    let restore = service.restore_totals_from_backup(USER, &summary.backup_path).await.unwrap();
+    assert_eq!(restore.restored, 1);
+}
+
+/// M9: without the backup's change journal, the rollback refuses
 /// and changes nothing (it no longer falls back to overwriting every total).
 #[tokio::test]
 async fn latent_m9_restore_without_journal_is_rejected() {

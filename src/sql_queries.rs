@@ -2011,6 +2011,14 @@ WHERE TRANSACTION_ID = ? AND USER_ID = ?
 /// a header edited since then keeps the edit.
 /// Binds: (before total, before rounding, before included, transaction_id,
 /// user_id, after total, after rounding, after included).
+/// The change journal of one bulk recalculation, written in its
+/// transaction. Table: `RECALCULATION_JOURNALS` in `dbaccess.sql`.
+pub const TRANSACTION_INSERT_RECALCULATION_JOURNAL: &str =
+    "INSERT INTO RECALCULATION_JOURNALS (BACKUP_NAME, USER_ID, JOURNAL) VALUES (?, ?, ?)";
+
+pub const TRANSACTION_GET_RECALCULATION_JOURNAL: &str =
+    "SELECT JOURNAL FROM RECALCULATION_JOURNALS WHERE BACKUP_NAME = ? AND USER_ID = ?";
+
 pub const TRANSACTION_HEADER_REVERT_RECALCULATION: &str = r#"
 UPDATE TRANSACTIONS_HEADER
 SET TOTAL_AMOUNT = ?, TAX_ROUNDING_TYPE = ?, TAX_INCLUDED_TYPE = ?,
@@ -2984,6 +2992,16 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS_HEADER (
 // Pairs of a cancelled expense and its refund, for test schemas built by
 // hand (the queries on headers read it). IF NOT EXISTS like the header table.
 #[cfg(test)]
+pub const TEST_TRANSACTION_CREATE_RECALCULATION_JOURNALS_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS RECALCULATION_JOURNALS (
+    BACKUP_NAME TEXT PRIMARY KEY,
+    USER_ID INTEGER NOT NULL,
+    JOURNAL TEXT NOT NULL,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (USER_ID) REFERENCES USERS(USER_ID) ON DELETE CASCADE
+)
+"#;
+
 pub const TEST_TRANSACTION_CREATE_CANCELLATIONS_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS TRANSACTION_CANCELLATIONS (
     CANCELLATION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
