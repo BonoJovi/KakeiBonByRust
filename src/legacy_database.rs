@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use sqlx::sqlite::SqlitePool;
 use sqlx::{Row, SqliteConnection};
 use zeroize::Zeroizing;
-use crate::consts::{ADMIN_KEY_LEN, ROLE_ADMIN};
+use crate::consts::{ADMIN_KEY_LEN, ROLE_ADMIN, SQLITE_SIDE_FILE_SUFFIXES, USER_DB_MOVING_SUFFIX};
 #[cfg(test)]
 use crate::consts::DB_FILE_NAME;
 use crate::database_key::{decode_admin_public_key, WrappedKey};
@@ -20,8 +20,8 @@ use crate::db::Database;
 use crate::services::key_store;
 use crate::sql_queries;
 use crate::user_database::{
-    add_empty_user_database, create_admin_keys, remove_database_files,
-    remove_user_database_files, UserDatabaseError,
+    add_empty_user_database, create_admin_keys, get_user_db_path, remove_database_files,
+    UserDatabaseError,
 };
 
 /// `~/.kakeibon/KakeiBonDB.sqlite3`
@@ -48,6 +48,7 @@ pub async fn import_legacy_users(
     common_pool: &SqlitePool,
     legacy_path: &Path,
 ) -> Result<bool, UserDatabaseError> {
+    sqlx::query(sql_queries::LEGACY_CREATE_MIGRATION_TABLE).execute(common_pool).await?;
     if !legacy_path.exists() {
         return Ok(false);
     }
@@ -91,7 +92,10 @@ async fn copy_legacy_users(connection: &mut SqliteConnection) -> Result<bool, Us
         .map(|row| format!("\"{}\"", row.get::<String, _>("name")))
         .collect();
     let copy_users = sql_queries::LEGACY_COPY_USERS_TEMPLATE.replace("{columns}", &columns.join(", "));
-    sqlx::query(&copy_users).execute(&mut *connection).await?;
+    let mut tx = sqlx::Connection::begin(&mut *connection).await?;
+    sqlx::query(&copy_users).execute(&mut *tx).await?;
+    sqlx::query(sql_queries::LEGACY_START_MIGRATION).execute(&mut *tx).await?;
+    tx.commit().await?;
     Ok(true)
 }
 
@@ -123,7 +127,7 @@ pub async fn prepare_user_database(
     };
     move_legacy_user_data(&mut tx, user_db_dir, legacy_path, user_id, password, &admin_public_key).await?;
     if let Err(e) = tx.commit().await {
-        remove_user_database_files(user_db_dir, user_id)?;
+        remove_database_files(&get_user_db_path(user_db_dir, user_id))?;
         return Err(e.into());
     }
 
@@ -134,7 +138,13 @@ pub async fn prepare_user_database(
 /// Give the user a database key (inside the caller's transaction) and an
 /// encrypted database holding their own rows from the older database,
 /// wrapped with `password`. Returns the password wrap. If anything fails,
-/// the new file is removed; the caller's rollback drops the key.
+/// nothing is left under the user's file name; the caller's rollback drops
+/// the key.
+///
+/// A file already under the user's name is never touched: without a key
+/// row it means the common database was lost or replaced after this user
+/// moved (or another copy of the app just moved them), and that file holds
+/// their newer data.
 pub async fn move_legacy_user_data(
     common_connection: &mut SqliteConnection,
     user_db_dir: &Path,
@@ -146,18 +156,56 @@ pub async fn move_legacy_user_data(
     if !legacy_path.exists() {
         return Err(UserDatabaseError::NoLegacyDatabase);
     }
-    // The user has no key yet, so a file under their id can only be left
-    // from a move that stopped midway; it cannot be opened without a key.
-    remove_user_database_files(user_db_dir, user_id)?;
-    let (db, password_wrap) =
-        add_empty_user_database(common_connection, user_db_dir, user_id, password, admin_public_key).await?;
+    let path = get_user_db_path(user_db_dir, user_id);
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!(
+            "{} already exists: restore the common database from a backup",
+            path.display()
+        )));
+    }
+    let moving_path = get_moving_path(&path);
+    // Only ever written by a move, so a leftover is from one that stopped.
+    remove_database_files(&moving_path)?;
+    let (db, password_wrap) = add_empty_user_database(
+        common_connection, user_db_dir, &moving_path, user_id, password, admin_public_key,
+    ).await?;
     let copied = copy_own_rows(&db, legacy_path, user_id).await;
     db.close().await;
-    if let Err(e) = copied {
-        remove_user_database_files(user_db_dir, user_id)?;
+    let finished = copied.and_then(|()| finish_move(&moving_path, &path));
+    if let Err(e) = finished {
+        remove_database_files(&moving_path)?;
         return Err(e);
     }
     Ok(password_wrap)
+}
+
+fn get_moving_path(path: &Path) -> PathBuf {
+    append_to_path(path, USER_DB_MOVING_SUFFIX)
+}
+
+/// Give the finished file its real name, unless one appeared meanwhile.
+fn finish_move(moving_path: &Path, path: &Path) -> Result<(), UserDatabaseError> {
+    if path.exists() {
+        return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
+    }
+    // Side files first: a WAL that was not checkpointed at close still holds
+    // committed rows, and must sit beside the main file under its new name.
+    for suffix in SQLITE_SIDE_FILE_SUFFIXES {
+        let side_from = append_to_path(moving_path, suffix);
+        if side_from.exists() {
+            let side_to = append_to_path(path, suffix);
+            std::fs::rename(&side_from, &side_to)
+                .map_err(|e| UserDatabaseError::File(format!("{}: {}", side_to.display(), e)))?;
+        }
+    }
+    std::fs::rename(moving_path, path)
+        .map_err(|e| UserDatabaseError::File(format!("{}: {}", path.display(), e)))
+}
+
+fn append_to_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut appended = path.as_os_str().to_os_string();
+    appended.push(suffix);
+    PathBuf::from(appended)
 }
 
 /// Copy the whole older database into the new encrypted one, then drop
@@ -192,22 +240,58 @@ async fn copy_own_rows(db: &Database, legacy_path: &Path, user_id: i64) -> Resul
     db.migrate_all().await.map_err(UserDatabaseError::Migration)
 }
 
-/// Delete the older database once no user's rows are left only there.
-/// Failing to delete it is logged, not reported: everyone's data is safe
-/// in their own file, and the next start tries again.
+/// A user deleted before moving: drop their rows from the older database
+/// now, so nobody can read them there while the others have not moved.
+/// Failing is logged, not reported: the user is gone either way, and the
+/// file is deleted once everyone has moved.
+pub async fn delete_legacy_user_rows(legacy_path: &Path, user_id: i64) {
+    if !legacy_path.exists() {
+        return;
+    }
+    if let Err(e) = try_delete_legacy_user_rows(legacy_path, user_id).await {
+        log::warn!("Could not remove deleted user {} from the older database: {}", user_id, e);
+    }
+}
+
+async fn try_delete_legacy_user_rows(legacy_path: &Path, user_id: i64) -> Result<(), sqlx::Error> {
+    let legacy = Database::open_existing(legacy_path).await?;
+    let deleted = async {
+        let mut tx = legacy.pool().begin().await?;
+        sqlx::query(sql_queries::USER_DELETE).bind(user_id).execute(&mut *tx).await?;
+        for sql in sql_queries::USER_DELETE_CATEGORIES {
+            sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        sqlx::query(sql_queries::LEGACY_VACUUM).execute(legacy.pool()).await?;
+        Ok::<(), sqlx::Error>(())
+    }.await;
+    legacy.close().await;
+    deleted
+}
+
+/// Delete the older database once no user's rows are left only there, if
+/// this is the file whose users were imported and the move is not marked
+/// finished. Failing to delete it is logged, not reported: everyone's data
+/// is safe in their own file, and the next start tries again.
 pub async fn remove_legacy_database_if_all_moved(common_pool: &SqlitePool, legacy_path: &Path) {
     if !legacy_path.exists() {
         return;
     }
-    match key_store::count_users_without_database_key(common_pool).await {
-        Ok(0) => {
-            if let Err(e) = remove_database_files(legacy_path) {
-                log::warn!("Could not remove the database of the older version: {}", e);
-            }
-        }
-        Ok(_) => {}
-        Err(e) => log::warn!("Could not count the users whose data has not moved yet: {}", e),
+    if let Err(e) = try_remove_legacy_database(common_pool, legacy_path).await {
+        log::warn!("Could not remove the database of the older version: {}", e);
     }
+}
+
+async fn try_remove_legacy_database(common_pool: &SqlitePool, legacy_path: &Path) -> Result<(), UserDatabaseError> {
+    let pending: i64 = sqlx::query_scalar(sql_queries::LEGACY_COUNT_PENDING_MIGRATION)
+        .fetch_one(common_pool)
+        .await?;
+    if pending == 0 || key_store::count_users_without_database_key(common_pool).await? > 0 {
+        return Ok(());
+    }
+    remove_database_files(legacy_path)?;
+    sqlx::query(sql_queries::LEGACY_FINISH_MIGRATION).execute(common_pool).await?;
+    Ok(())
 }
 
 #[cfg(test)]

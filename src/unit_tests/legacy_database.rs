@@ -61,10 +61,14 @@ async fn add_legacy_user(pool: &SqlitePool, user_id: i64, name: &str, role: i64,
 }
 
 async fn setup_legacy() -> LegacySetup {
+    setup_legacy_with_admin_name("admin").await
+}
+
+async fn setup_legacy_with_admin_name(admin_name: &str) -> LegacySetup {
     let dir = tempfile::tempdir().expect("tempdir");
     let legacy_path = dir.path().join(crate::consts::DB_FILE_NAME);
     let legacy = open_new_database(&legacy_path).await;
-    add_legacy_user(legacy.pool(), TEST_ADMIN_ID, "admin", ROLE_ADMIN, TEST_ADMIN_PASSWORD).await;
+    add_legacy_user(legacy.pool(), TEST_ADMIN_ID, admin_name, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await;
     add_legacy_user(legacy.pool(), TEST_USER_ID, "user", ROLE_USER, TEST_USER_PASSWORD).await;
     add_legacy_user(legacy.pool(), TEST_OTHER_USER_ID, "other", ROLE_USER, TEST_USER_PASSWORD).await;
     legacy.close().await;
@@ -73,6 +77,12 @@ async fn setup_legacy() -> LegacySetup {
     key_store::create_key_tables(common.pool()).await.expect("key tables");
     let user_db_dir = dir.path().join(USER_DB_DIR_NAME);
     LegacySetup { _dir: dir, legacy_path, user_db_dir, common }
+}
+
+fn user_management(setup: &LegacySetup) -> UserManagementService {
+    UserManagementService::new(setup.common.pool().clone())
+        .with_user_db_dir(setup.user_db_dir.clone())
+        .with_legacy_db_path(setup.legacy_path.clone())
 }
 
 async fn prepare(setup: &LegacySetup, user_id: i64, role: i64, password: &str) -> Result<Option<Zeroizing<String>>, UserDatabaseError> {
@@ -216,9 +226,7 @@ async fn should_move_the_users_rows_when_the_administrator_resets_their_password
         .await
         .expect("open admin key")
         .expect("admin key");
-    let service = UserManagementService::new(setup.common.pool().clone())
-        .with_user_db_dir(setup.user_db_dir.clone())
-        .with_legacy_db_path(setup.legacy_path.clone());
+    let service = user_management(&setup);
     let admin = session::User { user_id: TEST_ADMIN_ID, name: "admin".to_string(), role: ROLE_ADMIN };
 
     service
@@ -236,4 +244,75 @@ async fn should_move_the_users_rows_when_the_administrator_resets_their_password
         .expect("key")
         .expect("key row");
     assert!(stored.password_reset_dt.is_some());
+}
+
+#[tokio::test]
+async fn should_leave_a_moved_users_file_alone_when_the_common_database_was_lost() {
+    let setup = setup_legacy().await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await.expect("admin");
+    let path = get_user_db_path(&setup.user_db_dir, TEST_ADMIN_ID);
+    let moved = std::fs::read(&path).expect("read");
+
+    // A new, empty common database next to the same files, as after losing it.
+    let lost_dir = tempfile::tempdir().expect("tempdir");
+    let common = open_new_database(&lost_dir.path().join(COMMON_DB_FILE_NAME)).await;
+    key_store::create_key_tables(common.pool()).await.expect("key tables");
+    import_legacy_users(common.pool(), &setup.legacy_path).await.expect("import again");
+    let result = prepare_user_database(
+        common.pool(), &setup.user_db_dir, &setup.legacy_path, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD,
+    ).await;
+
+    assert!(matches!(result, Err(UserDatabaseError::File(_))), "{:?}", result.err());
+    assert_eq!(std::fs::read(&path).expect("read again"), moved);
+}
+
+#[tokio::test]
+async fn should_keep_an_older_database_put_back_after_every_user_has_moved() {
+    let setup = setup_legacy().await;
+    let saved = std::fs::read(&setup.legacy_path).expect("save a copy");
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    for (user_id, role, password) in [
+        (TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD),
+        (TEST_USER_ID, ROLE_USER, TEST_USER_PASSWORD),
+        (TEST_OTHER_USER_ID, ROLE_USER, TEST_USER_PASSWORD),
+    ] {
+        prepare(&setup, user_id, role, password).await.expect("move");
+    }
+    assert!(!setup.legacy_path.exists());
+
+    std::fs::write(&setup.legacy_path, saved).expect("put the copy back");
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("start again");
+    remove_legacy_database_if_all_moved(setup.common.pool(), &setup.legacy_path).await;
+
+    assert!(setup.legacy_path.exists());
+}
+
+#[tokio::test]
+async fn should_drop_the_rows_of_a_user_deleted_before_moving() {
+    let setup = setup_legacy().await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD).await.expect("admin");
+
+    user_management(&setup).delete_general_user(TEST_OTHER_USER_ID).await.expect("delete");
+
+    let legacy = Database::open_existing(&setup.legacy_path).await.expect("older database is still needed");
+    assert_eq!(count_by_user(legacy.pool(), sql_queries::TEST_COUNT_SHOPS_BY_USER, TEST_OTHER_USER_ID).await, 0);
+    assert_eq!(count_by_user(legacy.pool(), sql_queries::TEST_COUNT_SHOPS_BY_USER, TEST_USER_ID).await, 1);
+    legacy.close().await;
+}
+
+#[tokio::test]
+async fn should_accept_the_recovery_code_when_the_older_admin_name_has_surrounding_spaces() {
+    let setup = setup_legacy_with_admin_name("admin ").await;
+    import_legacy_users(setup.common.pool(), &setup.legacy_path).await.expect("import");
+    let recovery_code = prepare(&setup, TEST_ADMIN_ID, ROLE_ADMIN, TEST_ADMIN_PASSWORD)
+        .await
+        .expect("admin")
+        .expect("recovery code");
+
+    user_management(&setup)
+        .reset_admin_password_with_recovery_code("admin ", &recovery_code, TEST_RESET_PASSWORD)
+        .await
+        .expect("reset with the recovery code");
 }

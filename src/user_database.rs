@@ -164,8 +164,9 @@ pub async fn create_user_database(
     password: &str,
     admin_public_key: &[u8; ADMIN_KEY_LEN],
 ) -> Result<Database, UserDatabaseError> {
+    let path = get_user_db_path(user_db_dir, user_id);
     let (db, _password_wrap) =
-        add_empty_user_database(common_connection, user_db_dir, user_id, password, admin_public_key).await?;
+        add_empty_user_database(common_connection, user_db_dir, &path, user_id, password, admin_public_key).await?;
     if let Err(message) = db.migrate_all().await {
         db.close().await;
         remove_user_database_files(user_db_dir, user_id)?;
@@ -176,11 +177,12 @@ pub async fn create_user_database(
 
 /// A fresh key for the user, stored in the common database (inside the
 /// caller's transaction) wrapped with the password and sealed with the
-/// administrator's public key, and an empty encrypted file opened with it.
+/// administrator's public key, and an empty encrypted file at `path`, opened with it.
 /// Also returns the password wrap, for a caller that records a reset.
 pub(crate) async fn add_empty_user_database(
     common_connection: &mut SqliteConnection,
     user_db_dir: &Path,
+    path: &Path,
     user_id: i64,
     password: &str,
     admin_public_key: &[u8; ADMIN_KEY_LEN],
@@ -193,13 +195,12 @@ pub(crate) async fn add_empty_user_database(
     // Never replace a file that is already there: registration picks an id
     // without one (`get_free_user_id`), so an existing file belongs to
     // someone, for example after the common database went missing.
-    let path = get_user_db_path(user_db_dir, user_id);
     if path.exists() {
         return Err(UserDatabaseError::File(format!("{} already exists", path.display())));
     }
     std::fs::create_dir_all(user_db_dir).map_err(|e| UserDatabaseError::File(e.to_string()))?;
 
-    let db = Database::open_encrypted(&path, &key).await?;
+    let db = Database::open_encrypted(path, &key).await?;
     Ok((db, password_wrap))
 }
 

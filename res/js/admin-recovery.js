@@ -29,6 +29,14 @@ export function showRecoveryCode(recoveryCode, onDone) {
     }, { once: true });
 }
 
+// Take the recovery code off the screen without confirming it (logout).
+export function hideRecoveryCode() {
+    const panel = document.getElementById('recovery-code-panel');
+    const codeEl = document.getElementById('recovery-code-value');
+    if (codeEl) codeEl.textContent = '';
+    if (panel) panel.classList.add('hidden');
+}
+
 // The login-screen notice for a user whose password the administrator set.
 // `passwordResetDt` is UTC (`YYYY-MM-DD HH:MM:SS`) from the backend.
 export function formatPasswordResetNotice(passwordResetDt) {
@@ -69,13 +77,14 @@ function showMessage(messageEl, text, variant) {
 
 async function handleAdminRecoverySubmit(e) {
     e.preventDefault();
-    const username = document.getElementById('recovery-username').value.trim();
+    // Sent as typed: the backend tries the exact name first, then trimmed.
+    const username = document.getElementById('recovery-username').value;
     const recoveryCode = document.getElementById('recovery-code').value.trim();
     const password = document.getElementById('recovery-password').value;
     const passwordConfirm = document.getElementById('recovery-password-confirm').value;
     const messageEl = document.getElementById('admin-recovery-message');
 
-    if (!username) {
+    if (!username.trim()) {
         showMessage(messageEl, i18n.t('error.username_required'), 'error');
         return;
     }

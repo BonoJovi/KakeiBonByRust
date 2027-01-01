@@ -301,6 +301,27 @@ ORDER BY LOG_ID DESC
 // versions before per-user encryption)
 // ============================================================================
 
+/// Whether the users of an older database were imported and their rows are
+/// still being moved (IS_DONE = 0). Only then may the older file be
+/// deleted: a file put back under the old name after the move finished
+/// (an old backup, say) is left alone.
+pub const LEGACY_CREATE_MIGRATION_TABLE: &str = r#"
+CREATE TABLE IF NOT EXISTS LEGACY_MIGRATION (
+    MIGRATION_ID INTEGER PRIMARY KEY CHECK (MIGRATION_ID = 1),
+    IS_DONE INTEGER NOT NULL DEFAULT 0,
+    ENTRY_DT DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UPDATE_DT DATETIME
+)
+"#;
+
+pub const LEGACY_START_MIGRATION: &str =
+    "INSERT OR REPLACE INTO LEGACY_MIGRATION (MIGRATION_ID, IS_DONE) VALUES (1, 0)";
+
+pub const LEGACY_COUNT_PENDING_MIGRATION: &str = "SELECT COUNT(*) FROM LEGACY_MIGRATION WHERE IS_DONE = 0";
+
+pub const LEGACY_FINISH_MIGRATION: &str =
+    "UPDATE LEGACY_MIGRATION SET IS_DONE = 1, UPDATE_DT = datetime('now')";
+
 /// The database of older versions is attached under this schema name.
 pub const LEGACY_ATTACH: &str = "ATTACH DATABASE ? AS legacy";
 

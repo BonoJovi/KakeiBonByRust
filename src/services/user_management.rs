@@ -574,11 +574,19 @@ impl UserManagementService {
         recovery_code: &str,
         new_password: &str,
     ) -> Result<(), UserManagementError> {
-        let row = sqlx::query(sql_queries::AUTH_GET_USER_BY_NAME)
-            .bind(username.trim())
+        // Exact name first, as at login: an administrator stored with
+        // surrounding whitespace by an older build must still be found.
+        let mut row = sqlx::query(sql_queries::AUTH_GET_USER_BY_NAME)
+            .bind(username)
             .fetch_optional(&self.pool)
-            .await?
-            .ok_or(UserManagementError::RecoveryCodeIncorrect)?;
+            .await?;
+        if row.is_none() && username.trim() != username {
+            row = sqlx::query(sql_queries::AUTH_GET_USER_BY_NAME)
+                .bind(username.trim())
+                .fetch_optional(&self.pool)
+                .await?;
+        }
+        let row = row.ok_or(UserManagementError::RecoveryCodeIncorrect)?;
         let admin_id: i64 = row.get("USER_ID");
         let admin_name: String = row.get("NAME");
         let admin_keys = key_store::get_admin_keys(&self.pool)
@@ -713,6 +721,8 @@ impl UserManagementService {
         if general_users <= 1 {
             return Err(UserManagementError::LastGeneralUser);
         }
+        // Read before the delete, which cascades to the key row.
+        let has_moved = key_store::get_user_database_key(&mut *tx, user_id).await?.is_some();
         sqlx::query(sql_queries::USER_DELETE)
             .bind(user_id)
             .execute(&mut *tx)
@@ -730,8 +740,11 @@ impl UserManagementService {
         if let Err(e) = user_database::remove_user_database_files(&self.user_db_dir, user_id) {
             log::warn!("Could not remove the database file of deleted user {}: {}", user_id, e);
         }
-        // A user deleted before moving was the last one left in the older
-        // database.
+        // A user deleted before moving still has rows in the older
+        // database: remove them, and the whole file if they were the last.
+        if !has_moved {
+            legacy_database::delete_legacy_user_rows(&self.legacy_db_path, user_id).await;
+        }
         legacy_database::remove_legacy_database_if_all_moved(&self.pool, &self.legacy_db_path).await;
 
         Ok(())
