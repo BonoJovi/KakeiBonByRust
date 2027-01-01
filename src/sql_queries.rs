@@ -56,6 +56,9 @@ FROM USERS
 ORDER BY USER_ID
 "#;
 
+/// The name as it is now (the session keeps the name at login).
+pub const USER_GET_NAME_BY_ID: &str = "SELECT NAME FROM USERS WHERE USER_ID = ?";
+
 pub const USER_GET_BY_ID: &str = r#"
 SELECT USER_ID, NAME, ROLE, ENTRY_DT, UPDATE_DT 
 FROM USERS 

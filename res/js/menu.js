@@ -504,7 +504,7 @@ async function handleAdminSetup(e) {
     }
     
     try {
-        await invoke('register_admin', {
+        const result = await invoke('register_admin', {
             username: username,
             password: password
         });
