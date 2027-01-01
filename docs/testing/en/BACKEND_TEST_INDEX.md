@@ -357,8 +357,10 @@ Tests for each user's encrypted database (creating, opening at login, password c
 | `should_remove_database_file_when_user_is_deleted` | Deleting the user removes their file | src/unit_tests/user_database.rs |
 | `should_keep_an_existing_file_when_a_new_user_would_get_its_id` | A new user never takes the id of an existing file | src/unit_tests/user_database.rs |
 | `should_refuse_to_open_when_the_database_file_is_missing` | A missing file is an error, not recreated empty | src/unit_tests/user_database.rs |
+| `should_find_only_user_database_files_when_the_folder_is_checked` | Finds only users' data files (`<id>.sqlite3` and `.moving` files mid-move) in the folder | src/unit_tests/user_database.rs |
+| `should_find_no_user_database_files_when_the_folder_does_not_exist` | A missing folder has no data files | src/unit_tests/user_database.rs |
 
-**Total**: 11 tests
+**Total**: 13 tests
 
 ### legacy_database.rs
 
@@ -417,8 +419,11 @@ Authentication service tests (user registration, login).
 | `latent_scan2_c1_register_does_not_keep_surrounding_whitespace` | Setup never stores a username with surrounding whitespace, and the visible name logs in (latent-audit scan2-C1) | src/services/latent_audit/auth.rs |
 | `latent_scan2_c1_register_rejects_surrounding_whitespace` | `register_admin_user` / `register_user` reject a username with leading or trailing whitespace (latent-audit scan2-C1) | src/services/latent_audit/auth.rs |
 | `latent_scan2_c1_login_falls_back_to_trimmed_name` | Login with a stray surrounding space falls back to the trimmed name; a name stored with whitespace by an older build still logs in exactly (latent-audit scan2-C1) | src/services/latent_audit/auth.rs |
+| `should_report_the_common_database_missing_when_user_files_exist_without_users` | Data files with no users means the common file is missing | src/services/unit_tests/auth.rs |
+| `should_not_report_the_common_database_missing_when_users_exist` | With users, the common file is not reported missing | src/services/unit_tests/auth.rs |
+| `should_refuse_admin_registration_when_the_common_database_is_missing` | Registering an administrator is refused while the common file is missing | src/services/unit_tests/auth.rs |
 
-**Total**: 25 tests
+**Total**: 28 tests
 
 ### services/user_management.rs
 
@@ -920,7 +925,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | **Common Test Suites** | **23** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **Inline Tests** | **558** |
+| **Inline Tests** | **563** |
 | validation.rs | 25 |
 | security.rs | 14 |
 | crypto.rs | 16 |
@@ -932,9 +937,9 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/like_escape.rs | 7 |
 | database_key.rs | 13 |
 | services/key_store.rs | 8 |
-| user_database.rs | 11 |
+| user_database.rs | 13 |
 | legacy_database.rs | 17 |
-| services/auth.rs | 25 |
+| services/auth.rs | 28 |
 | services/user_management.rs | 34 |
 | services/encryption.rs | 14 |
 | services/account.rs | 24 |
@@ -949,7 +954,7 @@ Settings value validation used by the `set_language` / `set_font_size` / `update
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **Total** | **581** |
+| **Total** | **586** |
 
 ---
 

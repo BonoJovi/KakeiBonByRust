@@ -357,8 +357,10 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `should_remove_database_file_when_user_is_deleted` | ユーザーを削除するとファイルも消える | src/unit_tests/user_database.rs |
 | `should_keep_an_existing_file_when_a_new_user_would_get_its_id` | 既存のファイルの番号は新しいユーザーに使わない | src/unit_tests/user_database.rs |
 | `should_refuse_to_open_when_the_database_file_is_missing` | ファイルがないときは作らずにエラー | src/unit_tests/user_database.rs |
+| `should_find_only_user_database_files_when_the_folder_is_checked` | フォルダの中からユーザーのデータファイル (`<番号>.sqlite3` と移行中の `.moving`) だけを見つける | src/unit_tests/user_database.rs |
+| `should_find_no_user_database_files_when_the_folder_does_not_exist` | フォルダがなければデータファイルはないと答える | src/unit_tests/user_database.rs |
 
-**合計**: 11件
+**合計**: 13件
 
 ### legacy_database.rs
 
@@ -417,8 +419,11 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | `latent_scan2_c1_register_does_not_keep_surrounding_whitespace` | セットアップで前後に空白のあるユーザー名を保存せず、見た目どおりの名前でログインできる (潜在スキャン scan2-C1) | src/services/latent_audit/auth.rs |
 | `latent_scan2_c1_register_rejects_surrounding_whitespace` | `register_admin_user` / `register_user` は前後に空白のあるユーザー名を拒否 (潜在スキャン scan2-C1) | src/services/latent_audit/auth.rs |
 | `latent_scan2_c1_login_falls_back_to_trimmed_name` | 前後に空白を付けてログインしても空白を除いた名前で認証でき、旧版で空白付きで保存された名前も完全一致でログインできる (潜在スキャン scan2-C1) | src/services/latent_audit/auth.rs |
+| `should_report_the_common_database_missing_when_user_files_exist_without_users` | ユーザーがいないのにデータファイルがあると、共通ファイルがないと判定する | src/services/unit_tests/auth.rs |
+| `should_not_report_the_common_database_missing_when_users_exist` | ユーザーがいれば、共通ファイルがないとは判定しない | src/services/unit_tests/auth.rs |
+| `should_refuse_admin_registration_when_the_common_database_is_missing` | 共通ファイルがないときは管理者の登録を断る | src/services/unit_tests/auth.rs |
 
-**合計**: 25件
+**合計**: 28件
 
 ### services/user_management.rs
 
@@ -920,7 +925,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | **共通テストスイート** | **23件** |
 | validation_tests.rs | 10 |
 | font_size_tests.rs | 13 |
-| **インラインテスト** | **558件** |
+| **インラインテスト** | **563件** |
 | validation.rs | 25 |
 | security.rs | 14 |
 | crypto.rs | 16 |
@@ -932,9 +937,9 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/like_escape.rs | 7 |
 | database_key.rs | 13 |
 | services/key_store.rs | 8 |
-| user_database.rs | 11 |
+| user_database.rs | 13 |
 | legacy_database.rs | 17 |
-| services/auth.rs | 25 |
+| services/auth.rs | 28 |
 | services/user_management.rs | 34 |
 | services/encryption.rs | 14 |
 | services/account.rs | 24 |
@@ -949,7 +954,7 @@ SQL 文の定義。登録日時・更新日時 (`ENTRY_DT` / `UPDATE_DT`) はす
 | services/i18n.rs | 8 |
 | services/recurring.rs | 29 |
 | lib.rs | 16 |
-| **総計** | **581件** |
+| **総計** | **586件** |
 
 ---
 
