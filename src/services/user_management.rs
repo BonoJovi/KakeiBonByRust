@@ -686,7 +686,7 @@ impl UserManagementService {
         // failure is logged instead of reported. A later user given the same
         // USER_ID removes a leftover file before creating theirs.
         if let Err(e) = user_database::remove_user_database_files(&self.user_db_dir, user_id) {
-            log::warn!("Could not remove the database file of deleted user {}: {}", user_id, e);
+            log::warn!("Could not remove the database file of a deleted user: {}", e);
         }
 
         Ok(())
