@@ -17,7 +17,7 @@ use crate::consts::{
 use crate::database_key::{
     decode_admin_public_key, encode_admin_public_key, generate_admin_key_pair,
     generate_database_key, generate_recovery_code, key_wrap_aad, seal_for_admin, unwrap_key,
-    wrap_key, DatabaseKeyError,
+    wrap_key, DatabaseKeyError, WrappedKey,
 };
 use crate::db::Database;
 #[cfg(not(test))]
@@ -202,6 +202,40 @@ pub async fn create_admin_keys(
     };
     key_store::add_admin_keys(&mut *common_connection, &admin_keys).await?;
     Ok((pair.public_key, recovery_code))
+}
+
+/// The user's database key wrapped with `new_password`, for a password
+/// change. `old_password` must open the stored wrap.
+pub async fn rewrap_user_database_key<'e>(
+    executor: impl SqliteExecutor<'e>,
+    user_id: i64,
+    old_password: &str,
+    new_password: &str,
+) -> Result<WrappedKey, UserDatabaseError> {
+    let stored = key_store::get_user_database_key(executor, user_id)
+        .await?
+        .ok_or(UserDatabaseError::NoDatabaseKey)?;
+    let aad = key_wrap_aad(KEY_PURPOSE_USER_DATABASE, user_id);
+    let key = unwrap_key(&stored.password_wrap, old_password, &aad)?;
+    Ok(wrap_key(&key, new_password, &aad)?)
+}
+
+/// The administrator's secret key wrapped with `new_password`, when
+/// `user_id` is the administrator who owns the key pair; `None` for
+/// anyone else.
+pub async fn rewrap_admin_secret_key<'e>(
+    executor: impl SqliteExecutor<'e>,
+    user_id: i64,
+    old_password: &str,
+    new_password: &str,
+) -> Result<Option<WrappedKey>, UserDatabaseError> {
+    let admin_keys = match key_store::get_admin_keys(executor).await? {
+        Some(admin_keys) if admin_keys.user_id == user_id => admin_keys,
+        _ => return Ok(None),
+    };
+    let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, user_id);
+    let secret_key = unwrap_key(&admin_keys.password_wrap, old_password, &aad)?;
+    Ok(Some(wrap_key(&secret_key, new_password, &aad)?))
 }
 
 /// Remove a user's database file and the files SQLite keeps beside it.

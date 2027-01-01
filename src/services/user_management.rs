@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use sqlx::sqlite::SqlitePool;
 use sqlx::Row;
+use crate::services::key_store;
 use crate::user_database::{self, UserDatabaseError};
 use crate::api_error::ApiError;
 use crate::security::{generate_encryption_salt, hash_password, verify_password, SecurityError};
@@ -310,15 +311,14 @@ impl UserManagementService {
     }
 
     /// Bundled password change: verify the caller's old password, then
-    /// atomically re-encrypt every `ENCRYPTED_FIELDS` row for the user
-    /// with the new key, write the new password hash, and — if the
-    /// caller also asked to rename the account — update the username,
-    /// all inside a single `BEGIN`/`COMMIT`. Any failure (I/O, decode,
-    /// FK, process kill) rolls the transaction back so the DB is left
-    /// with either (old key, old hash) or (new key, new hash), never
-    /// the (new key, old hash) split that would strand every encrypted
-    /// value behind a password the user could still log in with
-    /// (Fable-5 review #5). The optional rename is included because
+    /// atomically store the user's database key (and the administrator's
+    /// secret key, for the administrator) wrapped with the new password,
+    /// write the new password hash, and — if the caller also asked to
+    /// rename the account — update the username, all inside a single
+    /// `BEGIN`/`COMMIT`. Any failure (I/O, process kill) rolls the
+    /// transaction back so the common database is left with either (old
+    /// wrap, old hash) or (new wrap, new hash), never a split that would
+    /// lock the user out of their own database (Fable-5 review #5). The optional rename is included because
     /// splitting it into a second transaction would re-introduce a
     /// narrower version of the same window and force the frontend to
     /// issue two invokes for one save.
@@ -349,15 +349,23 @@ impl UserManagementService {
         // for no correctness benefit).
         let password_hash = hash_password(new_password)?;
 
+        // The user's database key, and the administrator's secret key when
+        // this is the administrator, wrapped with the new password. The key
+        // itself does not change, so nothing in the user's database needs
+        // rewriting.
+        let user_key_wrap = user_database::rewrap_user_database_key(
+            &self.pool, user_id, old_password, new_password,
+        ).await?;
+        let admin_secret_wrap = user_database::rewrap_admin_secret_key(
+            &self.pool, user_id, old_password, new_password,
+        ).await?;
+
         let mut tx = self.pool.begin().await?;
 
-        // Re-encrypt every row with the new key inside this tx.
-        self.encryption_service
-            .re_encrypt_user_data_in_tx(&mut tx, user_id, old_password, new_password)
-            .await
-            .map_err(|e| UserManagementError::SecurityError(
-                SecurityError::InvalidPassword(format!("Re-encryption failed: {}", e))
-            ))?;
+        key_store::update_user_password_wrap(&mut *tx, user_id, &user_key_wrap).await?;
+        if let Some(wrap) = &admin_secret_wrap {
+            key_store::update_admin_password_wrap(&mut *tx, wrap).await?;
+        }
 
         // Update the password hash in the same tx.
         sqlx::query(sql_queries::USER_UPDATE_PASSWORD)
@@ -582,7 +590,16 @@ impl UserManagementService {
         for sql in sql_queries::USER_DELETE_CATEGORIES {
             sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
         }
+        // The USERS delete also cascades to the user's database key.
         tx.commit().await?;
+
+        // The user is gone once the commit succeeds. Their database file no
+        // longer opens without the deleted key; removing it is tidying, so a
+        // failure is logged instead of reported. A later user given the same
+        // USER_ID removes a leftover file before creating theirs.
+        if let Err(e) = user_database::remove_user_database_files(&self.user_db_dir, user_id) {
+            log::warn!("Could not remove the database file of deleted user {}: {}", user_id, e);
+        }
 
         Ok(())
     }

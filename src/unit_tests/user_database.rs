@@ -97,3 +97,61 @@ fn should_remove_side_files_and_ignore_missing_ones() {
     assert!(!PathBuf::from(wal).exists());
     remove_user_database_files(dir.path(), 5).expect("nothing left to remove");
 }
+
+#[tokio::test]
+async fn should_open_with_new_password_only_when_password_is_changed() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", TEST_ADMIN_PASSWORD).await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("user", TEST_USER_PASSWORD).await.expect("register");
+
+    service
+        .update_general_user_with_password(user_id, TEST_USER_PASSWORD, None, Some(TEST_WRONG_PASSWORD))
+        .await
+        .expect("change password");
+
+    let reopened = open_user_database(&pool, service.user_db_dir(), user_id, TEST_WRONG_PASSWORD)
+        .await
+        .expect("open with the new password");
+    assert!(count_categories(reopened.pool(), user_id).await > 0, "the data must survive");
+    reopened.close().await;
+    let old = open_user_database(&pool, service.user_db_dir(), user_id, TEST_USER_PASSWORD).await;
+    assert!(matches!(old, Err(UserDatabaseError::Key(DatabaseKeyError::WrongSecret))));
+}
+
+#[tokio::test]
+async fn should_keep_sealed_keys_openable_when_admin_changes_password() {
+    let pool = setup_test_db().await;
+    let auth = AuthService::new(pool.clone());
+    auth.register_admin_user("admin", TEST_ADMIN_PASSWORD).await.expect("register admin");
+    let admin_id = key_store::get_admin_keys(&pool).await.expect("get").expect("keys").user_id;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("user", TEST_USER_PASSWORD).await.expect("register");
+
+    service
+        .update_admin_user_with_password(admin_id, TEST_ADMIN_PASSWORD, None, Some(TEST_WRONG_PASSWORD))
+        .await
+        .expect("change admin password");
+
+    let admin_keys = key_store::get_admin_keys(&pool).await.expect("get").expect("keys");
+    let aad = key_wrap_aad(KEY_PURPOSE_ADMIN_SECRET_BY_PASSWORD, admin_id);
+    let secret_key = unwrap_key(&admin_keys.password_wrap, TEST_WRONG_PASSWORD, &aad).expect("new password opens");
+    let stored = key_store::get_user_database_key(&pool, user_id).await.expect("get").expect("row");
+    crate::database_key::open_as_admin(&stored.admin_sealed_key, &secret_key).expect("sealed key still opens");
+    assert!(unwrap_key(&admin_keys.password_wrap, TEST_ADMIN_PASSWORD, &aad).is_err());
+}
+
+#[tokio::test]
+async fn should_remove_database_file_when_user_is_deleted() {
+    let pool = setup_test_db().await;
+    create_test_admin(&pool, "admin", TEST_ADMIN_PASSWORD).await;
+    let service = UserManagementService::new(pool.clone());
+    let user_id = service.register_general_user("user", TEST_USER_PASSWORD).await.expect("register");
+    service.register_general_user("other", TEST_USER_PASSWORD).await.expect("register other");
+    let path = get_user_db_path(service.user_db_dir(), user_id);
+    assert!(path.exists());
+
+    service.delete_general_user(user_id).await.expect("delete");
+    assert!(!path.exists());
+    assert_eq!(key_store::get_user_database_key(&pool, user_id).await.expect("get"), None);
+}

@@ -1,6 +1,6 @@
 use super::*;
 use crate::consts;
-use crate::test_helpers::database::{setup_test_db, create_test_admin};
+use crate::test_helpers::database::{setup_test_db, create_test_admin, register_test_admin};
 
 #[tokio::test]
 async fn test_register_general_user() {
@@ -171,7 +171,7 @@ async fn test_update_admin_user_username_only() {
 #[tokio::test]
 async fn test_update_admin_user_password_only() {
     let pool = setup_test_db().await;
-    let admin_id = create_test_admin(&pool, "admin", "admin_password123456").await;
+    let admin_id = register_test_admin(&pool, "admin", "admin_password123456").await;
 
     let service = UserManagementService::new(pool.clone());
 
@@ -201,7 +201,7 @@ async fn test_update_admin_user_password_only() {
 #[tokio::test]
 async fn test_update_admin_user_username_and_password() {
     let pool = setup_test_db().await;
-    let admin_id = create_test_admin(&pool, "admin", "admin_password123456").await;
+    let admin_id = register_test_admin(&pool, "admin", "admin_password123456").await;
 
     let service = UserManagementService::new(pool.clone());
 
