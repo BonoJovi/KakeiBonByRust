@@ -21,3 +21,4 @@ pub mod settings;
 pub mod security;
 pub mod crypto;
 pub mod database_key;
+pub mod key_store;

@@ -29,6 +29,9 @@ mod services {
     pub mod holiday;
     pub mod master_data;
     pub mod like_escape;
+    // Read and written by the per-user databases that follow.
+    #[allow(dead_code)]
+    pub mod key_store;
 }
 
 #[cfg(test)]
@@ -244,6 +247,11 @@ pub fn run() {
                 // user deletes before the fix. No-op once none remain.
                 database.cleanup_orphan_user_categories().await
                     .map_err(|e| format!("Failed to clean up orphan user categories: {}", e))?;
+
+                // Key tables of the per-user encrypted databases. They
+                // belong to the common database only.
+                services::key_store::create_key_tables(database.pool()).await
+                    .map_err(|e| format!("Failed to create key tables: {}", e))?;
 
                 let auth_service = AuthService::new(database.pool().clone());
                 let user_management_service = UserManagementService::new(database.pool().clone());

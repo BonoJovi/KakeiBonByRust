@@ -81,6 +81,7 @@ One file per area. Each command checks the session and permission, then calls th
 | `master_data.rs` | Query helpers shared by the master services |
 | `shop.rs`, `manufacturer.rs`, `product.rs` | Master data, product suggestions |
 | `like_escape.rs` | Escaping of `%` and `_` in search text |
+| `key_store.rs` | Key tables of the common database (per-user database keys, administrator keys, password reset record) |
 | `transaction.rs` | `TransactionService` and shared helpers |
 | `transaction/header.rs` | Header save, update, cancel |
 | `transaction/detail.rs` | Detail CRUD |
@@ -96,7 +97,7 @@ One file per area. Each command checks the session and permission, then calls th
 
 ### `src/types/`
 
-Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `crypto.rs`, `database_key.rs`, `encryption.rs`, `holiday.rs`, `i18n.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_management.rs`.
+Enums and data structs, one file per service (`types/transaction.rs` belongs to `services/transaction.rs`): `account.rs`, `aggregation.rs`, `auth.rs`, `category.rs`, `crypto.rs`, `database_key.rs`, `encryption.rs`, `holiday.rs`, `i18n.rs`, `key_store.rs`, `manufacturer.rs`, `master_data.rs`, `mod.rs`, `product.rs`, `recurring.rs`, `security.rs`, `session.rs`, `settings.rs`, `shop.rs`, `transaction.rs`, `user_management.rs`.
 
 ### Rust tests
 
