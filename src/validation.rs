@@ -153,6 +153,46 @@ pub fn validate_month_period_holiday_shift(value: i64) -> Result<i32, String> {
     Ok(value as i32)
 }
 
+/// Amount guard shared by transaction headers, details and recurring rules:
+/// `0..=MAX_AMOUNT` yen (0 is allowed).
+pub fn validate_amount(label: &str, amount: i64) -> Result<(), String> {
+    if !(0..=consts::MAX_AMOUNT).contains(&amount) {
+        return Err(format!("{} must be between 0 and 999,999,999", label));
+    }
+    Ok(())
+}
+
+/// TAX_ROUNDING_TYPE and TAX_INCLUDED_TYPE guards shared by transaction
+/// headers and recurring rules.
+///
+/// An unknown TAX_INCLUDED_TYPE (e.g. 99) would be handed to the bulk
+/// recalculation's `find_matching_pattern` as `preferred`, and its
+/// preferred-first check would then keep the bogus value instead of
+/// correcting it (CodeRabbit on #125).
+pub fn validate_tax_settings(tax_rounding_type: i64, tax_included_type: i64) -> Result<(), String> {
+    if ![consts::TAX_ROUND_DOWN, consts::TAX_ROUND_HALF_UP, consts::TAX_ROUND_UP]
+        .contains(&tax_rounding_type)
+    {
+        return Err("Invalid tax rounding type".to_string());
+    }
+    if ![consts::TAX_INCLUDED, consts::TAX_EXCLUDED].contains(&tax_included_type) {
+        return Err("Invalid tax included type".to_string());
+    }
+    Ok(())
+}
+
+/// Detail tax guard shared by transaction details and recurring rules: the
+/// rate is `0..=MAX_TAX_RATE_PERCENT` and the tax amount is not negative.
+pub fn validate_detail_tax(tax_rate: i32, tax_amount: i64) -> Result<(), String> {
+    if !(0..=consts::MAX_TAX_RATE_PERCENT).contains(&tax_rate) {
+        return Err("Tax rate must be between 0 and 100".to_string());
+    }
+    if tax_amount < 0 {
+        return Err("Tax amount cannot be negative".to_string());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "unit_tests/validation.rs"]
 mod tests;

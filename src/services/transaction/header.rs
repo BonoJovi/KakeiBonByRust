@@ -1,13 +1,13 @@
 use super::*;
 
 impl TransactionService {
-    /// Add a new transaction header with save request
-    pub async fn save_transaction_header(
+    /// Write checks shared by `save_transaction_header` and
+    /// `update_transaction_header`.
+    async fn validate_header_request(
         &self,
         user_id: i64,
-        request: SaveTransactionRequest,
-    ) -> Result<i64, TransactionError> {
-        // Validate datetime format (YYYY-MM-DD HH:MM:SS)
+        request: &SaveTransactionRequest,
+    ) -> Result<(), TransactionError> {
         validate_transaction_datetime(&request.transaction_date)?;
 
         // The shop must belong to this user (latent-audit L2).
@@ -15,36 +15,10 @@ impl TransactionService {
             return Err(TransactionError::ValidationError("Shop not found".to_string()));
         }
 
-        // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
-            return Err(TransactionError::ValidationError(
-                "Amount must be between 0 and 999,999,999".to_string(),
-            ));
-        }
-
-        // Validate tax rounding type using constants
-        if request.tax_rounding_type != consts::TAX_ROUND_DOWN
-            && request.tax_rounding_type != consts::TAX_ROUND_HALF_UP
-            && request.tax_rounding_type != consts::TAX_ROUND_UP
-        {
-            return Err(TransactionError::ValidationError(
-                "Invalid tax rounding type".to_string(),
-            ));
-        }
-
-        // Validate tax included type using constants. CodeRabbit on #125
-        // — without this guard, an unknown value (e.g. 99) can be
-        // written to `TAX_INCLUDED_TYPE` and later handed to
-        // `find_matching_pattern` as `preferred`; the preferred-first
-        // check would then preserve the bogus value across bulk recalculation
-        // instead of correcting it.
-        if request.tax_included_type != consts::TAX_INCLUDED
-            && request.tax_included_type != consts::TAX_EXCLUDED
-        {
-            return Err(TransactionError::ValidationError(
-                "Invalid tax included type".to_string(),
-            ));
-        }
+        validation::validate_amount("Amount", request.total_amount)
+            .map_err(TransactionError::ValidationError)?;
+        validation::validate_tax_settings(request.tax_rounding_type, request.tax_included_type)
+            .map_err(TransactionError::ValidationError)?;
 
         // IS_SCHEDULED is a 0/1 flag. CodeRabbit on #144 — any other value
         // (e.g. 2) would be stored verbatim, and since the regular list only
@@ -55,27 +29,21 @@ impl TransactionService {
             ));
         }
 
-        // Fable-5 review #20 — TRANSFER with the same FROM and TO
-        // account is meaningless (net movement is zero) and used to
-        // sneak through both entry points. The dashboard-side
-        // `ACCOUNT_BALANCES_AS_OF` CASE evaluates the +TO arm before
-        // the -FROM arm and stops at first match, so the row was
-        // silently counted as a one-sided credit and inflated the
-        // account balance by the transfer amount. Reject the write
-        // outright; the CASE was made symmetric in the same PR as a
-        // second line of defence for legacy rows.
-        if missing_required_account(
+        check_account_pair(
             &request.category1_code,
             &request.from_account_code,
             &request.to_account_code,
-        ) {
-            return Err(TransactionError::AccountRequired);
-        }
-        if request.category1_code == "TRANSFER"
-            && request.from_account_code == request.to_account_code
-        {
-            return Err(TransactionError::TransferSameAccount);
-        }
+        )?;
+        Ok(())
+    }
+
+    /// Add a new transaction header with save request
+    pub async fn save_transaction_header(
+        &self,
+        user_id: i64,
+        request: SaveTransactionRequest,
+    ) -> Result<i64, TransactionError> {
+        self.validate_header_request(user_id, &request).await?;
 
         // Fable-5 review #6 — the two writes below (MEMO insert +
         // TRANSACTION_HEADER_INSERT) used to run on separate pool
@@ -343,75 +311,7 @@ impl TransactionService {
         transaction_id: i64,
         request: SaveTransactionRequest,
     ) -> Result<(), TransactionError> {
-        // Validate datetime format (YYYY-MM-DD HH:MM:SS)
-        validate_transaction_datetime(&request.transaction_date)?;
-
-        // The shop must belong to this user (latent-audit L2).
-        if !owned_by_user(&self.pool, sql_queries::SHOP_EXISTS_FOR_USER, user_id, request.shop_id).await? {
-            return Err(TransactionError::ValidationError("Shop not found".to_string()));
-        }
-
-        // Validate amount (0 is allowed)
-        if request.total_amount < 0 || request.total_amount > consts::MAX_AMOUNT {
-            return Err(TransactionError::ValidationError(
-                "Amount must be between 0 and 999,999,999".to_string(),
-            ));
-        }
-
-        // Validate tax rounding type using constants
-        if request.tax_rounding_type != consts::TAX_ROUND_DOWN
-            && request.tax_rounding_type != consts::TAX_ROUND_HALF_UP
-            && request.tax_rounding_type != consts::TAX_ROUND_UP
-        {
-            return Err(TransactionError::ValidationError(
-                "Invalid tax rounding type".to_string(),
-            ));
-        }
-
-        // Validate tax included type using constants. CodeRabbit on #125
-        // — without this guard, an unknown value (e.g. 99) can be
-        // written to `TAX_INCLUDED_TYPE` and later handed to
-        // `find_matching_pattern` as `preferred`; the preferred-first
-        // check would then preserve the bogus value across bulk recalculation
-        // instead of correcting it.
-        if request.tax_included_type != consts::TAX_INCLUDED
-            && request.tax_included_type != consts::TAX_EXCLUDED
-        {
-            return Err(TransactionError::ValidationError(
-                "Invalid tax included type".to_string(),
-            ));
-        }
-
-        // IS_SCHEDULED is a 0/1 flag. CodeRabbit on #144 — any other value
-        // (e.g. 2) would be stored verbatim, and since the regular list only
-        // shows IS_SCHEDULED = 0 rows, the transaction would vanish from it.
-        if !matches!(request.is_scheduled, None | Some(0) | Some(1)) {
-            return Err(TransactionError::ValidationError(
-                "Invalid scheduled flag".to_string(),
-            ));
-        }
-
-        // Fable-5 review #20 — TRANSFER with the same FROM and TO
-        // account is meaningless (net movement is zero) and used to
-        // sneak through both entry points. The dashboard-side
-        // `ACCOUNT_BALANCES_AS_OF` CASE evaluates the +TO arm before
-        // the -FROM arm and stops at first match, so the row was
-        // silently counted as a one-sided credit and inflated the
-        // account balance by the transfer amount. Reject the write
-        // outright; the CASE was made symmetric in the same PR as a
-        // second line of defence for legacy rows.
-        if missing_required_account(
-            &request.category1_code,
-            &request.from_account_code,
-            &request.to_account_code,
-        ) {
-            return Err(TransactionError::AccountRequired);
-        }
-        if request.category1_code == "TRANSFER"
-            && request.from_account_code == request.to_account_code
-        {
-            return Err(TransactionError::TransferSameAccount);
-        }
+        self.validate_header_request(user_id, &request).await?;
 
         // Get current transaction header to check current memo_id
         let current_header = self.get_transaction_header(user_id, transaction_id).await?;

@@ -4,7 +4,7 @@ use crate::api_error::ApiError;
 use crate::{sql_queries, consts, validation};
 use crate::consts::TRANSACTION_ENTITY_LABEL;
 use crate::services::like_escape::escape_like_pattern;
-pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, TransactionDetail, SaveTransactionDetailRequest, TransactionDetailWithInfo, TransactionHeaderWithInfo, Transaction, TransactionListResponse, TransactionError, RecalculationSummary, RecalculationChangeEntry, RestoreSummary, DetailForRecalculation};
+pub use crate::types::transaction::{TransactionHeader, SaveTransactionRequest, TransactionDetail, SaveTransactionDetailRequest, TransactionDetailWithInfo, TransactionHeaderWithInfo, Transaction, TransactionListResponse, TransactionError, RecalculationSummary, RecalculationChangeEntry, RestoreSummary, DetailForRecalculation, AccountPairError};
 
 
 /// Transaction service for managing income/expense data
@@ -98,6 +98,37 @@ pub(crate) fn missing_required_account(category1_code: &str, from: &str, to: &st
         "INCOME" => to_missing,
         "TRANSFER" => from_missing || to_missing,
         _ => false,
+    }
+}
+
+/// Account checks shared by transaction and recurring rule writes.
+///
+/// TRANSFER with the same FROM and TO account is meaningless (net movement
+/// is zero). The dashboard-side `ACCOUNT_BALANCES_AS_OF` CASE evaluates the
+/// +TO arm before the -FROM arm and stops at first match, so such a row was
+/// counted as a one-sided credit and inflated the account balance by the
+/// transfer amount (Fable-5 review #20). The CASE was made symmetric too, as
+/// a second line of defence for legacy rows.
+pub(crate) fn check_account_pair(
+    category1_code: &str,
+    from_account_code: &str,
+    to_account_code: &str,
+) -> Result<(), AccountPairError> {
+    if missing_required_account(category1_code, from_account_code, to_account_code) {
+        return Err(AccountPairError::AccountRequired);
+    }
+    if category1_code == "TRANSFER" && from_account_code == to_account_code {
+        return Err(AccountPairError::TransferSameAccount);
+    }
+    Ok(())
+}
+
+impl From<AccountPairError> for TransactionError {
+    fn from(err: AccountPairError) -> Self {
+        match err {
+            AccountPairError::AccountRequired => TransactionError::AccountRequired,
+            AccountPairError::TransferSameAccount => TransactionError::TransferSameAccount,
+        }
     }
 }
 
