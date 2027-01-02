@@ -18,6 +18,7 @@ import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
 import { setupFocusTrap } from './modal-utils.js';
 import { autocompleteState, installProductAutocomplete, resetAutocompleteState, setHiddenProductId } from './transaction-detail-autocomplete.js';
+import { formatAmount } from './format-amount.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -489,7 +490,7 @@ async function loadTransactionHeader() {
 
         document.getElementById('header-shop').textContent = header.shop_name || '-';
         document.getElementById('header-total-amount').textContent = header.total_amount
-            ? `¥${header.total_amount.toLocaleString()}`
+            ? formatAmount(header.total_amount)
             : '¥0';
 
         console.log('Transaction header loaded successfully, CATEGORY1_CODE:', category1Code, 'TAX_ROUNDING_TYPE:', taxRoundingType);
@@ -556,8 +557,8 @@ async function loadDetails() {
             <tr data-detail-id="${detail.detail_id}">
                 <td>${escapeHtml(detail.item_name)}</td>
                 <td>${escapeHtml(detail.category2_name)} / ${escapeHtml(detail.category3_name)}</td>
-                <td style="text-align: right;">¥${detailIncludedAmount(detail).toLocaleString()}</td>
-                <td style="text-align: right;">¥${detail.tax_amount.toLocaleString()}</td>
+                <td style="text-align: right;">${formatAmount(detailIncludedAmount(detail))}</td>
+                <td style="text-align: right;">${formatAmount(detail.tax_amount)}</td>
                 <td class="actions">
                     <button class="btn btn-small btn-secondary edit-detail-btn" data-detail-id="${detail.detail_id}" data-i18n="common.edit">Edit</button>
                     <button class="btn btn-small btn-danger delete-detail-btn" data-detail-id="${detail.detail_id}" data-i18n="common.delete">Delete</button>

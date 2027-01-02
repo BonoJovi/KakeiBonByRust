@@ -9,7 +9,8 @@ import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
 import { escapeHtml } from './escape-html.js';
 import { MIN_YEAR, MAX_YEAR, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
-import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart, formatAmount } from './dashboard-charts.js';
+import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart } from './dashboard-charts.js';
+import { formatAmount } from './format-amount.js';
 
 console.log('dashboard.js loaded');
 
@@ -474,8 +475,8 @@ function formatChangeEntry(entry) {
         ? `[${entry.detail_amounts.join(', ')}]`
         : '[no details]';
     const totalLine = entry.total_amount_before === entry.total_amount_after
-        ? `total: ¥${entry.total_amount_before.toLocaleString()} (kept)`
-        : `total: ¥${entry.total_amount_before.toLocaleString()} → ¥${entry.total_amount_after.toLocaleString()}`;
+        ? `total: ${formatAmount(entry.total_amount_before)} (kept)`
+        : `total: ${formatAmount(entry.total_amount_before)} → ${formatAmount(entry.total_amount_after)}`;
     const roundingLine = entry.tax_rounding_type_before === entry.tax_rounding_type_after
         ? `rounding: ${roundingLabel(entry.tax_rounding_type_before)} (kept)`
         : `rounding: ${roundingLabel(entry.tax_rounding_type_before)} → ${roundingLabel(entry.tax_rounding_type_after)}`;

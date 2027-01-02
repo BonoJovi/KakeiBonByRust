@@ -145,6 +145,7 @@ Each screen has a stylesheet of the same name in `res/css/`, plus the shared `me
 | `parse-amount-strict.js` | Amount parsing |
 | `required-accounts.js` | Which accounts a category needs |
 | `period.js` | Period bounds from the backend |
+| `format-amount.js` | Yen amount display shared by every screen |
 | `format-local-date.js` | UTC to local time display |
 | `escape-html.js` | HTML escaping |
 | `single-flight.js` | Drops a second click while a save runs |

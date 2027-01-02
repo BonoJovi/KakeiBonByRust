@@ -15,6 +15,7 @@ import { escapeHtml } from './escape-html.js';
 import { formatApiError } from './master-crud.js';
 import { missingRequiredAccounts } from './required-accounts.js';
 import { restoreModalState, openTransactionModal, initializeTransactionModal } from './transaction-management-modal.js';
+import { formatAmount } from './format-amount.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -531,10 +532,6 @@ function transactionSummary(transaction) {
         ? ' ' + i18n.t('transaction_mgmt.summary_etc')
         : '';
     return { text: cut + more, full: base + more };
-}
-
-function formatAmount(amount) {
-    return '¥' + amount.toLocaleString('ja-JP');
 }
 
 function updatePagination(response) {

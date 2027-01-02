@@ -39,6 +39,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [aggregation-error-translate.test.js](#aggregation-error-translatetestjs)
   - [aggregation-latest-request.test.js](#aggregation-latest-requesttestjs)
   - [parse-amount-strict.test.js](#parse-amount-stricttestjs)
+  - [format-amount.test.js](#format-amounttestjs)
   - [format-local-date.test.js](#format-local-datetestjs)
   - [period-end-date.test.js](#period-end-datetestjs)
   - [period-containing.test.js](#period-containingtestjs)
@@ -652,6 +653,22 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | reject (Fable-5 #10 pin cases) | 小数 / "0.5" / カンマ区切り / 指数表記 / 末尾ゴミ / 先頭ゴミ / 符号 (`-5` `+5`) / 内部空白 / 全角数字 / 単独ピリオド / 末尾ピリオド / `2^53-1` は受理 / `2^53` は拒否 / `9007199254740993` は precision loss なので拒否 | 15件 |
 
 **ファイル**: tests/frontend/parse-amount-strict.test.js
+
+---
+
+### format-amount.test.js
+
+`res/js/format-amount.js` の `formatAmount` のテスト。すべての画面で共通の円表示。以前は画面ごとに写しがあり、「¥-1,234」になる画面や「¥」が付かない画面があった。
+
+**テスト数**: 3件
+
+| テスト | 説明 |
+|--------|------|
+| `should show ¥ and commas when the amount is 1000 or more` | 1234567 は `¥1,234,567` |
+| `should show ¥0 when the amount is 0` | 0 は `¥0` |
+| `should put the minus sign before ¥ when the amount is negative` | -1234 は `-¥1,234` (マイナスは ¥ の前) |
+
+**ファイル**: tests/frontend/format-amount.test.js
 
 ---
 
@@ -2472,6 +2489,7 @@ menu.js の `setupFileMenuHandlers` を確かめる。ログイン画面以外�
 | aggregation-error-translate.test.js | 13 |
 | aggregation-latest-request.test.js | 2 |
 | parse-amount-strict.test.js | 24 |
+| format-amount.test.js | 3 |
 | format-local-date.test.js | 22 |
 | period-end-date.test.js | 2 |
 | period-containing.test.js | 16 |

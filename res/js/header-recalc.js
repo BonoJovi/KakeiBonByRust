@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupFocusTrap } from './modal-utils.js';
+import { formatAmount } from './format-amount.js';
 
 /**
  * Reconcile a transaction header's cached TOTAL_AMOUNT with what its current
@@ -81,8 +82,8 @@ function showRecalculationDialog(currentTotal, recommended) {
 
     titleEl.textContent = i18n.t('detail_mgmt.header_recalc_title');
     bodyEl.textContent = i18n.t('detail_mgmt.header_recalc_body')
-        .replace('{0}', `¥${currentTotal.toLocaleString()}`)
-        .replace('{1}', `¥${recommended.toLocaleString()}`);
+        .replace('{0}', formatAmount(currentTotal))
+        .replace('{1}', formatAmount(recommended));
     keepBtn.textContent = i18n.t('detail_mgmt.header_recalc_keep');
     applyBtn.textContent = i18n.t('detail_mgmt.header_recalc_apply');
 
