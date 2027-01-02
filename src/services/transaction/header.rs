@@ -333,10 +333,9 @@ impl TransactionService {
             }
         }
 
-        // Get or create memo_id (handles shared memo_id case)
-        let memo_id = self
-            .get_memo_id_for_update(user_id, request.memo.as_deref(), current_header.memo_id)
-            .await?;
+        // A memo row is never changed in place here: another header or detail
+        // may share it, so the new text gets its own (or a reused) row.
+        let memo_id = self.get_or_create_memo_id(user_id, request.memo.as_deref()).await?;
 
         // Update transaction header
         let result = sqlx::query(sql_queries::TRANSACTION_HEADER_UPDATE)

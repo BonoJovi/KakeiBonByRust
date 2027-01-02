@@ -477,29 +477,10 @@ async fn insert_rule_with_detail(
     (start, end): (NaiveDate, NaiveDate),
     total_amount: i64,
 ) -> Result<(i64, (Option<i64>, Option<i64>)), RecurringError> {
-    let header_memo_id = match &request.header_memo {
-        Some(text) if !text.trim().is_empty() => {
-            let r = sqlx::query(sql_queries::MEMO_INSERT)
-                .bind(user_id)
-                .bind(text)
-                .execute(&mut **tx)
-                .await?;
-            Some(r.last_insert_rowid())
-        }
-        _ => None,
-    };
-
-    let detail_memo_id = match &request.detail.detail_memo {
-        Some(text) if !text.trim().is_empty() => {
-            let r = sqlx::query(sql_queries::MEMO_INSERT)
-                .bind(user_id)
-                .bind(text)
-                .execute(&mut **tx)
-                .await?;
-            Some(r.last_insert_rowid())
-        }
-        _ => None,
-    };
+    use crate::services::transaction::find_or_insert_memo_in_tx;
+    let header_memo_id = find_or_insert_memo_in_tx(tx, user_id, request.header_memo.as_deref()).await?;
+    let detail_memo_id =
+        find_or_insert_memo_in_tx(tx, user_id, request.detail.detail_memo.as_deref()).await?;
 
     let rule_result = sqlx::query(sql_queries::RECURRING_RULES_INSERT)
         .bind(user_id)

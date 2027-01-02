@@ -383,6 +383,7 @@ impl TransactionService {
 mod header;
 mod list;
 mod memo;
+pub(crate) use memo::find_or_insert_memo_in_tx;
 mod detail;
 mod totals;
 
