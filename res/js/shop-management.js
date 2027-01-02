@@ -7,10 +7,10 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { setupIndicators } from './indicators.js';
 import { getCurrentSessionUser, getSessionSourceScreen, clearSessionSourceScreen, clearSessionModalState, clearSessionCategory1Code } from './session.js';
-import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { MAX_NAME_LEN, MAX_MEMO_LEN, SOURCE_SCREEN_TRANSACTION_MGMT, API_ERROR_CODES } from './consts.js';
 import { saveMasterEntry, formatApiError } from './master-crud.js';
 import { escapeHtml } from './escape-html.js';
 
@@ -61,7 +61,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         i18n.updateUI();
 
         // Setup menu handlers
-        setupMenuHandlers();
+        setupFileMenuHandlers({
+            // Leaving without saving abandons the side-trip: drop the
+            // caller's saved modal state so it is not restored later.
+            beforeBack: async () => {
+                if (!sideTripSource) return;
+                await clearSessionModalState();
+                await clearSessionCategory1Code();
+            },
+        });
         
         // Setup language and font size menus
         await setupLanguageMenu(loadShops);
@@ -402,70 +410,4 @@ async function deleteShop(shopId) {
         return false;
     }
 }
-
-// Menu handlers
-function setupMenuHandlers() {
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    if (fileMenu && fileDropdown) {
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', function(e) {
-                e.stopPropagation();
-                const isShown = fileDropdown.classList.contains('show');
-                document.querySelectorAll('.dropdown').forEach(d => {
-                    if (d !== fileDropdown) d.classList.remove('show');
-                });
-                fileDropdown.classList.toggle('show', !isShown);
-            });
-
-            fileDropdown.addEventListener('click', function(e) {
-                e.stopPropagation();
-            });
-
-            fileMenu.dataset.initialized = 'true';
-        }
-
-        if (fileDropdown.dataset.itemsInitialized === 'true') {
-            return;
-        }
-        fileDropdown.dataset.itemsInitialized = 'true';
-
-        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', async () => {
-            fileDropdown.classList.remove('show');
-            if (sideTripSource) {
-                // Leaving without saving abandons the side-trip: drop the
-                // caller's saved modal state so it is not restored later
-                try {
-                    await clearSessionModalState();
-                    await clearSessionCategory1Code();
-                } catch (error) {
-                    console.error('Failed to clear side-trip state:', error);
-                }
-            }
-            window.location.href = HTML_FILES.INDEX;
-        });
-        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
-            fileDropdown.classList.remove('show');
-            handleLogout();
-        });
-        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
-            fileDropdown.classList.remove('show');
-            handleQuit();
-        });
-    }
-    
-    if (!document.body.dataset.globalClickHandlerInitialized) {
-        document.addEventListener('click', function(e) {
-            if (e.target.closest('.menu-item') || e.target.closest('.dropdown')) {
-                return;
-            }
-            document.querySelectorAll('.dropdown').forEach(dropdown => {
-                dropdown.classList.remove('show');
-            });
-        });
-        document.body.dataset.globalClickHandlerInitialized = 'true';
-    }
-}
-
 

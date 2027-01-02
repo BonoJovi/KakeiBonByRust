@@ -1,6 +1,31 @@
 use super::*;
 
 impl TransactionService {
+    /// Write checks shared by `add_transaction_detail` and
+    /// `update_transaction_detail`.
+    async fn validate_detail_request(
+        &self,
+        user_id: i64,
+        request: &SaveTransactionDetailRequest,
+    ) -> Result<(), TransactionError> {
+        if request.item_name.trim().is_empty() {
+            return Err(TransactionError::ValidationError(
+                "Item name is required".to_string(),
+            ));
+        }
+        validate_item_name_length(&request.item_name)?;
+        validation::validate_amount("Amount", request.amount)
+            .map_err(TransactionError::ValidationError)?;
+        validation::validate_detail_tax(request.tax_rate, request.tax_amount)
+            .map_err(TransactionError::ValidationError)?;
+
+        // The linked product must belong to this user (latent-audit L2).
+        if !owned_by_user(&self.pool, sql_queries::PRODUCT_EXISTS_FOR_USER, user_id, request.product_id).await? {
+            return Err(TransactionError::ValidationError("Product not found".to_string()));
+        }
+        Ok(())
+    }
+
     /// Get transaction details by transaction ID. Category names follow
     /// `lang_code` and renames (latent-scan2 M3).
     pub async fn get_transaction_details(
@@ -55,40 +80,7 @@ impl TransactionService {
         transaction_id: i64,
         request: SaveTransactionDetailRequest,
     ) -> Result<i64, TransactionError> {
-        // Validate item name
-        if request.item_name.trim().is_empty() {
-            return Err(TransactionError::ValidationError(
-                "Item name is required".to_string(),
-            ));
-        }
-
-        validate_item_name_length(&request.item_name)?;
-
-        // Validate amount
-        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
-            return Err(TransactionError::ValidationError(
-                "Amount must be between 0 and 999,999,999".to_string(),
-            ));
-        }
-
-        // Validate tax rate
-        if request.tax_rate < 0 || request.tax_rate > 100 {
-            return Err(TransactionError::ValidationError(
-                "Tax rate must be between 0 and 100".to_string(),
-            ));
-        }
-
-        // Validate tax amount
-        if request.tax_amount < 0 {
-            return Err(TransactionError::ValidationError(
-                "Tax amount cannot be negative".to_string(),
-            ));
-        }
-
-        // The linked product must belong to this user (latent-audit L2).
-        if !owned_by_user(&self.pool, sql_queries::PRODUCT_EXISTS_FOR_USER, user_id, request.product_id).await? {
-            return Err(TransactionError::ValidationError("Product not found".to_string()));
-        }
+        self.validate_detail_request(user_id, &request).await?;
 
         // Verify the parent header exists AND belongs to this user. The FK
         // on TRANSACTIONS_DETAIL.TRANSACTION_ID only checks that some header
@@ -165,40 +157,7 @@ impl TransactionService {
         detail_id: i64,
         request: SaveTransactionDetailRequest,
     ) -> Result<(), TransactionError> {
-        // Validate item name
-        if request.item_name.trim().is_empty() {
-            return Err(TransactionError::ValidationError(
-                "Item name is required".to_string(),
-            ));
-        }
-
-        validate_item_name_length(&request.item_name)?;
-
-        // Validate amount
-        if request.amount < 0 || request.amount > consts::MAX_AMOUNT {
-            return Err(TransactionError::ValidationError(
-                "Amount must be between 0 and 999,999,999".to_string(),
-            ));
-        }
-
-        // Validate tax rate
-        if request.tax_rate < 0 || request.tax_rate > 100 {
-            return Err(TransactionError::ValidationError(
-                "Tax rate must be between 0 and 100".to_string(),
-            ));
-        }
-
-        // Validate tax amount
-        if request.tax_amount < 0 {
-            return Err(TransactionError::ValidationError(
-                "Tax amount cannot be negative".to_string(),
-            ));
-        }
-
-        // The linked product must belong to this user (latent-audit L2).
-        if !owned_by_user(&self.pool, sql_queries::PRODUCT_EXISTS_FOR_USER, user_id, request.product_id).await? {
-            return Err(TransactionError::ValidationError("Product not found".to_string()));
-        }
+        self.validate_detail_request(user_id, &request).await?;
 
         // Everything below — the memo resolution / in-place update, the
         // detail update and the old memo's cleanup — runs in one transaction.

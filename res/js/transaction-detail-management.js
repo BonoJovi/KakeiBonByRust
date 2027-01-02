@@ -3,11 +3,11 @@ import i18n from './i18n.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
-import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
+import { setupLanguageMenuHandlers, setupLanguageMenu } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
 import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
@@ -18,6 +18,7 @@ import { parseAmountStrict } from './parse-amount-strict.js';
 import { escapeHtml } from './escape-html.js';
 import { setupFocusTrap } from './modal-utils.js';
 import { autocompleteState, installProductAutocomplete, resetAutocompleteState, setHiddenProductId } from './transaction-detail-autocomplete.js';
+import { formatAmount } from './format-amount.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -115,7 +116,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
 
         // Setup menu handlers
-        setupMenuHandlers();
+        setupFileMenuHandlers();
         
         // Setup language and font size menus
         await setupLanguageMenu(handleLanguageChanged);
@@ -176,50 +177,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 async function handleLanguageChanged() {
     await loadTransactionHeader();
     await loadDetails();
-}
-
-function setupMenuHandlers() {
-    // File menu handlers
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', (e) => {
-                e.stopPropagation();
-                fileDropdown.classList.toggle('show');
-            });
-            fileMenu.dataset.initialized = 'true';
-        }
-        
-        // Back to transactions
-        const backToTransactionsItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_TRANSACTIONS);
-        if (backToTransactionsItem) {
-            backToTransactionsItem.addEventListener('click', () => {
-                window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
-            });
-        }
-        
-        // Logout handler
-        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-        if (logoutItem) {
-            logoutItem.addEventListener('click', handleLogout);
-        }
-        
-        // Quit handler
-        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-        if (quitItem) {
-            quitItem.addEventListener('click', handleQuit);
-        }
-    }
-    
-    // Close dropdown when clicking outside
-    document.addEventListener('click', () => {
-        if (fileDropdown) {
-            fileDropdown.classList.remove('show');
-        }
-    });
 }
 
 /**
@@ -533,7 +490,7 @@ async function loadTransactionHeader() {
 
         document.getElementById('header-shop').textContent = header.shop_name || '-';
         document.getElementById('header-total-amount').textContent = header.total_amount
-            ? `¥${header.total_amount.toLocaleString()}`
+            ? formatAmount(header.total_amount)
             : '¥0';
 
         console.log('Transaction header loaded successfully, CATEGORY1_CODE:', category1Code, 'TAX_ROUNDING_TYPE:', taxRoundingType);
@@ -600,8 +557,8 @@ async function loadDetails() {
             <tr data-detail-id="${detail.detail_id}">
                 <td>${escapeHtml(detail.item_name)}</td>
                 <td>${escapeHtml(detail.category2_name)} / ${escapeHtml(detail.category3_name)}</td>
-                <td style="text-align: right;">¥${detailIncludedAmount(detail).toLocaleString()}</td>
-                <td style="text-align: right;">¥${detail.tax_amount.toLocaleString()}</td>
+                <td style="text-align: right;">${escapeHtml(formatAmount(detailIncludedAmount(detail)))}</td>
+                <td style="text-align: right;">${escapeHtml(formatAmount(detail.tax_amount))}</td>
                 <td class="actions">
                     <button class="btn btn-small btn-secondary edit-detail-btn" data-detail-id="${detail.detail_id}" data-i18n="common.edit">Edit</button>
                     <button class="btn btn-small btn-danger delete-detail-btn" data-detail-id="${detail.detail_id}" data-i18n="common.delete">Delete</button>

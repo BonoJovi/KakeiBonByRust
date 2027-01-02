@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     await i18n.init();
     i18n.updateUI();
 
-    setupMenuHandlers();
+    setupFileMenuHandlers();
     await setupLanguageMenu(rerunAggregationOnLanguageChange);
     setupLanguageMenuHandlers();
     setupFontSizeMenuHandlers();
@@ -93,10 +93,6 @@ function setupEventHandlers() {
     endDateInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') executeAggregation();
     });
-}
-
-function setupMenuHandlers() {
-    setupFileMenuHandlers();
 }
 
 // Latest-request guard: a slower, older Execute must not overwrite the

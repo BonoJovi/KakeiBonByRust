@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     i18n.updateUI();
 
     // Setup menu handlers
-    setupMenuHandlers();
+    setupFileMenuHandlers();
 
     // Setup language menu
     await setupLanguageMenu(rerunAggregationOnLanguageChange);
@@ -104,10 +104,6 @@ function setupEventHandlers() {
             executeAggregation();
         }
     });
-}
-
-function setupMenuHandlers() {
-    setupFileMenuHandlers();
 }
 
 // Latest-request guard: a slower, older Execute must not overwrite the

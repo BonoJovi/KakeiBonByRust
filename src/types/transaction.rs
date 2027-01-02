@@ -314,3 +314,14 @@ pub struct DetailForRecalculation {
     pub amount_including_tax: Option<i64>,
     pub tax_rate: i64,
 }
+
+/// Why a write's account pair is refused; see
+/// `services::transaction::check_account_pair`. Shared by transactions and
+/// recurring rules, which map it to their own error variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountPairError {
+    /// The account the category needs is the NONE account.
+    AccountRequired,
+    /// A TRANSFER from an account to the same account.
+    TransferSameAccount,
+}

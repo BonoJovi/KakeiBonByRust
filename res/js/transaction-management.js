@@ -4,17 +4,18 @@ import { confirmDialog } from './confirm-dialog.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
-import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
+import { setupLanguageMenuHandlers, setupLanguageMenu } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_MEMO_LEN, SUMMARY_MAX_CHARS, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { ROLE_ADMIN, MAX_MEMO_LEN, SUMMARY_MAX_CHARS, API_ERROR_CODES } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { clearValidationError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
 import { formatApiError } from './master-crud.js';
 import { missingRequiredAccounts } from './required-accounts.js';
 import { restoreModalState, openTransactionModal, initializeTransactionModal } from './transaction-management-modal.js';
+import { formatAmount } from './format-amount.js';
 
 let currentUserId = null;
 let currentUserRole = null;
@@ -82,7 +83,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
 
         // Setup menu handlers
-        setupMenuHandlers();
+        setupFileMenuHandlers();
         
         // Setup language and font size menus
         await setupLanguageMenu(handleLanguageChanged);
@@ -116,50 +117,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         console.error('Failed to initialize:', error);
     }
 });
-
-function setupMenuHandlers() {
-    // File menu handlers
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', (e) => {
-                e.stopPropagation();
-                fileDropdown.classList.toggle('show');
-            });
-            fileMenu.dataset.initialized = 'true';
-        }
-        
-        // Back to main
-        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
-        if (backToMainItem) {
-            backToMainItem.addEventListener('click', () => {
-                window.location.href = HTML_FILES.INDEX;
-            });
-        }
-        
-        // Logout
-        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-        if (logoutItem) {
-            logoutItem.addEventListener('click', handleLogout);
-        }
-        
-        // Quit
-        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-        if (quitItem) {
-            quitItem.addEventListener('click', handleQuit);
-        }
-    }
-    
-    // Close dropdowns when clicking outside
-    document.addEventListener('click', () => {
-        document.querySelectorAll('.dropdown').forEach(dropdown => {
-            dropdown.classList.remove('show');
-        });
-    });
-}
 
 function setupEventListeners() {
     // Toggle filter panel content
@@ -575,10 +532,6 @@ function transactionSummary(transaction) {
         ? ' ' + i18n.t('transaction_mgmt.summary_etc')
         : '';
     return { text: cut + more, full: base + more };
-}
-
-function formatAmount(amount) {
-    return '¥' + amount.toLocaleString('ja-JP');
 }
 
 function updatePagination(response) {

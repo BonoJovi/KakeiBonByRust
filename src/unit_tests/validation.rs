@@ -298,3 +298,39 @@ fn month_period_holiday_shift_rejects_out_of_range() {
     assert!(validate_month_period_holiday_shift(3).is_err());
     assert!(validate_month_period_holiday_shift(100).is_err());
 }
+
+#[test]
+fn should_accept_amount_when_within_zero_and_max() {
+    assert!(validate_amount("Amount", 0).is_ok());
+    assert!(validate_amount("Amount", consts::MAX_AMOUNT).is_ok());
+}
+
+#[test]
+fn should_reject_amount_when_negative_or_over_max() {
+    assert!(validate_amount("Amount", -1).is_err());
+    assert!(validate_amount("Amount", consts::MAX_AMOUNT + 1).is_err());
+}
+
+#[test]
+fn should_accept_tax_settings_when_known_codes() {
+    for rounding in [consts::TAX_ROUND_DOWN, consts::TAX_ROUND_HALF_UP, consts::TAX_ROUND_UP] {
+        for included in [consts::TAX_INCLUDED, consts::TAX_EXCLUDED] {
+            assert!(validate_tax_settings(rounding, included).is_ok());
+        }
+    }
+}
+
+#[test]
+fn should_reject_tax_settings_when_unknown_code() {
+    assert!(validate_tax_settings(99, consts::TAX_EXCLUDED).is_err());
+    assert!(validate_tax_settings(consts::TAX_ROUND_DOWN, 99).is_err());
+}
+
+#[test]
+fn should_reject_detail_tax_when_rate_out_of_range_or_amount_negative() {
+    assert!(validate_detail_tax(0, 0).is_ok());
+    assert!(validate_detail_tax(consts::MAX_TAX_RATE_PERCENT, 0).is_ok());
+    assert!(validate_detail_tax(-1, 0).is_err());
+    assert!(validate_detail_tax(consts::MAX_TAX_RATE_PERCENT + 1, 0).is_err());
+    assert!(validate_detail_tax(10, -1).is_err());
+}

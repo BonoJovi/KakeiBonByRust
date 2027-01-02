@@ -1,6 +1,7 @@
 import { Chart } from 'chart.js';
 import i18n from './i18n.js';
 import { CHART_COLORS } from './consts.js';
+import { formatAmount } from './format-amount.js';
 
 // Chart instances
 let charts = {
@@ -306,16 +307,6 @@ function darkenColor(hex) {
     const newG = Math.floor(g * factor);
     const newB = Math.floor(b * factor);
     return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-}
-
-// Sign before the currency symbol ("-¥30,000"), as on the aggregation
-// screens (latent-audit L12). The expense charts pass absolute values, but
-// the trend chart's Balance series and the account balances can be negative
-// (latent-scan2 A2). Axis ticks use the same full form rather than K / M
-// abbreviations, which read poorly aloud and are unclear to many users.
-export function formatAmount(amount) {
-    const formatted = '¥' + Math.abs(amount).toLocaleString('ja-JP');
-    return amount < 0 ? `-${formatted}` : formatted;
 }
 
 function truncateLabel(label, maxLength) {

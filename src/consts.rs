@@ -176,6 +176,9 @@ pub const PRODUCT_CRUD_SPEC: MasterCrudSpec = MasterCrudSpec {
 /// it out as "999,999,999".
 pub const MAX_AMOUNT: i64 = 999_999_999;
 
+/// Largest tax rate (percent) a detail or a recurring rule accepts.
+pub const MAX_TAX_RATE_PERCENT: i32 = 100;
+
 /// Upper bound for page size in paginated transaction listings.
 pub const MAX_PER_PAGE: i64 = 500;
 

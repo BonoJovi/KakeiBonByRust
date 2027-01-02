@@ -1045,3 +1045,29 @@ async fn latent_scan2_r7_next_shift_past_the_last_seeded_year() {
         }
     }
 }
+
+/// Recurring rules store memos the way every other memo write does
+/// (`TransactionService::get_or_create_memo_id_in_tx`): trimmed, and reusing
+/// an existing row with the same text. The rule path used to insert the
+/// untrimmed text as a new row every time.
+#[tokio::test]
+async fn should_reuse_trimmed_memo_when_rule_memo_matches_existing_memo() {
+    let pool = setup_recurring_db().await;
+    sqlx::query("INSERT INTO MEMOS (USER_ID, MEMO_TEXT) VALUES (?, 'rent')")
+        .bind(USER_ID)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut request = valid_request();
+    request.header_memo = Some("  rent  ".to_string());
+    request.detail.detail_memo = Some("rent ".to_string());
+
+    let service = RecurringService::new(pool.clone());
+    service.create_rule_with_instances(USER_ID, request).await.unwrap();
+
+    let memo_texts: Vec<String> = sqlx::query_scalar("SELECT MEMO_TEXT FROM MEMOS ORDER BY MEMO_ID")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(memo_texts, vec!["rent".to_string()]);
+}

@@ -31,36 +31,10 @@ impl TransactionService {
         user_id: i64,
         memo_text: Option<&str>,
     ) -> Result<Option<i64>, TransactionError> {
-        let memo_text = match memo_text {
-            Some(text) => text.trim(),
-            None => return Ok(None),
-        };
-
-        if memo_text.is_empty() {
-            // Empty memo - return None (memo_id will be NULL)
-            return Ok(None);
+        if let Some(text) = memo_text {
+            validate_memo_length(text.trim())?;
         }
-
-        validate_memo_length(memo_text)?;
-
-        // Check if memo with same text already exists.
-        let existing_memo = sqlx::query(sql_queries::MEMO_FIND_BY_TEXT)
-            .bind(user_id)
-            .bind(memo_text)
-            .fetch_optional(&mut **tx)
-            .await?;
-
-        if let Some(row) = existing_memo {
-            Ok(Some(row.get("MEMO_ID")))
-        } else {
-            // Create new memo inside the caller's tx.
-            let result = sqlx::query(sql_queries::MEMO_INSERT)
-                .bind(user_id)
-                .bind(memo_text)
-                .execute(&mut **tx)
-                .await?;
-            Ok(Some(result.last_insert_rowid()))
-        }
+        Ok(find_or_insert_memo_in_tx(tx, user_id, memo_text).await?)
     }
 
     /// Total references to a memo across TRANSACTIONS_HEADER,
@@ -87,56 +61,34 @@ impl TransactionService {
             .await?;
         Ok(count)
     }
+}
 
-    /// Helper function to get memo_id for update (handles shared memo_id case)
-    pub(super) async fn get_memo_id_for_update(
-        &self,
-        user_id: i64,
-        memo_text: Option<&str>,
-        current_memo_id: Option<i64>,
-    ) -> Result<Option<i64>, TransactionError> {
-        let memo_text = match memo_text {
-            Some(text) => text.trim(),
-            None => return Ok(None),
-        };
+/// MEMO_ID for `memo_text`, shared by transactions and recurring rules.
+/// The text is stored trimmed, and a row with the same text is reused
+/// (MEMO_FIND_BY_TEXT dedups on the trimmed text, latent-audit L3). `None`
+/// for a missing or blank memo. The caller checks the length first.
+pub(crate) async fn find_or_insert_memo_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+    memo_text: Option<&str>,
+) -> Result<Option<i64>, sqlx::Error> {
+    let Some(memo_text) = memo_text.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
 
-        if memo_text.is_empty() {
-            // Empty memo - return None (memo_id will be NULL)
-            return Ok(None);
-        }
-
-        validate_memo_length(memo_text)?;
-
-        // Check if current memo_id is shared with other transactions
-        let is_shared = if let Some(memo_id) = current_memo_id {
-            self.memo_usage_count(memo_id).await? > 1
-        } else {
-            false
-        };
-
-        if is_shared {
-            // Current memo_id is shared - create new memo_id
-            // Check if memo with same text already exists
-            let existing_memo = sqlx::query(sql_queries::MEMO_FIND_BY_TEXT)
-                .bind(user_id)
-                .bind(memo_text)
-                .fetch_optional(&self.pool)
-                .await?;
-
-            if let Some(row) = existing_memo {
-                Ok(Some(row.get("MEMO_ID")))
-            } else {
-                // Create new memo
-                let result = sqlx::query(sql_queries::MEMO_INSERT)
-                    .bind(user_id)
-                    .bind(memo_text)
-                    .execute(&self.pool)
-                    .await?;
-                Ok(Some(result.last_insert_rowid()))
-            }
-        } else {
-            // Current memo_id is not shared - can reuse or create new
-            self.get_or_create_memo_id(user_id, Some(memo_text)).await
-        }
+    let existing_memo = sqlx::query(sql_queries::MEMO_FIND_BY_TEXT)
+        .bind(user_id)
+        .bind(memo_text)
+        .fetch_optional(&mut **tx)
+        .await?;
+    if let Some(row) = existing_memo {
+        return Ok(Some(row.get("MEMO_ID")));
     }
+
+    let result = sqlx::query(sql_queries::MEMO_INSERT)
+        .bind(user_id)
+        .bind(memo_text)
+        .execute(&mut **tx)
+        .await?;
+    Ok(Some(result.last_insert_rowid()))
 }

@@ -9,6 +9,7 @@ import { createMenuBar, setupFileMenuHandlers, setupLanguageMenu, setupLanguageM
 import * as AggCommon from './aggregation-common.js';
 import { NOT_APPLICABLE, MIN_YEAR, MAX_YEAR } from './consts.js';
 import { findMonthlyPeriodContaining } from './period.js';
+import { formatAmount } from './format-amount.js';
 
 console.log('aggregation.js loaded');
 
@@ -39,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     i18n.updateUI();
 
     // Setup menu handlers
-    setupMenuHandlers();
+    setupFileMenuHandlers();
 
     // Setup language menu
     await setupLanguageMenu(rerunAggregationOnLanguageChange);
@@ -300,14 +301,6 @@ function clearResults() {
     resultCount.textContent = '';
 }
 
-function formatAmount(amount) {
-    // Format as Japanese yen style, sign before the currency symbol:
-    // "-¥1,234" rather than "¥-1,234", matching the "+¥1,234" positives
-    // (latent-audit L12).
-    const formatted = '¥' + Math.abs(amount).toLocaleString();
-    return amount < 0 ? `-${formatted}` : formatted;
-}
-
 function showMessage(type, message) {
     const messageEl = document.getElementById('results-message');
     messageEl.textContent = message;
@@ -321,6 +314,4 @@ function clearMessage() {
 }
 
 // Menu handlers (copied from other management pages)
-function setupMenuHandlers() {
-    setupFileMenuHandlers();
-}
+

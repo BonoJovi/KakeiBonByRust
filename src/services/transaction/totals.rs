@@ -334,11 +334,7 @@ impl TransactionService {
         transaction_id: i64,
         new_total: i64,
     ) -> Result<(), TransactionError> {
-        if new_total < 0 || new_total > consts::MAX_AMOUNT {
-            return Err(TransactionError::ValidationError(
-                "Amount must be between 0 and 999,999,999".to_string(),
-            ));
-        }
+        validation::validate_amount("Amount", new_total).map_err(TransactionError::ValidationError)?;
 
         // The total of a cancelled pair stays equal on both sides.
         if self.find_cancellation(user_id, transaction_id).await?.is_some() {

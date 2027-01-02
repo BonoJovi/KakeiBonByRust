@@ -80,6 +80,16 @@ impl From<sqlx::Error> for RecurringError {
 ///                         screen can still dispatch bounded-field errors to
 ///                         the right inline input)
 ///   - `Database(e)`     → `database`
+impl From<crate::services::transaction::AccountPairError> for RecurringError {
+    fn from(err: crate::services::transaction::AccountPairError) -> Self {
+        use crate::services::transaction::AccountPairError;
+        match err {
+            AccountPairError::AccountRequired => RecurringError::AccountRequired,
+            AccountPairError::TransferSameAccount => RecurringError::TransferSameAccount,
+        }
+    }
+}
+
 impl From<RecurringError> for ApiError {
     fn from(err: RecurringError) -> Self {
         match err {
@@ -358,18 +368,11 @@ fn validate_rule_request(
     // transaction (TransactionService::save_transaction_header /
     // add_transaction_detail); without it every generated occurrence
     // could carry a value the regular edit path later rejects.
-    if crate::services::transaction::missing_required_account(
+    crate::services::transaction::check_account_pair(
         &request.category1_code,
         &request.from_account_code,
         &request.to_account_code,
-    ) {
-        return Err(RecurringError::AccountRequired);
-    }
-    if request.category1_code == "TRANSFER"
-        && request.from_account_code == request.to_account_code
-    {
-        return Err(RecurringError::TransferSameAccount);
-    }
+    )?;
     // scan2-R6 — the detail carries its header's category1, as
     // TransactionService::ensure_detail_category1_matches requires for a
     // normal transaction (latent-audit M2); a mismatch would put every
@@ -379,33 +382,12 @@ fn validate_rule_request(
             "Detail category must match the transaction's category".to_string(),
         ));
     }
-    if ![consts::TAX_ROUND_DOWN, consts::TAX_ROUND_HALF_UP, consts::TAX_ROUND_UP]
-        .contains(&request.tax_rounding_type)
-    {
-        return Err(RecurringError::Validation(
-            "Invalid tax rounding type".to_string(),
-        ));
-    }
-    if ![consts::TAX_INCLUDED, consts::TAX_EXCLUDED].contains(&request.tax_included_type) {
-        return Err(RecurringError::Validation(
-            "Invalid tax included type".to_string(),
-        ));
-    }
-    if request.detail.amount < 0 || request.detail.amount > consts::MAX_AMOUNT {
-        return Err(RecurringError::Validation(
-            "DETAIL.amount must be between 0 and 999,999,999".to_string(),
-        ));
-    }
-    if request.detail.tax_rate < 0 || request.detail.tax_rate > 100 {
-        return Err(RecurringError::Validation(
-            "DETAIL.tax_rate must be between 0 and 100".to_string(),
-        ));
-    }
-    if request.detail.tax_amount < 0 {
-        return Err(RecurringError::Validation(
-            "DETAIL.tax_amount cannot be negative".to_string(),
-        ));
-    }
+    validation::validate_tax_settings(request.tax_rounding_type, request.tax_included_type)
+        .map_err(RecurringError::Validation)?;
+    validation::validate_amount("Detail amount", request.detail.amount)
+        .map_err(RecurringError::Validation)?;
+    validation::validate_detail_tax(request.detail.tax_rate, request.detail.tax_amount)
+        .map_err(RecurringError::Validation)?;
     // Latent-audit M17 — the rule has exactly one detail, so its total
     // is derived from it the same way a transaction header's
     // recommended total is; the request's `total_amount` is ignored.
@@ -420,11 +402,7 @@ fn validate_rule_request(
         request.tax_rounding_type,
         request.tax_included_type,
     );
-    if !(0..=consts::MAX_AMOUNT).contains(&total_amount) {
-        return Err(RecurringError::Validation(
-            "TOTAL_AMOUNT must be between 0 and 999,999,999".to_string(),
-        ));
-    }
+    validation::validate_amount("Total amount", total_amount).map_err(RecurringError::Validation)?;
     Ok((start, end, total_amount))
 }
 
@@ -499,29 +477,10 @@ async fn insert_rule_with_detail(
     (start, end): (NaiveDate, NaiveDate),
     total_amount: i64,
 ) -> Result<(i64, (Option<i64>, Option<i64>)), RecurringError> {
-    let header_memo_id = match &request.header_memo {
-        Some(text) if !text.trim().is_empty() => {
-            let r = sqlx::query(sql_queries::MEMO_INSERT)
-                .bind(user_id)
-                .bind(text)
-                .execute(&mut **tx)
-                .await?;
-            Some(r.last_insert_rowid())
-        }
-        _ => None,
-    };
-
-    let detail_memo_id = match &request.detail.detail_memo {
-        Some(text) if !text.trim().is_empty() => {
-            let r = sqlx::query(sql_queries::MEMO_INSERT)
-                .bind(user_id)
-                .bind(text)
-                .execute(&mut **tx)
-                .await?;
-            Some(r.last_insert_rowid())
-        }
-        _ => None,
-    };
+    use crate::services::transaction::find_or_insert_memo_in_tx;
+    let header_memo_id = find_or_insert_memo_in_tx(tx, user_id, request.header_memo.as_deref()).await?;
+    let detail_memo_id =
+        find_or_insert_memo_in_tx(tx, user_id, request.detail.detail_memo.as_deref()).await?;
 
     let rule_result = sqlx::query(sql_queries::RECURRING_RULES_INSERT)
         .bind(user_id)

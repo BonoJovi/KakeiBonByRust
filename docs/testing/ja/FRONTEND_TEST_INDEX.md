@@ -39,6 +39,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [aggregation-error-translate.test.js](#aggregation-error-translatetestjs)
   - [aggregation-latest-request.test.js](#aggregation-latest-requesttestjs)
   - [parse-amount-strict.test.js](#parse-amount-stricttestjs)
+  - [format-amount.test.js](#format-amounttestjs)
   - [format-local-date.test.js](#format-local-datetestjs)
   - [period-end-date.test.js](#period-end-datetestjs)
   - [period-containing.test.js](#period-containingtestjs)
@@ -55,6 +56,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [pages/user-management-delete-page.test.js](#pagesuser-management-delete-pagetestjs)
   - [pages/index-logout-hides-user-setup.test.js](#pagesindex-logout-hides-user-setuptestjs)
   - [pages/index-login-page.test.js](#pagesindex-login-pagetestjs)
+  - [pages/file-menu-handlers.test.js](#pagesfile-menu-handlerstestjs)
   - [pages/recurring-rule-page.test.js](#pagesrecurring-rule-pagetestjs)
   - [pages/recurring-rule-account-required.test.js](#pagesrecurring-rule-account-requiredtestjs)
   - [pages/recurring-rule-double-submit.test.js](#pagesrecurring-rule-double-submittestjs)
@@ -654,6 +656,22 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 
 ---
 
+### format-amount.test.js
+
+`res/js/format-amount.js` の `formatAmount` のテスト。すべての画面で共通の円表示。以前は画面ごとに写しがあり、「¥-1,234」になる画面や「¥」が付かない画面があった。
+
+**テスト数**: 3件
+
+| テスト | 説明 |
+|--------|------|
+| `should show ¥ and commas when the amount is 1000 or more` | 1234567 は `¥1,234,567` |
+| `should show ¥0 when the amount is 0` | 0 は `¥0` |
+| `should put the minus sign before ¥ when the amount is negative` | -1234 は `-¥1,234` (マイナスは ¥ の前) |
+
+**ファイル**: tests/frontend/format-amount.test.js
+
+---
+
 ### format-local-date.test.js
 
 `res/js/format-local-date.js` の `formatLocalDate` タイムゾーン安全な `YYYY-MM-DD` フォーマッタのテスト (Fable-5 レビュー #13)。旧実装は `new Date().toISOString().slice(0, 10)` (UTC 変換) で、JST ユーザーが 09:00 JST 前に繰り返しルールモーダルを開くと start-date / end-date / anchor-date が全て前日になっていた。ローカル getter (getFullYear / getMonth / getDate) で組み立てる新実装は、実行タイムゾーンに依存せず常に「ローカル壁時計の日付」を返すので、テストはローカル `Date` コンストラクタ経由で書いてある。あわせて、UTC で保存された日時を表示用にローカル時刻へ直す `formatUtcAsLocalDateTime` もテストする。
@@ -918,6 +936,24 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should keep the app on screen and show the failure when the session cannot be cleared at logout` | セッションを消せなかったときは、メイン画面のまま `error.logout_failed` を表示する |
 
 **ファイル**: tests/frontend/pages/index-login-page.test.js
+
+---
+
+### pages/file-menu-handlers.test.js
+
+menu.js の `setupFileMenuHandlers` を確かめる。ログイン画面以外のすべての画面が共通で使う「ファイル」メニューの処理。以前は画面ごとに写しがあり、ほかのメニューを閉じない画面や、外側のクリックで閉じない画面があった。
+
+**テスト数**: 5件
+
+| テスト | 説明 |
+|--------|------|
+| `should close the other dropdowns when the File menu opens` | ファイルメニューを開くと、ほかのメニューは閉じる |
+| `should close every dropdown when the user clicks outside the menu bar` | メニューバーの外側をクリックすると、すべてのメニューが閉じる |
+| `should run beforeBack when the user chooses Back to Transactions` | 「入出金管理に戻る」で、画面から渡した `beforeBack` が先に動く |
+| `should clear the session when the user chooses Logout` | ログアウトでセッションを消す |
+| `should wire the items only once when called twice` | 2回呼んでも、項目の処理は1回しか付かない |
+
+**ファイル**: tests/frontend/pages/file-menu-handlers.test.js
 
 ---
 
@@ -2453,6 +2489,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | aggregation-error-translate.test.js | 13 |
 | aggregation-latest-request.test.js | 2 |
 | parse-amount-strict.test.js | 24 |
+| format-amount.test.js | 3 |
 | format-local-date.test.js | 22 |
 | period-end-date.test.js | 2 |
 | period-containing.test.js | 16 |
@@ -2469,6 +2506,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/user-management-delete-page.test.js | 9 |
 | pages/index-logout-hides-user-setup.test.js | 3 |
 | pages/index-login-page.test.js | 12 |
+| pages/file-menu-handlers.test.js | 5 |
 | pages/recurring-rule-page.test.js | 4 |
 | pages/recurring-rule-account-required.test.js | 6 |
 | pages/recurring-rule-double-submit.test.js | 1 |

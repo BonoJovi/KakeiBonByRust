@@ -2443,7 +2443,7 @@ async fn test_update_detail_can_set_then_clear_product_id() {
 }
 
 /// Set up a Header/Detail pair that share a MEMO_ID because
-/// `get_memo_id_for_update` reused the detail's memo row via
+/// `get_or_create_memo_id` reused the detail's memo row via
 /// `MEMO_FIND_BY_TEXT`. Returns (header_a_id, detail_a_id, header_b_id,
 /// shared_memo_id).
 async fn seed_shared_memo(

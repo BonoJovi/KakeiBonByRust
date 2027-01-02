@@ -5,6 +5,7 @@ import i18n from './i18n.js';
 import { formatApiError } from './master-crud.js';
 import { formatLocalDate } from './format-local-date.js';
 import { MULTI_ROW_GROUP_BYS, NOT_APPLICABLE } from './consts.js';
+import { formatAmount } from './format-amount.js';
 
 /**
  * Whether per-row `count` values can be summed into the total row's
@@ -113,15 +114,6 @@ export function renderResults(results, tbody, tfoot, groupBy) {
     tfoot.appendChild(totalRow);
     
     i18n.updateUI();
-}
-
-/**
- * Format amount with thousand separators
- * @param {number} amount - Amount to format
- * @returns {string} Formatted amount
- */
-export function formatAmount(amount) {
-    return amount.toLocaleString('ja-JP');
 }
 
 /**
