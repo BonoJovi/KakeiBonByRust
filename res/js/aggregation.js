@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     i18n.updateUI();
 
     // Setup menu handlers
-    setupMenuHandlers();
+    setupFileMenuHandlers();
 
     // Setup language menu
     await setupLanguageMenu(rerunAggregationOnLanguageChange);
@@ -321,6 +321,4 @@ function clearMessage() {
 }
 
 // Menu handlers (copied from other management pages)
-function setupMenuHandlers() {
-    setupFileMenuHandlers();
-}
+

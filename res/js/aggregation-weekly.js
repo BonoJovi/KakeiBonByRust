@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     await i18n.init();
     i18n.updateUI();
 
-    setupMenuHandlers();
+    setupFileMenuHandlers();
     await setupLanguageMenu(rerunAggregationOnLanguageChange);
     setupLanguageMenuHandlers();
     setupFontSizeMenuHandlers();
@@ -139,10 +139,6 @@ function updateWeekRangeDisplay() {
 
     const label = i18n.t('aggregation.week_range_label') || 'Target week';
     display.textContent = `${label}: ${formatShortDate(startDate)} ~ ${formatShortDate(endDate)}`;
-}
-
-function setupMenuHandlers() {
-    setupFileMenuHandlers();
 }
 
 // Latest-request guard: a slower, older Execute must not overwrite the

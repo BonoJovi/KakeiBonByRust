@@ -2,13 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from './i18n.js';
 import { setupCustomValidationMessages } from './custom-validity.js';
 import { escapeHtml } from './escape-html.js';
-import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH, MENU_ACTIONS } from './consts.js';
+import { ROLE_ADMIN, ROLE_USER, MAX_NAME_LEN, API_ERROR_CODES, MIN_PASSWORD_LENGTH } from './consts.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { HTML_FILES } from './html-files.js';
 import { Modal } from './modal.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { invalidatePeriodSettingsCache } from './period.js';
 import { fitWindowToScreen } from './window-fit.js';
@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     // Setup menu handlers first (includes global click handler)
     console.log('[DOMContentLoaded] Setting up menu handlers');
-    setupMenuHandlers();
+    setupFileMenuHandlers();
     
     // Then setup language and font size menus
     console.log('[DOMContentLoaded] Setting up language menu');
@@ -225,94 +225,6 @@ function setupUsernameCounter() {
     if (!usernameInput) return;
     attachCharCounter(usernameInput, MAX_NAME_LEN);
     usernameInput.addEventListener('input', () => clearValidationError(usernameInput));
-}
-
-
-function setupMenuHandlers() {
-    console.log('[setupMenuHandlers] Starting setup');
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    console.log('[setupMenuHandlers] fileMenu:', fileMenu);
-    console.log('[setupMenuHandlers] fileDropdown:', fileDropdown);
-    
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized === 'true') {
-            console.log('[setupMenuHandlers] File menu toggle already initialized, skipping');
-        } else {
-            console.log('[setupMenuHandlers] Adding click listener to fileMenu');
-            fileMenu.addEventListener('click', function(e) {
-                console.log('[fileMenu clicked]');
-                e.stopPropagation();
-
-                const isShown = fileDropdown.classList.contains('show');
-
-                // Close all other dropdowns
-                document.querySelectorAll('.dropdown').forEach(d => {
-                    if (d !== fileDropdown) {
-                        d.classList.remove('show');
-                    }
-                });
-
-                // Toggle this dropdown
-                fileDropdown.classList.toggle('show', !isShown);
-
-                console.log('[fileMenu] Toggled show class, current classes:', fileDropdown.className);
-            });
-
-            // Prevent dropdown from closing when clicking inside it
-            fileDropdown.addEventListener('click', function(e) {
-                console.log('[fileDropdown clicked]');
-                e.stopPropagation();
-            });
-
-            fileMenu.dataset.initialized = 'true';
-        }
-
-        if (fileDropdown.dataset.itemsInitialized === 'true') {
-            return;
-        }
-        fileDropdown.dataset.itemsInitialized = 'true';
-
-        getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)?.addEventListener('click', () => {
-            console.log('[fileDropdown] Back to main clicked');
-            window.location.href = HTML_FILES.INDEX;
-            fileDropdown.classList.remove('show');
-        });
-        getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
-            console.log('[fileDropdown] Logout clicked');
-            handleLogout();
-            fileDropdown.classList.remove('show');
-        });
-        getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
-            console.log('[fileDropdown] Quit clicked');
-            handleQuit();
-            fileDropdown.classList.remove('show');
-        });
-        console.log('[setupMenuHandlers] File menu items wired');
-    }
-    
-    // Global click handler to close all dropdowns (only register once)
-    if (!document.body.dataset.globalClickHandlerInitialized) {
-        console.log('[setupMenuHandlers] Adding global click handler');
-        document.addEventListener('click', function(e) {
-            console.log('[document clicked] Target:', e.target);
-            // Don't close if clicking on a menu item or dropdown
-            if (e.target.closest('.menu-item') || e.target.closest('.dropdown')) {
-                console.log('[document clicked] Click was on menu or dropdown, ignoring');
-                return;
-            }
-            console.log('[document clicked] Closing all dropdowns');
-            document.querySelectorAll('.dropdown').forEach(dropdown => {
-                dropdown.classList.remove('show');
-            });
-        });
-        document.body.dataset.globalClickHandlerInitialized = 'true';
-        console.log('[setupMenuHandlers] Global click handler registered');
-    } else {
-        console.log('[setupMenuHandlers] Global click handler already registered, skipping');
-    }
 }
 
 function setupLanguageMenuHandlers() {

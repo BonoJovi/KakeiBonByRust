@@ -217,7 +217,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 });
 
 // The File menu's dropdown and the click that closes every dropdown. Its
-// items get handlers here only on the index page; other pages set their own.
+// items get handlers here only on the index page; other pages call
+// setupFileMenuHandlers.
 function setupFileMenu(isIndexPage) {
     const fileMenu = document.getElementById('file-menu');
     const fileDropdown = document.getElementById('file-dropdown');
@@ -260,29 +261,10 @@ function setupFileMenu(isIndexPage) {
             fileMenu.dataset.initialized = 'true';
         }
         
-        // Global click handler to close all dropdowns (only register once)
-        if (!document.body.dataset.globalClickHandlerInitialized) {
-            console.log('Adding global click handler');
-            document.addEventListener('click', function(e) {
-                console.log('Document clicked, target:', e.target);
-                // Don't close if clicking on a menu item or dropdown
-                if (e.target.closest('.menu-item') || e.target.closest('.dropdown')) {
-                    console.log('Click was on menu or dropdown, ignoring');
-                    return;
-                }
-                console.log('Closing all dropdowns');
-                document.querySelectorAll('.dropdown').forEach(dropdown => {
-                    dropdown.classList.remove('show');
-                });
-            });
-            document.body.dataset.globalClickHandlerInitialized = 'true';
-            console.log('Global click handler registered');
-        } else {
-            console.log('Global click handler already registered, skipping');
-        }
+        setupCloseDropdownsOnOutsideClick();
         
         // Add event listeners to dropdown items (only for index page)
-        // Other pages (dashboard, management) handle their own file menu handlers
+        // Other pages call setupFileMenuHandlers once their menu bar exists
         if (isIndexPage) {
             const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
             const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
@@ -738,22 +720,28 @@ async function handleQuit() {
 }
 
 /**
- * Wire up the "File" menu for management-style pages (dashboard, aggregation, *-management).
+ * Wire up the "File" menu of every page except the index page (dashboard,
+ * aggregation, *-management, transaction detail).
  *
- * Handles three submenu items in the dropdown injected by `createMenuBar('management')`:
+ * Handles the items of the dropdown injected by `createMenuBar`:
  *   - "Back to Main" → navigate to INDEX
- *   - "Logout"       → clear session, navigate to INDEX
- *   - "Quit"         → invoke `handle_quit`
+ *   - "Back to Transactions" → navigate to TRANSACTION_MANAGEMENT
+ *   - "Logout" → `handleLogout`
+ *   - "Quit" → `handleQuit`
+ * and registers, once per document, the click that closes every dropdown.
  *
- * Pages used to duplicate this wiring inline; aggregation pages were missing the
- * submenu listeners entirely, so submenu clicks were silently dropped (v2.4.0 fix).
- * Submenu items are resolved by `data-i18n` key so DOM order changes don't break wiring.
+ * Pages used to carry their own copy of this wiring, and the copies drifted
+ * (some did not close the other dropdowns); aggregation pages were once
+ * missing the item listeners entirely (v2.4.0 fix). Items are found by
+ * `data-action`, so DOM order changes don't break wiring. The
+ * `dataset.initialized` / `itemsInitialized` guards make a second call (or the
+ * `DOMContentLoaded` handler above wiring the toggle first) harmless.
  *
- * The toggle and the submenu items are guarded by separate flags: this runs after the
- * `DOMContentLoaded` handler above may already have wired the toggle, while the submenu
- * items are only ever wired here.
+ * @param {object} [options]
+ * @param {() => (void|Promise<void>)} [options.beforeBack] runs before a
+ *   "Back" item navigates, such as dropping an abandoned side-trip's state.
  */
-export function setupFileMenuHandlers() {
+export function setupFileMenuHandlers({ beforeBack } = {}) {
     const fileMenu = document.getElementById('file-menu');
     const fileDropdown = document.getElementById('file-dropdown');
     if (!fileMenu || !fileDropdown) {
@@ -776,49 +764,53 @@ export function setupFileMenuHandlers() {
         fileMenu.dataset.initialized = 'true';
     }
 
+    setupCloseDropdownsOnOutsideClick();
+
     if (fileDropdown.dataset.itemsInitialized === 'true') {
         return;
     }
     fileDropdown.dataset.itemsInitialized = 'true';
 
-    const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
-    const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-    const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-
-    if (backToMainItem) {
-        backToMainItem.addEventListener('click', (e) => {
-            e.stopPropagation();
-            window.location.href = HTML_FILES.INDEX;
-        });
-    }
-
-    if (logoutItem) {
-        logoutItem.addEventListener('click', async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            fileDropdown.classList.remove('show');
+    const navigateBack = async (url) => {
+        fileDropdown.classList.remove('show');
+        if (beforeBack) {
             try {
-                await session.clearSession();
-                window.location.href = HTML_FILES.INDEX;
+                await beforeBack();
             } catch (error) {
-                console.error('Logout failed:', error);
-                showToast(i18n.t('error.logout_failed') + ': ' + error, { variant: 'error' });
+                console.error('Failed to clean up before going back:', error);
             }
-        });
-    }
+        }
+        window.location.href = url;
+    };
+    getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN)
+        ?.addEventListener('click', () => navigateBack(HTML_FILES.INDEX));
+    getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_TRANSACTIONS)
+        ?.addEventListener('click', () => navigateBack(HTML_FILES.TRANSACTION_MANAGEMENT));
+    getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT)?.addEventListener('click', () => {
+        fileDropdown.classList.remove('show');
+        handleLogout();
+    });
+    getMenuItem(fileDropdown, MENU_ACTIONS.QUIT)?.addEventListener('click', () => {
+        fileDropdown.classList.remove('show');
+        handleQuit();
+    });
+}
 
-    if (quitItem) {
-        quitItem.addEventListener('click', async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            try {
-                await invoke('handle_quit');
-            } catch (error) {
-                console.error('Quit failed:', error);
-                showToast(i18n.t('error.quit_failed') + ': ' + error, { variant: 'error' });
-            }
-        });
+// A click outside the menu bar closes every dropdown. Registered once per
+// document, whichever page script or menu.js gets there first.
+function setupCloseDropdownsOnOutsideClick() {
+    if (document.body.dataset.globalClickHandlerInitialized) {
+        return;
     }
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('.menu-item') || e.target.closest('.dropdown')) {
+            return;
+        }
+        document.querySelectorAll('.dropdown').forEach((dropdown) => {
+            dropdown.classList.remove('show');
+        });
+    });
+    document.body.dataset.globalClickHandlerInitialized = 'true';
 }
 
 // Export functions for use in other modules.

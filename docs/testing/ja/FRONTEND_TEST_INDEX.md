@@ -55,6 +55,7 @@ JavaScript のフロントエンドテストの一覧です。
   - [pages/user-management-delete-page.test.js](#pagesuser-management-delete-pagetestjs)
   - [pages/index-logout-hides-user-setup.test.js](#pagesindex-logout-hides-user-setuptestjs)
   - [pages/index-login-page.test.js](#pagesindex-login-pagetestjs)
+  - [pages/file-menu-handlers.test.js](#pagesfile-menu-handlerstestjs)
   - [pages/recurring-rule-page.test.js](#pagesrecurring-rule-pagetestjs)
   - [pages/recurring-rule-account-required.test.js](#pagesrecurring-rule-account-requiredtestjs)
   - [pages/recurring-rule-double-submit.test.js](#pagesrecurring-rule-double-submittestjs)
@@ -918,6 +919,24 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | `should keep the app on screen and show the failure when the session cannot be cleared at logout` | セッションを消せなかったときは、メイン画面のまま `error.logout_failed` を表示する |
 
 **ファイル**: tests/frontend/pages/index-login-page.test.js
+
+---
+
+### pages/file-menu-handlers.test.js
+
+menu.js の `setupFileMenuHandlers` を確かめる。ログイン画面以外のすべての画面が共通で使う「ファイル」メニューの処理。以前は画面ごとに写しがあり、ほかのメニューを閉じない画面や、外側のクリックで閉じない画面があった。
+
+**テスト数**: 5件
+
+| テスト | 説明 |
+|--------|------|
+| `should close the other dropdowns when the File menu opens` | ファイルメニューを開くと、ほかのメニューは閉じる |
+| `should close every dropdown when the user clicks outside the menu bar` | メニューバーの外側をクリックすると、すべてのメニューが閉じる |
+| `should run beforeBack when the user chooses Back to Transactions` | 「入出金管理に戻る」で、画面から渡した `beforeBack` が先に動く |
+| `should clear the session when the user chooses Logout` | ログアウトでセッションを消す |
+| `should wire the items only once when called twice` | 2回呼んでも、項目の処理は1回しか付かない |
+
+**ファイル**: tests/frontend/pages/file-menu-handlers.test.js
 
 ---
 
@@ -2469,6 +2488,7 @@ Modal クラスを使わないウィンドウ用の共通 `setupFocusTrap` (`res
 | pages/user-management-delete-page.test.js | 9 |
 | pages/index-logout-hides-user-setup.test.js | 3 |
 | pages/index-login-page.test.js | 12 |
+| pages/file-menu-handlers.test.js | 5 |
 | pages/recurring-rule-page.test.js | 4 |
 | pages/recurring-rule-account-required.test.js | 6 |
 | pages/recurring-rule-double-submit.test.js | 1 |

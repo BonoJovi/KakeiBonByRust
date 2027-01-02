@@ -5,11 +5,10 @@ import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontS
 import { fitWindowToScreen } from './window-fit.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { getPeriodSettings, formatMonthlyPeriodLabel, formatMonthlyPeriodBaseLabel, fetchMonthlyPeriodBounds, fetchMonthlyPeriodEndDate, findMonthlyPeriodContaining } from './period.js';
-import { showToast } from './toast.js';
 import { escapeHtml } from './escape-html.js';
-import { MIN_YEAR, MAX_YEAR, MENU_ACTIONS, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
+import { MIN_YEAR, MAX_YEAR, TAX_ROUND_DOWN, TAX_ROUND_HALF_UP, TAX_ROUND_UP, TAX_INCLUDED, TAX_EXCLUDED } from './consts.js';
 import { updateChartTitles, createCategoryColorMap, updateExpensePieChart, updateCategoryBarChart, updateMonthlyTrendChart, formatAmount } from './dashboard-charts.js';
 
 console.log('dashboard.js loaded');
@@ -314,94 +313,12 @@ function clearMessage() {
 
 // Menu handlers
 function setupMenuHandlers() {
-    console.log('[setupMenuHandlers] Setting up menu handlers');
-
-    // File menu
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    const adminMenu = document.getElementById('admin-menu');
-    const adminDropdown = document.getElementById('admin-dropdown');
-
-    console.log('[setupMenuHandlers] fileMenu:', fileMenu);
-    console.log('[setupMenuHandlers] fileDropdown:', fileDropdown);
-
-    // Toggle dropdowns on click
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', (e) => {
-                e.stopPropagation();
-                fileDropdown.classList.toggle('show');
-                if (adminDropdown) adminDropdown.classList.remove('show');
-            });
-
-            // Prevent clicks inside dropdown from closing it immediately
-            fileDropdown.addEventListener('click', (e) => {
-                e.stopPropagation();
-            });
-
-            fileMenu.dataset.initialized = 'true';
-        }
-
-        // File menu items for management pages
-        // Structure: Back to Main, separator, Logout, Quit
-        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
-        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-
-        console.log('[setupMenuHandlers] backToMainItem:', backToMainItem);
-        console.log('[setupMenuHandlers] logoutItem:', logoutItem);
-        console.log('[setupMenuHandlers] quitItem:', quitItem);
-
-        if (backToMainItem) {
-            backToMainItem.addEventListener('click', function(e) {
-                e.stopPropagation();
-                console.log('Back to Main clicked');
-                window.location.href = HTML_FILES.INDEX;
-            });
-        }
-
-        if (logoutItem) {
-            console.log('[setupMenuHandlers] Adding logout handler');
-            logoutItem.addEventListener('click', async function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                console.log('Logout clicked!');
-                fileDropdown.classList.remove('show');
-                try {
-                    // Use session.clearSession() instead of invoke('logout')
-                    const session = await import('./session.js');
-                    await session.clearSession();
-                    console.log('Session cleared, redirecting to login');
-                    window.location.href = HTML_FILES.INDEX;
-                } catch (error) {
-                    console.error('Logout failed:', error);
-                    showToast(i18n.t('error.logout_failed') + ': ' + error, { variant: 'error' });
-                }
-            });
-        } else {
-            console.error('[setupMenuHandlers] logoutItem NOT FOUND!');
-        }
-
-        if (quitItem) {
-            quitItem.addEventListener('click', async function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                console.log('Quit clicked');
-                try {
-                    await invoke('handle_quit');
-                } catch (error) {
-                    console.error('Quit failed:', error);
-                    showToast(i18n.t('error.quit_failed') + ': ' + error, { variant: 'error' });
-                }
-            });
-        }
-    } else {
-        console.error('[setupMenuHandlers] fileMenu or fileDropdown NOT FOUND!');
-    }
+    setupFileMenuHandlers();
 
     // Same semantics as the shared toggle in menu.js, so it does not matter
     // which of the two registers first (see dataset.initialized guard).
+    const adminMenu = document.getElementById('admin-menu');
+    const adminDropdown = document.getElementById('admin-dropdown');
     if (adminMenu && adminDropdown && adminMenu.dataset.initialized !== 'true') {
         adminMenu.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -412,83 +329,6 @@ function setupMenuHandlers() {
             adminDropdown.classList.toggle('show', !isShown);
         });
         adminMenu.dataset.initialized = 'true';
-    }
-
-    // Close dropdowns when clicking outside
-    document.addEventListener('click', (e) => {
-        // Don't close if clicking inside a dropdown
-        if (e.target.closest('.dropdown')) {
-            return;
-        }
-        if (fileDropdown) fileDropdown.classList.remove('show');
-        if (adminDropdown) adminDropdown.classList.remove('show');
-    });
-
-    console.log('[setupMenuHandlers] Setup complete');
-}
-
-async function handleMenuClick(menuKey) {
-    switch (menuKey) {
-        case 'menu.back_to_main':
-            window.location.href = HTML_FILES.INDEX;
-            break;
-        case 'menu.logout':
-            try {
-                const session = await import('./session.js');
-                await session.clearSession();
-                window.location.href = HTML_FILES.INDEX;
-            } catch (error) {
-                console.error('Logout failed:', error);
-                showToast(i18n.t('error.logout_failed') + ': ' + error, { variant: 'error' });
-            }
-            break;
-        case 'menu.quit':
-            try {
-                await invoke('handle_quit');
-            } catch (error) {
-                console.error('Quit failed:', error);
-                showToast(i18n.t('error.quit_failed') + ': ' + error, { variant: 'error' });
-            }
-            break;
-        case 'menu.user_management':
-            window.location.href = HTML_FILES.USER_MANAGEMENT;
-            break;
-        case 'menu.category_management':
-            window.location.href = HTML_FILES.CATEGORY_MANAGEMENT;
-            break;
-        case 'menu.account_management':
-            window.location.href = HTML_FILES.ACCOUNT_MANAGEMENT;
-            break;
-        case 'menu.shop_management':
-            window.location.href = HTML_FILES.SHOP_MANAGEMENT;
-            break;
-        case 'menu.manufacturer_management':
-            window.location.href = HTML_FILES.MANUFACTURER_MANAGEMENT;
-            break;
-        case 'menu.product_management':
-            window.location.href = HTML_FILES.PRODUCT_MANAGEMENT;
-            break;
-        case 'menu.transaction_management':
-            window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
-            break;
-        case 'menu.aggregation':
-            window.location.href = HTML_FILES.AGGREGATION;
-            break;
-        case 'menu.aggregation_daily':
-            window.location.href = HTML_FILES.AGGREGATION_DAILY;
-            break;
-        case 'menu.aggregation_weekly':
-            window.location.href = HTML_FILES.AGGREGATION_WEEKLY;
-            break;
-        case 'menu.aggregation_yearly':
-            window.location.href = HTML_FILES.AGGREGATION_YEARLY;
-            break;
-        case 'menu.aggregation_period':
-            window.location.href = HTML_FILES.AGGREGATION_PERIOD;
-            break;
-        case 'menu.dashboard':
-            window.location.href = HTML_FILES.DASHBOARD;
-            break;
     }
 }
 

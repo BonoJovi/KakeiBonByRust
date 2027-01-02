@@ -8,10 +8,10 @@ import { fitWindowToScreen } from './window-fit.js';
 import { Modal } from './modal.js';
 import { HTML_FILES } from './html-files.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, handleLogout, handleQuit, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { showValidationError, clearValidationError, showMaxLengthError, attachCharCounter } from './validation-display.js';
 import { showToast } from './toast.js';
-import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { MAX_I18N_NAME_LEN, LEVEL_CATEGORY1, LEVEL_CATEGORY2, LEVEL_CATEGORY3, API_ERROR_CODES } from './consts.js';
 import { escapeHtml } from './escape-html.js';
 import { mapMasterErrorCode, formatApiError } from './master-crud.js';
 import { moveCategoryUp, moveCategoryDown, hideCategory, showCategory } from './category-management-actions.js';
@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     // Setup menu handlers
     console.log('[DOMContentLoaded] Setting up menu handlers');
-    setupMenuHandlers();
+    setupFileMenuHandlers();
     
     // Setup language and font size menus
     console.log('[DOMContentLoaded] Setting up language menu');
@@ -212,71 +212,6 @@ function setupCategoryNameCounters() {
         if (!element) continue;
         attachCharCounter(element, MAX_I18N_NAME_LEN);
         element.addEventListener('input', () => clearValidationError(element));
-    }
-}
-
-function setupMenuHandlers() {
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', function(e) {
-                e.stopPropagation();
-                const isShown = fileDropdown.classList.contains('show');
-
-                document.querySelectorAll('.dropdown').forEach(d => {
-                    if (d !== fileDropdown) {
-                        d.classList.remove('show');
-                    }
-                });
-
-                fileDropdown.classList.toggle('show', !isShown);
-            });
-
-            fileDropdown.addEventListener('click', function(e) {
-                e.stopPropagation();
-            });
-
-            fileMenu.dataset.initialized = 'true';
-        }
-        
-        // Back to main
-        const backToMainItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_MAIN);
-        if (backToMainItem) {
-            backToMainItem.addEventListener('click', function() {
-                window.location.href = HTML_FILES.INDEX;
-            });
-        }
-        
-        // Logout
-        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-        if (logoutItem) {
-            logoutItem.addEventListener('click', function() {
-                fileDropdown.classList.remove('show');
-                handleLogout();
-            });
-        }
-        
-        // Quit
-        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-        if (quitItem) {
-            quitItem.addEventListener('click', function() {
-                fileDropdown.classList.remove('show');
-                handleQuit();
-            });
-        }
-    }
-    
-    // Global click handler to close dropdowns
-    if (!document.body.dataset.globalClickHandlerInitialized) {
-        document.addEventListener('click', function() {
-            document.querySelectorAll('.dropdown').forEach(d => {
-                d.classList.remove('show');
-            });
-        });
-        document.body.dataset.globalClickHandlerInitialized = 'true';
     }
 }
 

@@ -3,11 +3,11 @@ import i18n from './i18n.js';
 import { setupIndicators } from './indicators.js';
 import { setupFontSizeMenuHandlers, setupFontSizeMenu, applyFontSize, setupFontSizeModalHandlers } from './font-size.js';
 import { fitWindowToScreen } from './window-fit.js';
-import { setupLanguageMenuHandlers, setupLanguageMenu, handleLogout, handleQuit } from './menu.js';
+import { setupLanguageMenuHandlers, setupLanguageMenu } from './menu.js';
 import { HTML_FILES } from './html-files.js';
-import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES, MENU_ACTIONS } from './consts.js';
+import { ROLE_ADMIN, MAX_ITEM_NAME_LEN, MAX_MEMO_LEN, DETAIL_DRAFT_KEY, API_ERROR_CODES } from './consts.js';
 import { getCurrentSessionUser, isSessionAuthenticated } from './session.js';
-import { createMenuBar, getMenuItem } from './menu.js';
+import { createMenuBar, setupFileMenuHandlers } from './menu.js';
 import { applyHeaderRecalculationPrompt } from './header-recalc.js';
 import { singleFlight } from './single-flight.js';
 import { setupTaxCalculationListeners } from './detail-tax-calc.js';
@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
 
         // Setup menu handlers
-        setupMenuHandlers();
+        setupFileMenuHandlers();
         
         // Setup language and font size menus
         await setupLanguageMenu(handleLanguageChanged);
@@ -176,50 +176,6 @@ document.addEventListener('DOMContentLoaded', async function() {
 async function handleLanguageChanged() {
     await loadTransactionHeader();
     await loadDetails();
-}
-
-function setupMenuHandlers() {
-    // File menu handlers
-    const fileMenu = document.getElementById('file-menu');
-    const fileDropdown = document.getElementById('file-dropdown');
-    
-    if (fileMenu && fileDropdown) {
-        // The toggle may already be wired by menu.js; the items are only wired here
-        if (fileMenu.dataset.initialized !== 'true') {
-            fileMenu.addEventListener('click', (e) => {
-                e.stopPropagation();
-                fileDropdown.classList.toggle('show');
-            });
-            fileMenu.dataset.initialized = 'true';
-        }
-        
-        // Back to transactions
-        const backToTransactionsItem = getMenuItem(fileDropdown, MENU_ACTIONS.BACK_TO_TRANSACTIONS);
-        if (backToTransactionsItem) {
-            backToTransactionsItem.addEventListener('click', () => {
-                window.location.href = HTML_FILES.TRANSACTION_MANAGEMENT;
-            });
-        }
-        
-        // Logout handler
-        const logoutItem = getMenuItem(fileDropdown, MENU_ACTIONS.LOGOUT);
-        if (logoutItem) {
-            logoutItem.addEventListener('click', handleLogout);
-        }
-        
-        // Quit handler
-        const quitItem = getMenuItem(fileDropdown, MENU_ACTIONS.QUIT);
-        if (quitItem) {
-            quitItem.addEventListener('click', handleQuit);
-        }
-    }
-    
-    // Close dropdown when clicking outside
-    document.addEventListener('click', () => {
-        if (fileDropdown) {
-            fileDropdown.classList.remove('show');
-        }
-    });
 }
 
 /**
